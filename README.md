@@ -4,7 +4,13 @@
 
 Xin Skill Vault 不绑定具体 Agent。Claude Code、Codex、Cursor、Windsurf、OpenCode、Grok、通义灵码等工具的 skills 目录，都可以接入同一份本地技能库。
 
-当前版本：**v0.2.1**（2026-12-02）
+[![Release](https://img.shields.io/github/v/release/oscar-wang-xin/xin-skill-vault?label=release&sort=semver)](https://github.com/oscar-wang-xin/xin-skill-vault/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)](https://github.com/oscar-wang-xin/xin-skill-vault/releases)
+[![License](https://img.shields.io/github/license/oscar-wang-xin/xin-skill-vault)](LICENSE)
+
+[下载安装](#安装) · [功能](#功能) · [从源码构建](#从源码构建) · [文档](#文档)
+
+![总览](docs/screenshots/overview.png)
 
 ## 为什么用它
 
@@ -13,6 +19,14 @@ Xin Skill Vault 不绑定具体 Agent。Claude Code、Codex、Cursor、Windsurf�
 - **本地优先**：不需要账号，不上传技能内容，不接入遥测。
 - **可审计**：技能来源、版本、分发关系、更新记录都保存在本地。
 - **市场安装只入库**：从市场安装的技能先进入技能库，是否分发由用户决定。
+
+## 界面
+
+| 技能库 | Agent | 市场 |
+|:---:|:---:|:---:|
+| ![技能库](docs/screenshots/library.png) | ![Agent](docs/screenshots/agent.png) | ![市场](docs/screenshots/market.png) |
+
+截图来自本机实际运行，界面数据仅作示例。
 
 ## 功能
 
@@ -24,7 +38,7 @@ Xin Skill Vault 不绑定具体 Agent。Claude Code、Codex、Cursor、Windsurf�
 - 已停用技能集中在 `.disabled/`，回收站可恢复或永久清除。
 - 支持查看 SKILL.md、历史版本、备注和来源地址。
 
-### Agent
+### Agent 分发
 
 - 内置常见 Agent 目录，可添加自定义目录并检测本机路径。
 - 区分已链接、复制、未入库、未连接、无效链接和非技能库链接。
@@ -41,15 +55,10 @@ Xin Skill Vault 不绑定具体 Agent。Claude Code、Codex、Cursor、Windsurf�
 - 后台定时刷新市场列表和详情，默认 30 分钟，可在设置中调整。
 - 市场列表、详情和预置数据都缓存在本地，打开页面优先展示缓存。
 
-### 提示词
+### 提示词与项目
 
-- 分类支持层级命名，可在编辑器中直接新建分类。
-- 提示词支持标签、版本历史和 Markdown 编辑。
-- 编辑器提供实时 Markdown 预览，链接通过系统浏览器打开。
-- 内容保存为本地文件，不依赖外部服务。
-
-### 项目与数据
-
+- 提示词分类支持层级命名，可在编辑器中直接新建分类。
+- 提示词支持标签、版本历史、Markdown 编辑与实时预览。
 - 项目可关联多个 Agent 和技能，支持差异对比与批量同步。
 - 支持完整备份、恢复、诊断导出与回收站管理。
 - 数据库只保存索引和关系；技能正文始终以文件系统为准。
@@ -82,6 +91,13 @@ Xin Skill Vault 不绑定具体 Agent。Claude Code、Codex、Cursor、Windsurf�
 | `~/.xin-skill-vault/` | 配置、SQLite 索引、缓存、日志、回收站和快照 |
 
 `~/.xin/skills` 是用户的技能资产。启动和扫描只读；只有用户显式执行导入、更新、分发、停用时才会写入。
+
+## 安全与隐私
+
+- 技能内容不会被自动执行。
+- 市场详情和提示词预览的 HTML 会经过清洗。
+- 外部链接通过系统浏览器打开，不在应用内直接执行。
+- 不收集使用数据，不上传技能内容或本地路径。
 
 ## 从源码构建
 
