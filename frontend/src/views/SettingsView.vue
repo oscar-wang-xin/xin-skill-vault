@@ -43,7 +43,13 @@ const sections: { id: SectionId; label: string; icon: string }[] = [
 const active = ref<SectionId>("appearance");
 
 /** 设置页没有保存按钮：任何改动都即时写回，并给一条统一的 toast 反馈 */
+const configReady = ref(false);
+
 const save = async (text = "已保存") => {
+  if (!configReady.value) {
+    ui.toast("设置还在加载，请稍后再试", "warn");
+    return;
+  }
   const cfg: AppConfigDTO = {
     promptRoot: settings.promptRoot,
     language: settings.language,
@@ -72,7 +78,7 @@ const save = async (text = "已保存") => {
     vault.setDistributeMode(settings.mode === "copy" ? "copy" : "link");
     vault.setAgentImportMode(settings.agentImportMode);
   }
-  ui.toast(saved ? text : "已保存到本地（后端不可用）", saved ? "ok" : "info");
+  ui.toast(saved ? text : `保存失败：${serviceErrorText("后端不可用")}`, saved ? "ok" : "warn");
 };
 
 /* ---------------- 外观：主题 / 密度即时生效 ---------------- */
@@ -130,27 +136,33 @@ const pickLinkMode = async (mode: "junction" | "symlink") => {
 };
 
 const loadConfig = async () => {
-  const cfg = await getAppConfig();
-  if (!cfg) return;
-  settings.language = cfg.language || "zh";
-  settings.startup = cfg.startupBehavior === "tray" ? "tray" : "window";
-  settings.close = cfg.closeBehavior || "ask";
-  settings.mode = cfg.distributeMode === "copy" ? "copy" : "link";
-  vault.setDistributeMode(settings.mode === "copy" ? "copy" : "link");
-  settings.conflict = cfg.conflictBehavior || "ask";
-  settings.drift = cfg.driftBehavior || "diff";
-  settings.ignore = cfg.ignoreRules || settings.ignore;
-  settings.promptRoot = cfg.promptRoot || settings.promptRoot;
-  settings.agentImportMode = cfg.agentImportMode === "keep" || cfg.agentImportMode === "link" ? cfg.agentImportMode : "ask";
-  settings.updateRepo = cfg.updateRepo || "";
-  settings.updateMirrors = (cfg.updateMirrors ?? []).join("\n");
-  settings.updateManifests = (cfg.updateManifests ?? []).join("\n");
-  vault.setAgentImportMode(settings.agentImportMode);
-  toggles.autoUpdate = cfg.autoCheckUpdate;
-  toggles.batchAbort = cfg.batchAbort;
-  toggles.marketRefresh = cfg.marketAutoRefresh;
-  settings.marketRefreshMinutes = cfg.marketRefreshMinutes || 30;
-  vault.linkMode = cfg.linkMode === "symlink" ? "symlink" : "junction";
+  let loaded = false;
+  try {
+    const cfg = await getAppConfig();
+    if (!cfg) return;
+    settings.language = cfg.language || "zh";
+    settings.startup = cfg.startupBehavior === "tray" ? "tray" : "window";
+    settings.close = cfg.closeBehavior || "ask";
+    settings.mode = cfg.distributeMode === "copy" ? "copy" : "link";
+    vault.setDistributeMode(settings.mode === "copy" ? "copy" : "link");
+    settings.conflict = cfg.conflictBehavior || "ask";
+    settings.drift = cfg.driftBehavior || "diff";
+    settings.ignore = cfg.ignoreRules || settings.ignore;
+    settings.promptRoot = cfg.promptRoot || settings.promptRoot;
+    settings.agentImportMode = cfg.agentImportMode === "keep" || cfg.agentImportMode === "link" ? cfg.agentImportMode : "ask";
+    settings.updateRepo = cfg.updateRepo || "";
+    settings.updateMirrors = (cfg.updateMirrors ?? []).join("\n");
+    settings.updateManifests = (cfg.updateManifests ?? []).join("\n");
+    vault.setAgentImportMode(settings.agentImportMode);
+    toggles.autoUpdate = cfg.autoCheckUpdate;
+    toggles.batchAbort = cfg.batchAbort;
+    toggles.marketRefresh = cfg.marketAutoRefresh;
+    settings.marketRefreshMinutes = cfg.marketRefreshMinutes || 30;
+    vault.linkMode = cfg.linkMode === "symlink" ? "symlink" : "junction";
+    loaded = true;
+  } finally {
+    configReady.value = loaded;
+  }
 };
 
 onMounted(() => {

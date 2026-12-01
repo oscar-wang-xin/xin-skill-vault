@@ -62,7 +62,6 @@ const items = computed<Item[]>(() => {
   const acts: Item[] = [
     { id: "act-import", group: "动作", label: "导入技能", sub: "I", icon: "upload", run: () => { void runImport(); } },
     { id: "act-scan", group: "动作", label: "扫描 Agent 变化", sub: "S", icon: "scan", run: () => { void runScan(); } },
-    { id: "act-dist", group: "动作", label: "分发所选技能", sub: "D", icon: "distribute", run: () => ui.openDistribute(vault.skills.slice(0, 3)) },
   ];
 
   const skills: Item[] = vault.skills.slice(0, 6).map((s) => ({

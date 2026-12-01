@@ -169,6 +169,8 @@ func (s *Service) loadProjectRelations(p *ipc.ProjectDTO) error {
 var projectIDSeq atomic.Uint64
 
 func (s *Service) CreateProject(req ipc.CreateProjectRequest) (ipc.ProjectDTO, error) {
+	s.beginOp()
+	defer s.endOp()
 	var out ipc.ProjectDTO
 	if s.conn == nil {
 		return out, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
@@ -206,6 +208,8 @@ func (s *Service) CreateProject(req ipc.CreateProjectRequest) (ipc.ProjectDTO, e
 
 // UpdateProject 修改名称或路径；空字段表示不改。
 func (s *Service) UpdateProject(req ipc.UpdateProjectRequest) (ipc.ProjectDTO, error) {
+	s.beginOp()
+	defer s.endOp()
 	var out ipc.ProjectDTO
 	if s.conn == nil {
 		return out, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
@@ -263,6 +267,8 @@ func (s *Service) UpdateProject(req ipc.UpdateProjectRequest) (ipc.ProjectDTO, e
 
 // DeleteProject 先清理项目内已分发的安装件，再删索引与关系；项目目录本身保留。
 func (s *Service) DeleteProject(id string) error {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}
@@ -324,6 +330,8 @@ func (s *Service) projectSkillAgents(projectID, skillID string) ([]string, error
 
 // SetProjectAgents 替换项目绑定的 Agent；被移除的 Agent 会先清掉项目安装件和技能关系。
 func (s *Service) SetProjectAgents(id string, agentIDs []string) error {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}
@@ -406,6 +414,8 @@ func (s *Service) SetProjectAgents(id string, agentIDs []string) error {
 
 // SetProjectSkills 替换项目绑定的技能；从项目移除的技能会先清掉安装件。
 func (s *Service) SetProjectSkills(id string, skills []ipc.ProjectSkillDTO) error {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}
@@ -513,8 +523,8 @@ func (s *Service) projectPath(raw string) (string, error) {
 		return "", ipc.NewError(ipc.CodeInvalidArg, "项目路径不能为空")
 	}
 	path = filepath.Clean(path)
-	if filepath.Dir(path) == path {
-		return "", ipc.NewError(ipc.CodePermission, "项目路径不能是磁盘根目录")
+	if filepath.Dir(path) == path || isSystemPath(path) || samePath(path, s.paths.Home) {
+		return "", ipc.NewError(ipc.CodePermission, "项目路径不能是系统目录、主目录或磁盘根目录")
 	}
 	if within(s.paths.Skills, path) || within(s.paths.AppDir, path) {
 		return "", ipc.NewError(ipc.CodePermission, "项目路径不能放在技能库或应用数据目录内")

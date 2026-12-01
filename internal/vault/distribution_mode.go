@@ -39,6 +39,8 @@ FROM skill_agents WHERE agent_id = ? ORDER BY skill_id`, agentID)
 
 // SetDistributionMode 真正把目标重建为 link/copy，再更新关系表。
 func (s *Service) SetDistributionMode(req ipc.SetDistributionModeRequest) (ipc.DistributionModeDTO, error) {
+	s.beginOp()
+	defer s.endOp()
 	result := ipc.DistributionModeDTO{SkillID: req.SkillID, AgentID: req.AgentID, Mode: req.Mode}
 	if s.conn == nil {
 		return result, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")

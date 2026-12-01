@@ -1,6 +1,6 @@
 /* ==========================================================================
    SkillVault — Design System
-   Linear-inspired, light-first, 6 theme presets
+   Light-first, 6 theme presets
    ========================================================================== */
 
 /* ---------- Reset ---------- */
@@ -2374,4 +2374,30 @@ html[data-neumorph="off"] .seg button.active:disabled {
 :is(.app[data-collapsed="true"], .app[data-side-compact="true"]) .nav-item .kbd-hint,
 :is(.app[data-collapsed="true"], .app[data-side-compact="true"]) .sb-repo {
   display: none !important;
+}
+
+/* 窄窗口项目页改为上下布局，避免固定主栏宽度撑出横向滚动条。 */
+@media (max-width: 900px) {
+  .project-layout {
+    grid-template-columns: minmax(0, 1fr);
+    overflow-x: hidden;
+  }
+  .project-side {
+    max-height: 220px;
+  }
+  .project-main {
+    min-width: 0;
+  }
+  .project-resizer {
+    display: none;
+  }
+  .pj-table {
+    min-width: 0;
+  }
+  .pj-row {
+    grid-template-columns: 22px 16px minmax(0, 1fr) 58px 54px;
+  }
+  .pj-row > :nth-child(4) {
+    display: none;
+  }
 }

@@ -60,7 +60,6 @@ import {
   listPrompts,
   listSkillGroups as listSkillGroupsBackend,
   listTagColors,
-  listSkills,
   listSkillsStrict,
   installArchive as installArchiveBackend,
   pingBackend,
@@ -136,6 +135,8 @@ const AGENT_LEGACY_KEY = "xsv2-agent-dirs";
 const AGENT_DIRS_VERSION_KEY = "xsv2-agent-dirs-version";
 const LINK_MODE_KEY = "xsv2-link-mode";
 const AGENT_DIRS_VERSION = 3;
+
+let agentScanInFlight: Promise<ScanAgentDirsResult | null> | null = null;
 
 const readJSON = <T>(key: string, fallback: T): T => {
   try {
@@ -333,6 +334,7 @@ export const useVault = defineStore("vault", {
     /** 是否已经从 Go 服务载入过真实技能库 */
     backendLoaded: false,
     backendLoading: false,
+    backendFailed: false,
     promptsCount: 0,
     agentDetectLoading: false,
     /** Windows 链接实现：junction 不支持跨盘符，symlink 需要系统授权 */
@@ -393,7 +395,11 @@ export const useVault = defineStore("vault", {
       this.backendLoading = true;
       try {
         const ping = await pingBackend();
-        if (!ping?.ok) return 0;
+        if (!ping?.ok) {
+          if (import.meta.env.PROD) this.backendFailed = true;
+          return 0;
+        }
+        this.backendFailed = false;
         const linkMode = await getLinkMode();
         if (linkMode) this.linkMode = linkMode;
         await this.loadAgentCatalog();
@@ -413,6 +419,8 @@ export const useVault = defineStore("vault", {
         if (!list) return this.skills.length;
         this.replaceSkills(list);
         await this.refreshAgentDetection();
+        // 启动时直接按本机目录扫描，首次进入 Agent 页不再依赖空缓存。
+        await this.scanAgentDirs();
         // 探测完成后再标记 ready，避免 Agent 页在目录状态就绪前发起一次空扫描。
         this.backendLoaded = true;
         await this.refreshProjects();
@@ -437,7 +445,7 @@ export const useVault = defineStore("vault", {
         await this.refreshProjects();
         return;
       }
-      const list = await listSkills({ limit: -1 });
+      const list = await listSkillsStrict({ limit: -1 });
       this.replaceSkills(list);
       await this.refreshAudit();
       if (scope === "all") {
@@ -551,7 +559,7 @@ export const useVault = defineStore("vault", {
       const result = await distributeSkills({ skillIds, targets, mode, linkMode: this.linkMode, overwrite });
       if (result) {
         // 关系写进 DB 后，用后端列表刷新 skill.agents，页面计数与后端保持一致。
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         notifyVaultChanged("skills");
       }
@@ -562,7 +570,7 @@ export const useVault = defineStore("vault", {
     async installSkillsSh(req: SkillsShInstallRequest): Promise<InstallResult | null> {
       const result = await installSkillsShBackend(req);
       if (result) {
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         this.backendLoaded = true;
         notifyVaultChanged("skills");
@@ -574,7 +582,7 @@ export const useVault = defineStore("vault", {
     async installSiteSkill(req: SiteSkillInstallRequest): Promise<InstallResult | null> {
       const result = await installSiteSkillBackend(req);
       if (result) {
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         this.backendLoaded = true;
         notifyVaultChanged("skills");
@@ -587,7 +595,7 @@ export const useVault = defineStore("vault", {
       const request: InstallArchiveRequest = { archivePath, slug: "", name: "", version: "", sourceUrl: "", source: "import", update: false };
       const result = await installArchiveBackend(request);
       if (result) {
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         this.backendLoaded = true;
         notifyVaultChanged("skills");
@@ -599,7 +607,7 @@ export const useVault = defineStore("vault", {
     async installMarket(req: InstallURLRequest): Promise<InstallResult | null> {
       const result = await installFromURL(req);
       if (result) {
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         this.backendLoaded = true;
         notifyVaultChanged("skills");
@@ -642,7 +650,7 @@ export const useVault = defineStore("vault", {
     async deleteSkill(skillId: string): Promise<UninstallResult | null> {
       const result = await deleteSkillBackend(skillId);
       if (result) {
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         await this.refreshProjects();
         notifyVaultChanged("all");
@@ -655,7 +663,7 @@ export const useVault = defineStore("vault", {
       const req: SetSkillsEnabledRequest = { skillIds: ids, enabled };
       const result = await setSkillsEnabledBackend(req);
       if (result) {
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         if (!enabled) await this.refreshProjects();
         notifyVaultChanged("all");
@@ -668,7 +676,7 @@ export const useVault = defineStore("vault", {
       const req: DeleteSkillsRequest = { skillIds: ids };
       const result = await deleteSkillsBackend(req);
       if (result) {
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         await this.refreshProjects();
         notifyVaultChanged("all");
@@ -680,7 +688,7 @@ export const useVault = defineStore("vault", {
     async uninstallMarket(skillId: string): Promise<UninstallResult | null> {
       const result = await uninstallSkillBackend(skillId);
       if (result) {
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         await this.refreshProjects();
         notifyVaultChanged("all");
@@ -692,7 +700,7 @@ export const useVault = defineStore("vault", {
     async rebuildIndex(): Promise<ScanResult | null> {
       const result = await rebuildIndexBackend();
       if (result) {
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         notifyVaultChanged("all");
       }
@@ -713,7 +721,7 @@ export const useVault = defineStore("vault", {
     async saveSkillContent(request: SaveSkillContentRequest): Promise<SkillContent | null> {
       const result = await saveSkillContentBackend(request);
       if (result) {
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         notifyVaultChanged("skills");
       }
@@ -737,7 +745,7 @@ export const useVault = defineStore("vault", {
     async restoreSkillVersion(request: RestoreSkillVersionRequest): Promise<SkillContent | null> {
       const result = await restoreSkillVersionBackend(request);
       if (result) {
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         notifyVaultChanged("skills");
       }
@@ -762,7 +770,7 @@ export const useVault = defineStore("vault", {
     async adoptAgentSkill(request: AgentSkillRequest): Promise<AgentSkillResult | null> {
       const result = await adoptAgentSkillBackend(request);
       if (result) {
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         notifyVaultChanged("all");
       }
@@ -773,7 +781,7 @@ export const useVault = defineStore("vault", {
     async importProjectSkill(request: ImportProjectSkillRequest): Promise<AgentSkillResult | null> {
       const result = await importProjectSkillBackend(request);
       if (result) {
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         notifyVaultChanged("all");
       }
@@ -784,15 +792,39 @@ export const useVault = defineStore("vault", {
     async importAgentSkill(request: AgentSkillRequest): Promise<AgentSkillResult | null> {
       const result = await importAgentSkillBackend(request);
       if (result) {
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         notifyVaultChanged("all");
       }
       return result;
     },
 
+    /** 用当前技能库的 agent 关系刷新各 Agent 计数。 */
+    syncAgentCounts() {
+      const counts = new Map<string, number>();
+      for (const skill of this.skills) {
+        for (const agentID of skill.agents ?? []) {
+          counts.set(agentID, (counts.get(agentID) ?? 0) + 1);
+        }
+      }
+      for (const agent of this.agents) {
+        agent.count = counts.get(agent.id) ?? 0;
+      }
+    },
+
     /** 对比已探测并启用的 Agent 目录；返回 null 表示后端不可用。 */
     async scanAgentDirs(): Promise<ScanAgentDirsResult | null> {
+      if (agentScanInFlight) return agentScanInFlight;
+      const task = this.scanAgentDirsTask();
+      agentScanInFlight = task;
+      try {
+        return await task;
+      } finally {
+        if (agentScanInFlight === task) agentScanInFlight = null;
+      }
+    },
+
+    async scanAgentDirsTask(): Promise<ScanAgentDirsResult | null> {
       const targets = this.agentDirs
         .filter((dir) => dir.enabled && dir.detected && dir.path)
         .map((dir) => ({ id: dir.id, name: dir.name, path: dir.path }));
@@ -805,6 +837,12 @@ export const useVault = defineStore("vault", {
       if (result) {
         this.findings = result.findings ?? [];
         this.agentEntries = result.entries ?? [];
+        // 扫描会按目录实际内容对账 skill_agents；立即回读，保证分配数量和筛选同步。
+        const list = await listSkillsStrict({ limit: -1 });
+        if (list) {
+          this.replaceSkills(list);
+          this.syncAgentCounts();
+        }
       }
       this.agentEntriesLoaded = true;
       return result;
@@ -815,7 +853,7 @@ export const useVault = defineStore("vault", {
       const ok = await setAgentSkillEnabledBackend(req);
       if (ok) {
         await this.scanAgentDirs();
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
       }
       return ok;
@@ -826,7 +864,7 @@ export const useVault = defineStore("vault", {
       const ok = await deleteAgentSkillBackend(req);
       if (ok) {
         await this.scanAgentDirs();
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
       }
       return ok;
@@ -837,7 +875,7 @@ export const useVault = defineStore("vault", {
       const ok = await repairAgentLinkBackend(req);
       if (ok) {
         await this.scanAgentDirs();
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
       }
       return ok;
@@ -848,7 +886,7 @@ export const useVault = defineStore("vault", {
       const ok = await linkAgentSkillBackend(req);
       if (ok) {
         await this.scanAgentDirs();
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
       }
       return ok;
@@ -859,7 +897,7 @@ export const useVault = defineStore("vault", {
       const ok = await unlinkAgentSkillBackend(req);
       if (ok) {
         await this.scanAgentDirs();
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
       }
       return ok;
@@ -1021,7 +1059,7 @@ export const useVault = defineStore("vault", {
         overwrite: false,
       });
       if (result) {
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         notifyVaultChanged("all");
       }
@@ -1032,7 +1070,7 @@ export const useVault = defineStore("vault", {
     async removeFromAgent(skillIds: string[], agentId: string): Promise<RemoveDistributionResult | null> {
       const result = await removeDistribution({ skillIds, agentId });
       if (result) {
-        const list = await listSkills({ limit: -1 });
+        const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         notifyVaultChanged("all");
       }
@@ -1076,8 +1114,10 @@ export const useVault = defineStore("vault", {
     },
 
     /** 原地替换技能数组，保持所有页面持有的数组引用有效。 */
-    replaceSkills(list: SkillDTO[]) {
+    replaceSkills(list: SkillDTO[] | null) {
+      if (!list) return;
       this.skills.splice(0, this.skills.length, ...list.map(fromBackend));
+      this.syncAgentCounts();
     },
 
     addSkill(skill: Skill) {

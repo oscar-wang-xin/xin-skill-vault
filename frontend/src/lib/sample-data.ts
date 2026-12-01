@@ -45,15 +45,15 @@ export interface ThemeMeta {
 
 export const D = (() => {
   const agents = [
-    { id: 'claude-code', name: 'Claude Code', short: 'CC', color: '#D97757', path: '~/.claude/skills', detected: true, writable: true, count: 24, mode: 'symlink' },
-    { id: 'codex', name: 'Codex CLI', short: 'CX', color: '#111827', path: '~/.codex/skills', detected: true, writable: true, count: 12, mode: 'symlink' },
-    { id: 'opencode', name: 'OpenCode', short: 'OC', color: '#0EA5E9', path: '~/.config/opencode/skills', detected: true, writable: true, count: 8, mode: 'symlink' },
-    { id: 'workbuddy', name: 'WorkBuddy', short: 'WB', color: '#7C3AED', path: '~/.workbuddy/skills', detected: true, writable: true, count: 6, mode: 'copy' },
-    { id: 'dsh', name: 'DeepSeek Harness', short: 'DS', color: '#2563EB', path: '~/.dsh/skills', detected: true, writable: true, count: 4, mode: 'symlink' },
-    { id: 'alma', name: 'Alma', short: 'AL', color: '#0E9F74', path: '~/.config/alma/skills', detected: true, writable: true, count: 15, mode: 'symlink' },
-    { id: 'agents', name: 'Universal', short: 'UN', color: '#475569', path: '~/.agents/skills', detected: true, writable: true, count: 27, mode: 'symlink' },
-    { id: 'codebuddy', name: 'CodeBuddy', short: 'CB', color: '#F0610A', path: '~/.codebuddy/skills', detected: true, writable: true, count: 3, mode: 'copy' },
-    { id: 'cherry', name: 'Cherry Studio', short: 'CH', color: '#DB2777', path: '%APPDATA%/CherryStudio/Data/Skills', detected: true, writable: true, count: 2, mode: 'copy', version: '1.9.12' },
+    { id: 'claude-code', name: 'Claude Code', short: 'CC', icon: 'claudecode', color: '#D97757', path: '~/.claude/skills', detected: true, writable: true, count: 24, mode: 'symlink' },
+    { id: 'codex', name: 'Codex CLI', short: 'CX', icon: 'codex', color: '#111827', path: '~/.codex/skills', detected: true, writable: true, count: 12, mode: 'symlink' },
+    { id: 'opencode', name: 'OpenCode', short: 'OC', icon: 'opencode', color: '#0EA5E9', path: '~/.config/opencode/skills', detected: true, writable: true, count: 8, mode: 'symlink' },
+    { id: 'workbuddy', name: 'WorkBuddy', short: 'WB', icon: '🛠️', color: '#7C3AED', path: '~/.workbuddy/skills', detected: true, writable: true, count: 6, mode: 'copy' },
+    { id: 'dsh', name: 'DeepSeek Harness', short: 'DS', icon: 'deepseek', color: '#2563EB', path: '~/.dsh/skills', detected: true, writable: true, count: 4, mode: 'symlink' },
+    { id: 'alma', name: 'Alma', short: 'AL', icon: '🌿', color: '#0E9F74', path: '~/.config/alma/skills', detected: true, writable: true, count: 15, mode: 'symlink' },
+    { id: 'agents', name: 'Universal', short: 'UN', icon: '🌐', color: '#475569', path: '~/.agents/skills', detected: true, writable: true, count: 27, mode: 'symlink' },
+    { id: 'codebuddy', name: 'CodeBuddy', short: 'CB', icon: '🤝', color: '#F0610A', path: '~/.codebuddy/skills', detected: true, writable: true, count: 3, mode: 'copy' },
+    { id: 'cherry', name: 'Cherry Studio', short: 'CH', icon: '🍒', color: '#DB2777', path: '%APPDATA%/CherryStudio/Data/Skills', detected: true, writable: true, count: 2, mode: 'copy', version: '1.9.12' },
   ];
 
   const tags = {

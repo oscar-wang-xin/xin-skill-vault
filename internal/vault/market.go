@@ -324,6 +324,8 @@ func (s *Service) listSkillsShMarket(ctx context.Context, req ipc.MarketListRequ
 }
 
 func (s *Service) touchMarketSource(sourceURL, fetchedAt string) {
+	s.cfgMu.Lock()
+	defer s.cfgMu.Unlock()
 	for i := range s.cfg.MarketSources {
 		if strings.TrimSpace(s.cfg.MarketSources[i].URL) == strings.TrimSpace(sourceURL) {
 			if s.cfg.MarketSources[i].LastSync == fetchedAt {

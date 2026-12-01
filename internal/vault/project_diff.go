@@ -12,6 +12,8 @@ import (
 
 // CompareProjectSkill 对比项目内 Agent 副本与技能库副本，供项目页展示同步方向。
 func (s *Service) CompareProjectSkill(req ipc.ProjectSkillDiffRequest) (ipc.ProjectSkillDiffDTO, error) {
+	s.beginOp()
+	defer s.endOp()
 	out := ipc.ProjectSkillDiffDTO{ProjectID: req.ProjectID, AgentID: req.AgentID, Slug: req.Slug}
 	if s.conn == nil {
 		return out, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
@@ -71,6 +73,8 @@ func (s *Service) CompareProjectSkill(req ipc.ProjectSkillDiffRequest) (ipc.Proj
 
 // CompareProjectSkills 对一个项目内所有技能/Agent 副本做批量对比，供项目页快速检查。
 func (s *Service) CompareProjectSkills(projectID string) ([]ipc.ProjectSkillDiffDTO, error) {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return nil, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}

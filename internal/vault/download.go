@@ -17,6 +17,8 @@ const maxDownloadBytes = 200 << 20
 
 // InstallFromURL 下载 ZIP 后复用 InstallArchive。只允许 http/https，拒绝重定向到其他协议。
 func (s *Service) InstallFromURL(req ipc.InstallURLRequest) (ipc.InstallResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	if strings.TrimSpace(req.URL) == "" {
 		return ipc.InstallResult{}, ipc.NewError(ipc.CodeInvalidArg, "缺少下载地址")
 	}

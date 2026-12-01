@@ -21,15 +21,18 @@ type updateSource struct {
 
 // CheckUpdate 按顺序尝试 GitHub 直连、GitHub 加速前缀和自定义更新清单。
 func (s *Service) CheckUpdate() (ipc.UpdateInfo, error) {
-	repo := strings.TrimSpace(s.cfg.UpdateRepo)
+	s.beginOp()
+	defer s.endOp()
+	cfg := s.configSnapshot()
+	repo := strings.TrimSpace(cfg.UpdateRepo)
 	if repo == "" {
 		repo = strings.TrimSpace(version.ReleaseRepo)
 	}
-	sources := make([]updateSource, 0, 1+len(s.cfg.UpdateMirrors)+len(s.cfg.UpdateManifests))
+	sources := make([]updateSource, 0, 1+len(cfg.UpdateMirrors)+len(cfg.UpdateManifests))
 	if repo != "" {
 		direct := "https://api.github.com/repos/" + repo + "/releases/latest"
 		sources = append(sources, updateSource{name: "GitHub", url: direct, kind: "github"})
-		for i, prefix := range s.cfg.UpdateMirrors {
+		for i, prefix := range cfg.UpdateMirrors {
 			prefix = strings.TrimSpace(prefix)
 			if prefix == "" {
 				continue
@@ -41,7 +44,7 @@ func (s *Service) CheckUpdate() (ipc.UpdateInfo, error) {
 			})
 		}
 	}
-	for i, url := range s.cfg.UpdateManifests {
+	for i, url := range cfg.UpdateManifests {
 		url = strings.TrimSpace(url)
 		if url == "" {
 			continue

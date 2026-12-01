@@ -29,6 +29,8 @@ type restoreManifest struct {
 
 // ImportBackup 选择备份 zip，校验后放到 pending-restore；下次启动时原子应用。
 func (s *Service) ImportBackup() (ipc.RestoreResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	path, err := application.Get().Dialog.OpenFile().
 		SetTitle("导入 Xin Skill Vault 备份").
 		AddFilter("Zip 备份", "*.zip").
@@ -106,15 +108,9 @@ func applyPendingRestore(paths appdir.Paths) error {
 	if err != nil {
 		return fmt.Errorf("pending restore config invalid: %w", err)
 	}
-	promptRoot := paths.ExpandPath(newCfg.PromptRoot)
-	if promptRoot == "" {
-		promptRoot = paths.Prompts
-	}
-	if promptRoot == paths.Home || within(promptRoot, paths.AppDir) || within(paths.AppDir, promptRoot) {
-		return errors.New("提示词根目录不能是用户主目录或应用数据目录")
-	}
-	if within(paths.Skills, promptRoot) || within(promptRoot, paths.Skills) {
-		return errors.New("提示词根目录不能与技能库重叠")
+	promptRoot, err := safePromptRoot(paths, newCfg.PromptRoot, true)
+	if err != nil {
+		return fmt.Errorf("提示词根目录不安全：%w", err)
 	}
 
 	// 先准备替换文件。替换前不碰现有数据。

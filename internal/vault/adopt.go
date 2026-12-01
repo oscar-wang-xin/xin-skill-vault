@@ -10,14 +10,20 @@ import (
 // AdoptAgentSkill 把一个未纳管的 Agent 技能导入技能库，并记录为当前 Agent 的副本。
 // 与单纯 Import 的区别：导入后该项目/Agent 仍保留原目录，后续可在分发矩阵里管理。
 func (s *Service) AdoptAgentSkill(req ipc.AgentSkillRequest) (ipc.AgentSkillResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	if req.AgentID == "" {
 		return ipc.AgentSkillResult{}, ipc.NewError(ipc.CodeInvalidArg, "接管技能需要指定 Agent")
 	}
-	root := s.paths.ExpandPath(req.AgentPath)
-	if root == "" {
-		return ipc.AgentSkillResult{}, ipc.NewError(ipc.CodeInvalidArg, "缺少 Agent 目录")
+	root, err := s.agentSkillRoot(req.AgentPath)
+	if err != nil {
+		return ipc.AgentSkillResult{}, err
 	}
-	source := filepath.Join(root, req.Slug)
+	slug, err := cleanAgentSkillSlug(req.Slug)
+	if err != nil {
+		return ipc.AgentSkillResult{}, err
+	}
+	source := filepath.Join(root, slug)
 	if info, err := os.Lstat(source); err != nil {
 		return ipc.AgentSkillResult{}, ipc.Wrap(ipc.CodeNotFound, "Agent 技能目录不存在", err)
 	} else if info.Mode()&os.ModeSymlink != 0 {

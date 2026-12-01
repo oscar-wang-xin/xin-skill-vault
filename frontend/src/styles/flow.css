@@ -210,7 +210,7 @@
 .fv-targets li {
   position: relative;
   display: grid;
-  grid-template-columns: 9px minmax(0, 1fr) auto;
+  grid-template-columns: 9px 18px minmax(0, 1fr) auto;
   min-width: 0;
   align-items: center;
   column-gap: 11px;

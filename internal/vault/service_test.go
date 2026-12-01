@@ -16,7 +16,15 @@ import (
 	"xinskillvault/internal/config"
 	"xinskillvault/internal/fsx"
 	"xinskillvault/internal/ipc"
+	"xinskillvault/internal/version"
 )
+
+func isolateReleaseRepo(t *testing.T) {
+	t.Helper()
+	old := version.ReleaseRepo
+	version.ReleaseRepo = ""
+	t.Cleanup(func() { version.ReleaseRepo = old })
+}
 
 func TestStartupDoesNotTouchSkills(t *testing.T) {
 	home := t.TempDir()
@@ -2258,6 +2266,7 @@ func TestSetProjectSkillsRemovesUnselectedAgentTarget(t *testing.T) {
 }
 
 func TestCheckUpdateFallsBackToManifest(t *testing.T) {
+	isolateReleaseRepo(t)
 	home := t.TempDir()
 	paths := appdir.At(home)
 	svc := NewService()

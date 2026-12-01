@@ -22,6 +22,8 @@ import (
 // ExportBackup 让用户选择保存位置，并导出配置、数据库快照与提示词文件。
 // 技能正文不进入备份包；技能库本身可以随时重新扫描。
 func (s *Service) ExportBackup() (ipc.ExportResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	name := "xin-skill-vault-backup-" + time.Now().Format("20060102-150405") + ".zip"
 	dest, err := application.Get().Dialog.SaveFile().
 		SetMessage("导出 Xin Skill Vault 备份").
@@ -45,6 +47,8 @@ func (s *Service) ExportBackup() (ipc.ExportResult, error) {
 
 // ExportBackupToFolder 直接把备份写到已配置的外部目录，不弹保存框。
 func (s *Service) ExportBackupToFolder(dir string) (ipc.ExportResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	raw := strings.TrimSpace(dir)
 	if raw == "" {
 		return ipc.ExportResult{}, ipc.NewError(ipc.CodeInvalidArg, "请先选择外部备份目录")
@@ -106,6 +110,8 @@ func (s *Service) pruneBackups(dir string, keep int) int {
 
 // CleanupBackups 立即按保留份数清理外部备份目录。
 func (s *Service) CleanupBackups() (int, error) {
+	s.beginOp()
+	defer s.endOp()
 	dir := s.paths.ExpandPath(strings.TrimSpace(s.cfg.BackupDir))
 	if dir == "" {
 		return 0, ipc.NewError(ipc.CodeInvalidArg, "先设置外部备份目录")
@@ -118,6 +124,8 @@ func (s *Service) CleanupBackups() (int, error) {
 
 // ExportDiagnostics 让用户选择保存位置，并导出日志、环境与脱敏配置。
 func (s *Service) ExportDiagnostics() (ipc.ExportResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	name := "xin-skill-vault-diagnostics-" + time.Now().Format("20060102-150405") + ".zip"
 	dest, err := application.Get().Dialog.SaveFile().
 		SetMessage("导出诊断包").

@@ -14,6 +14,8 @@ import (
 // ScanAgentDirs 对比 Agent 技能目录与技能库，返回 changed / missing / unmanaged。
 // 只扫描每个目标目录的一级子目录；内容哈希与仓库副本一致时只计数，不返回明细。
 func (s *Service) ScanAgentDirs(req ipc.ScanAgentDirsRequest) (ipc.ScanAgentDirsResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.ScanAgentDirsResult{}, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}
@@ -27,6 +29,7 @@ func (s *Service) ScanAgentDirs(req ipc.ScanAgentDirsRequest) (ipc.ScanAgentDirs
 	}
 
 	result := ipc.ScanAgentDirsResult{Findings: []ipc.AgentFinding{}, Entries: []ipc.AgentDirEntry{}, Errors: []ipc.ScanError{}}
+	scannedTargets := make(map[string]bool)
 	for _, target := range req.Targets {
 		path := s.paths.ExpandPath(strings.TrimSpace(target.Path))
 		if path == "" {
@@ -37,6 +40,7 @@ func (s *Service) ScanAgentDirs(req ipc.ScanAgentDirsRequest) (ipc.ScanAgentDirs
 			result.Errors = append(result.Errors, ipc.ScanError{Path: path, Message: "无法读取目录"})
 			continue
 		}
+		scannedTargets[target.ID] = true
 		found := make(map[string]bool, len(entries))
 		for _, entry := range entries {
 			dir := filepath.Join(path, entry.Name())
@@ -309,6 +313,10 @@ func (s *Service) ScanAgentDirs(req ipc.ScanAgentDirsRequest) (ipc.ScanAgentDirs
 		}
 		return result.Findings[i].Slug < result.Findings[j].Slug
 	})
+
+	if err := s.reconcileScannedAgentRelations(scannedTargets, req.Targets, result.Entries, bySlug); err != nil {
+		return result, ipc.Wrap(ipc.CodeDB, "更新 Agent 分发关系失败", err)
+	}
 	return result, nil
 }
 

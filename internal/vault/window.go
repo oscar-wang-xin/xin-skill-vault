@@ -16,12 +16,15 @@ func (s *Service) ResolveClose(action string, remember bool) error {
 		return ipc.NewError(ipc.CodeInvalidArg, "关闭方式只能是托盘或退出")
 	}
 	if remember {
+		s.cfgMu.Lock()
 		cfg := s.cfg
 		cfg.CloseBehavior = action
 		if err := config.Save(s.paths.ConfigFile, cfg); err != nil {
+			s.cfgMu.Unlock()
 			return ipc.Wrap(ipc.CodeIO, "保存关闭行为失败", err)
 		}
 		s.cfg = cfg
+		s.cfgMu.Unlock()
 		s.audit("config.save", "", "", "close behavior="+action)
 	}
 	app := application.Get()
@@ -44,7 +47,7 @@ func (s *Service) Quitting() bool {
 
 // CloseBehavior 返回当前关闭行为，供窗口钩子实时读取。
 func (s *Service) CloseBehavior() string {
-	return s.cfg.CloseBehavior
+	return s.configSnapshot().CloseBehavior
 }
 
 // RequestQuit 标记主动退出并关闭应用，避免关闭钩子再次拦截。

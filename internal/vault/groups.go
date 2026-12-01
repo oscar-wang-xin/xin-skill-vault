@@ -121,6 +121,8 @@ func uniqueStrings(values []string) []string {
 var groupIDSeq atomic.Uint64
 
 func (s *Service) CreateSkillGroup(req ipc.SkillGroupRequest) (ipc.SkillGroupDTO, error) {
+	s.beginOp()
+	defer s.endOp()
 	var out ipc.SkillGroupDTO
 	if s.conn == nil {
 		return out, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
@@ -167,6 +169,8 @@ func (s *Service) CreateSkillGroup(req ipc.SkillGroupRequest) (ipc.SkillGroupDTO
 
 // UpdateSkillGroup 更新组合字段与关系；preset 组合也允许改名称以外内容。
 func (s *Service) UpdateSkillGroup(req ipc.SkillGroupRequest) (ipc.SkillGroupDTO, error) {
+	s.beginOp()
+	defer s.endOp()
 	var out ipc.SkillGroupDTO
 	if s.conn == nil {
 		return out, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
@@ -219,6 +223,8 @@ func (s *Service) UpdateSkillGroup(req ipc.SkillGroupRequest) (ipc.SkillGroupDTO
 
 // DeleteSkillGroup 删除组合及其关系。
 func (s *Service) DeleteSkillGroup(id string) error {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}

@@ -32,6 +32,8 @@ func (s *Service) ListTagColors() ([]ipc.TagColorDTO, error) {
 
 // SetTagColor 设置标签颜色；空颜色删除自定义颜色。
 func (s *Service) SetTagColor(req ipc.SetTagColorRequest) error {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}

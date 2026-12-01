@@ -34,6 +34,9 @@ type Service struct {
 	lock     *filelock.Lock
 	quitting atomic.Bool
 
+	lifecycleWG sync.WaitGroup
+	cfgMu       sync.Mutex
+
 	marketMu    sync.Mutex
 	marketAbout map[string]marketAboutCacheEntry
 
@@ -45,6 +48,11 @@ type Service struct {
 
 // NewService 创建技能库服务；初始化在 ServiceStartup 中完成。
 func NewService() *Service { return &Service{} }
+
+// beginOp 标记一个可能触碰文件或数据库的服务操作；ServiceShutdown 会等待其完成。
+func (s *Service) beginOp() { s.lifecycleWG.Add(1) }
+
+func (s *Service) endOp() { s.lifecycleWG.Done() }
 
 // ServiceStartup 由 Wails 调用：建应用目录、读配置、开库、跑迁移。
 func (s *Service) ServiceStartup(_ context.Context, _ application.ServiceOptions) error {
@@ -112,6 +120,7 @@ func (s *Service) startupAt(paths appdir.Paths) error {
 // ServiceShutdown 关闭数据库。
 func (s *Service) ServiceShutdown() error {
 	s.stopMarketBackground()
+	s.lifecycleWG.Wait()
 	var firstErr error
 	if s.conn != nil {
 		firstErr = s.conn.Close()
@@ -146,14 +155,15 @@ func (s *Service) Ping() ipc.PingResponse {
 
 // GetLinkMode 返回当前 Windows 链接实现：junction / symlink。
 func (s *Service) GetLinkMode() string {
-	if s.cfg.LinkMode == "symlink" {
-		return "symlink"
-	}
-	return "junction"
+	return linkModeOf(s.configSnapshot().LinkMode)
 }
 
 // SetLinkMode 保存链接方式。junction 不能跨盘符；symlink 需要系统授权。
 func (s *Service) SetLinkMode(mode string) error {
+	s.beginOp()
+	defer s.endOp()
+	s.cfgMu.Lock()
+	defer s.cfgMu.Unlock()
 	if mode != "junction" && mode != "symlink" {
 		return ipc.NewError(ipc.CodeInvalidArg, "未知的链接方式："+mode)
 	}

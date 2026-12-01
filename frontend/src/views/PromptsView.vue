@@ -369,6 +369,11 @@ const saveDraft = async () => {
       return;
     }
   }
+  if (vault.backendLoaded) {
+    await refreshPrompts();
+    ui.toast(`保存失败：${serviceErrorText("后端不可用")}`, "warn");
+    return;
+  }
   ui.toast(`已保存 · ${tag}`, "ok");
 };
 
@@ -394,6 +399,11 @@ const saveAsNew = async () => {
       ui.toast(`已保存为新版本 ${saved.versions?.[0]?.tag ?? tag}`, "ok");
       return;
     }
+  }
+  if (vault.backendLoaded) {
+    await refreshPrompts();
+    ui.toast(`保存失败：${serviceErrorText("后端不可用")}`, "warn");
+    return;
   }
   ui.toast(`已保存为新版本 ${tag}`, "ok");
 };

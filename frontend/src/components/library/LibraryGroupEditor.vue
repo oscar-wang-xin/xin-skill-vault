@@ -3,6 +3,7 @@ import { ref, watch } from "vue";
 
 import type { Agent, Skill } from "@/lib/types";
 import AppIcon from "@/components/AppIcon.vue";
+import AgentGlyph from "@/components/AgentGlyph.vue";
 
 export interface GroupDraft {
   id: string;
@@ -79,7 +80,7 @@ const toggleAgent = (id: string) => {
           <div class="group-pick-list">
             <label v-for="a in agents" :key="a.id" class="group-pick">
               <input type="checkbox" :checked="local.agents.includes(a.id)" @change="toggleAgent(a.id)" />
-              <span class="agent-dot" :style="{ background: a.color || '#94a3b8', width: '16px', height: '16px', fontSize: '7px' }">{{ a.short || a.name.slice(0, 2) }}</span>
+              <AgentGlyph :icon="a.icon" :short="a.short || a.name.slice(0, 2)" :color="a.color || '#94a3b8'" :size="16" />
               <span>{{ a.name }}</span>
               <small>{{ a.id }}</small>
             </label>

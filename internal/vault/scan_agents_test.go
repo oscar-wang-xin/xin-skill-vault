@@ -128,3 +128,56 @@ func TestScanAgentDirsReadsLinkedSkill(t *testing.T) {
 		t.Fatalf("linked entry = %+v", result.Entries)
 	}
 }
+
+func TestScanAgentDirsReconcilesSkillRelations(t *testing.T) {
+	home := t.TempDir()
+	paths := appdir.At(home)
+	skillDir := filepath.Join(paths.Skills, "alpha")
+	if err := os.MkdirAll(skillDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "---\nname: alpha\ndescription: alpha\n---\nbody\n"
+	if err := os.WriteFile(filepath.Join(skillDir, "SKILL.md"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	agentDir := filepath.Join(home, "agent-skills")
+	if err := fsx.CopyDir(skillDir, filepath.Join(agentDir, "alpha")); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := NewService()
+	if err := svc.startupAt(paths); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.ServiceShutdown()
+	if _, err := svc.ScanSkills(); err != nil {
+		t.Fatal(err)
+	}
+
+	target := ipc.ScanTarget{ID: "test-agent", Name: "Test Agent", Path: agentDir}
+	if _, err := svc.ScanAgentDirs(ipc.ScanAgentDirsRequest{Targets: []ipc.ScanTarget{target}}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := svc.ListSkills(ipc.ListSkillsRequest{Limit: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || len(list[0].Agents) != 1 || list[0].Agents[0] != target.ID {
+		t.Fatalf("scan should discover agent relation: %+v", list)
+	}
+
+	if err := os.RemoveAll(filepath.Join(agentDir, "alpha")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ScanAgentDirs(ipc.ScanAgentDirsRequest{Targets: []ipc.ScanTarget{target}}); err != nil {
+		t.Fatal(err)
+	}
+	list, err = svc.ListSkills(ipc.ListSkillsRequest{Limit: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || len(list[0].Agents) != 0 {
+		t.Fatalf("scan should remove stale agent relation: %+v", list)
+	}
+}

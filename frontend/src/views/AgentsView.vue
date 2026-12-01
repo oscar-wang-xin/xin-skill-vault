@@ -22,6 +22,7 @@ import { listDistributionModes, setDistributionMode, serviceErrorText } from "@/
  */
 
 const ui = useUiStore();
+const previewMode = import.meta.env.DEV;
 const vault = useVault();
 vault.seedSampleData();
 
@@ -273,6 +274,7 @@ const skillForEntry = (entry: AgentDirEntry): Skill => {
       };
   return {
     ...base,
+    vaultLinked: entry.linked,
     name: entry.name || base.name,
     slug: entry.slug,
     enabled: !entryDisabled(entry),
@@ -409,6 +411,13 @@ const selectedCount = computed(() => skills.value.filter((s) => isChecked(s.id))
 /* ---------- Skill列表选择 ---------- */
 const dirChecked = ref<string[]>([]);
 const isDirChecked = (id: string) => dirChecked.value.includes(id);
+watch(
+  () => directoryEntries.value.map((entry) => entry.id).join("|"),
+  () => {
+    const ids = new Set(directoryEntries.value.map((entry) => entry.id));
+    dirChecked.value = dirChecked.value.filter((id) => ids.has(id));
+  },
+);
 const selectedDirEntries = computed(() =>
   directoryEntries.value.filter((entry) => isDirChecked(entry.id)),
 );
@@ -514,7 +523,7 @@ const toggleMode = async (s: Skill) => {
   const next = modeOf(s.id) === "copy" ? "link" : "copy";
   const result = await setDistributionMode({ skillId: s.id, agentId: current.value.id, mode: next });
   if (!result) {
-    if (!vault.backendLoaded) {
+    if (previewMode && !vault.backendLoaded) {
       modes.value = { ...modes.value, [rowKey(current.value.id, s.id)]: next };
       ui.toast(`${s.name} 已切换为${next === "copy" ? "复制" : "链接"}模式（预览）`, "info");
       return;
@@ -550,7 +559,7 @@ const runImport = async (list: ImportTarget[], mode: "keep" | "link") => {
     if (result) ok += 1;
     else failed += 1;
   }
-  if (!vault.backendLoaded && !ok) {
+  if (previewMode && !vault.backendLoaded && !ok) {
     ui.toast(`已记录 ${list.length} 个技能（预览模式）`, "info");
     return;
   }
@@ -594,6 +603,10 @@ const importDirectoryEntry = (entry: AgentDirEntry) =>
 const removeSkill = async (s: Skill) => {
   const result = await vault.removeFromAgent([s.id], current.value.id);
   if (!result) {
+    if (!previewMode) {
+      ui.toast(`删除失败：${serviceErrorText("无法写入 Agent 目录")}`, "warn");
+      return;
+    }
     // 浏览器预览没有文件系统，只改界面状态。
     removed.value = [...new Set([...removed.value, rowKey(current.value.id, s.id)])];
     checked.value = checked.value.filter((id) => id !== s.id);
@@ -626,6 +639,10 @@ const batchRemove = async () => {
   const total = ids.length;
   const result = await vault.removeFromAgent(ids, current.value.id);
   if (!result) {
+    if (!previewMode) {
+      ui.toast(`删除失败：${serviceErrorText("无法写入 Agent 目录")}`, "warn");
+      return;
+    }
     removed.value = [
       ...new Set([...removed.value, ...ids.map((id) => rowKey(current.value.id, id))]),
     ];
@@ -844,6 +861,11 @@ const submitAddSkill = async () => {
   }
   const result = await vault.distributeToAgents(picked.value, [current.value.id], vault.distributeMode);
   if (!result) {
+    if (!previewMode) {
+      ui.toast(`添加失败：${serviceErrorText("无法写入 Agent 目录")}`, "warn");
+      picked.value = [];
+      return;
+    }
     extra.value = {
       ...extra.value,
       [current.value.id]: [...new Set([...(extra.value[current.value.id] ?? []), ...picked.value])],
@@ -910,6 +932,11 @@ watch(
   (loaded) => { if (loaded) void vault.scanAgentDirs(); },
 );
 onMounted(() => {
+  // 首次进入 Agent 页以磁盘实际目录为准，避免使用上次探测结果。
+  void (async () => {
+    await vault.refreshAgentDetection();
+    await vault.scanAgentDirs();
+  })();
   window.addEventListener("keydown", onKey);
   document.addEventListener("pointerdown", onOutsideMore);
   document.addEventListener("pointerdown", onOutsideSort);
@@ -1230,6 +1257,7 @@ onBeforeUnmount(() => {
                   class="checkbox"
                   :class="{ on: isDirChecked(entry.id) }"
                   type="button"
+                  :aria-pressed="isDirChecked(entry.id)"
                   data-tip="选择此扫描条目"
                   :aria-label="`选择 ${entry.name}`"
                   @click.stop="toggleDirEntry(entry.id)"
@@ -1306,6 +1334,7 @@ onBeforeUnmount(() => {
                       class="checkbox"
                       :class="{ on: isDirChecked(entry.id) }"
                       type="button"
+                      :aria-pressed="isDirChecked(entry.id)"
                       data-tip="选择此 Skill"
                       :aria-label="`选择 ${entry.name}`"
                       @click.stop="toggleDirEntry(entry.id)"

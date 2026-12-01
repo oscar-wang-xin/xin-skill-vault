@@ -59,6 +59,8 @@ func (s *Service) GetAgentDirState() (ipc.AgentDirStateDTO, error) {
 
 // SaveAgentDirState 用整份状态覆盖用户目录与覆盖表。
 func (s *Service) SaveAgentDirState(state ipc.AgentDirStateDTO) error {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}

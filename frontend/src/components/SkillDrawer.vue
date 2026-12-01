@@ -16,11 +16,14 @@ import { TAG_PALETTE } from "@/lib/tags";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
 import AppIcon from "@/components/AppIcon.vue";
+import AgentGlyph from "@/components/AgentGlyph.vue";
 
 const ui = useUiStore();
 const vault = useVault();
 const skill = computed<Skill | null>(() => ui.drawerSkill);
 const agentContext = computed(() => ui.drawerAgent);
+/** Agent 详情中只有指向技能库的链接才展示技能库标签和备注。 */
+const showVaultMeta = computed(() => !agentContext.value || !!skill.value?.vaultLinked);
 
 const folderName = (s: Skill) => s.slug || s.name;
 const skillName = (s: Skill) => s.name || s.slug;
@@ -130,7 +133,7 @@ watch(
     content.value = "";
     contentError.value = "";
     versionsSource.value = [];
-    if (next && !agentContext.value) {
+    if (next && showVaultMeta.value) {
       await Promise.all([loadContent(seq), loadVersions(seq)]);
     }
   },
@@ -479,7 +482,7 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
         <button v-if="!agentContext" class="tab" :class="{ active: tab === 'versions' }" type="button" role="tab" :aria-selected="tab === 'versions'" @click="tab = 'versions'">
           <AppIcon name="clock" :size="11" /> 版本
         </button>
-        <button v-if="!agentContext" class="tab note-tab" :class="{ active: tab === 'notes' }" type="button" role="tab" :aria-selected="tab === 'notes'" @click="tab = 'notes'">
+        <button v-if="showVaultMeta" class="tab note-tab" :class="{ active: tab === 'notes' }" type="button" role="tab" :aria-selected="tab === 'notes'" @click="tab = 'notes'">
           <AppIcon name="note" :size="11" /> 备注
           <span v-if="hasNote" class="tab-dot" data-tip="有备注" aria-label="有备注"></span>
         </button>
@@ -538,29 +541,40 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
             </dl>
           </div>
 
-          <div v-if="!agentContext" class="ins-section">
+          <div v-if="showVaultMeta" class="ins-section">
             <h4>标签</h4>
             <div class="rowflex ins-tags">
-              <span
-                v-for="t in skill.tags"
-                :key="t"
-                class="tag-edit"
-                :style="{ '--tag-c': tagColor(t) }"
-              >
-                <button class="tag-edit-name" type="button" data-tip="点击重命名标签" @click="renameTag(t)">{{ t }}</button>
-                <button
-                  class="tag-edit-del"
-                  type="button"
-                  data-tip="删除标签"
-                  :aria-label="`删除标签 ${t}`"
-                  @click.stop="removeTag(t)"
+              <template v-if="!agentContext">
+                <span
+                  v-for="t in skill.tags"
+                  :key="t"
+                  class="tag-edit"
+                  :style="{ '--tag-c': tagColor(t) }"
                 >
-                  <AppIcon name="x" :size="8" />
+                  <button class="tag-edit-name" type="button" data-tip="点击重命名标签" @click="renameTag(t)">{{ t }}</button>
+                  <button
+                    class="tag-edit-del"
+                    type="button"
+                    data-tip="删除标签"
+                    :aria-label="`删除标签 ${t}`"
+                    @click.stop="removeTag(t)"
+                  >
+                    <AppIcon name="x" :size="8" />
+                  </button>
+                </span>
+                <button class="chip tag-add" type="button" data-tip="编辑标签（逗号分隔）" @click="editTags">
+                  <AppIcon name="plus" :size="10" /> 标签
                 </button>
-              </span>
-              <button class="chip tag-add" type="button" data-tip="编辑标签（逗号分隔）" @click="editTags">
-                <AppIcon name="plus" :size="10" /> 标签
-              </button>
+              </template>
+              <template v-else>
+                <span
+                  v-for="t in skill.tags"
+                  :key="t"
+                  class="tag-edit tag-readonly"
+                  :style="{ '--tag-c': tagColor(t) }"
+                >{{ t }}</span>
+                <span v-if="!skill.tags.length" class="muted">没有标签</span>
+              </template>
             </div>
           </div>
 
@@ -577,9 +591,12 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
             </div>
             <div class="assign-list">
               <div v-for="a in skill.agents" :key="a" class="assign-row">
-                <span class="agent-dot" :style="{ background: agent(a)?.color, width: '20px', height: '20px', fontSize: '9px' }">
-                  {{ agent(a)?.short }}
-                </span>
+                <AgentGlyph
+                  :icon="agent(a)?.icon"
+                  :short="agent(a)?.short"
+                  :color="agent(a)?.color || '#94a3b8'"
+                  :size="20"
+                />
                 <span class="ar-name">{{ agent(a)?.name }}</span>
                 <span class="badge success">链接</span>
                 <button class="icon-btn sm" type="button" disabled data-tip="分发模式由 Agent 目录设置决定" data-tip-side="left" aria-label="分发模式由 Agent 目录设置决定">
@@ -640,7 +657,7 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
           <div class="ins-section">
             <div class="note-head">
               <h4>备注</h4>
-              <div class="note-mode-tabs">
+              <div v-if="!agentContext" class="note-mode-tabs">
                 <button class="btn sm note-mode-btn" :class="{ active: noteMode === 'edit' }" type="button" @click="noteMode = 'edit'">
                   <AppIcon name="edit" :size="11" /> 编辑
                 </button>
@@ -651,9 +668,10 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
                   <AppIcon name="check" :size="11" /> 保存
                 </button>
               </div>
+              <span v-else class="badge outline">只读</span>
             </div>
 
-            <template v-if="noteMode === 'edit'">
+            <template v-if="!agentContext && noteMode === 'edit'">
               <textarea
                 v-model="note"
                 class="fv-editor note-editor"
@@ -735,6 +753,10 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
   font-size: 10.5px;
   font-weight: 600;
   line-height: 1;
+}
+
+.tag-readonly {
+  cursor: default;
 }
 
 .tag-edit-name {

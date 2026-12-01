@@ -16,6 +16,8 @@ import (
 
 // DistributeProject 把技能写入项目内每个 Agent 的技能目录，并记录项目级关系。
 func (s *Service) DistributeProject(req ipc.ProjectDistributeRequest) (ipc.DistributeResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	result := ipc.DistributeResult{Errors: []ipc.ScanError{}}
 	if s.conn == nil {
 		return result, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
@@ -179,6 +181,8 @@ outer:
 
 // RemoveProjectDistribution 移除项目技能在项目 Agent 目录里的安装件。
 func (s *Service) RemoveProjectDistribution(req ipc.ProjectRemoveRequest) (ipc.RemoveDistributionResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	result := ipc.RemoveDistributionResult{Errors: []ipc.ScanError{}}
 	if s.conn == nil {
 		return result, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")

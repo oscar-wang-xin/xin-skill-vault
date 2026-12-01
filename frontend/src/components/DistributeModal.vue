@@ -13,7 +13,9 @@ import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
 import { pickDirectory, serviceErrorText } from "@/services/vault";
 import AppIcon from "@/components/AppIcon.vue";
+import AgentGlyph from "@/components/AgentGlyph.vue";
 
+const previewMode = import.meta.env.DEV;
 const ui = useUiStore();
 const vault = useVault();
 
@@ -37,6 +39,7 @@ const agents = computed(() =>
     .map((a) => ({
       id: a.id,
       name: a.name,
+      icon: a.icon || "",
       short: a.short || a.name.slice(0, 2),
       color: a.color || "#475569",
       path: a.path,
@@ -88,7 +91,7 @@ const distributedCount = (agentId: string) =>
 const pickDir = async () => {
   const selected = await pickDirectory();
   if (selected === null) {
-    ui.toast("浏览器预览无法打开系统目录选择器", "info");
+    ui.toast(previewMode ? "浏览器预览无法打开系统目录选择器" : `无法打开目录选择器：${serviceErrorText("请检查目录权限")}`, previewMode ? "info" : "warn");
     return;
   }
   if (selected) dirPath.value = selected;
@@ -149,6 +152,10 @@ const confirm = async () => {
     }
     const result = await vault.distributeToAgents(ids, picked.value, mode.value, overwrite);
     if (!result) {
+      if (!previewMode) {
+        ui.toast(`分发失败：${serviceErrorText("无法写入 Agent 目录")}`, "warn");
+        return;
+      }
       // 浏览器预览没有文件系统，只更新界面状态。
       vault.distribute(ids, picked.value, "agent");
       ui.toast(`已记录 ${ids.length} 个技能的分发状态（预览模式）`, "info");
@@ -226,7 +233,7 @@ const confirm = async () => {
             @click="toggle(a.id)"
           >
             <span class="checkbox" :class="{ on: picked.includes(a.id) }"><AppIcon v-if="picked.includes(a.id)" name="check" :size="10" /></span>
-            <span class="agent-dot" :style="{ background: a.color, width: '20px', height: '20px', fontSize: '9px' }">{{ a.short }}</span>
+            <AgentGlyph :icon="a.icon" :short="a.short" :color="a.color" :size="20" />
             <span class="tr-main">
               <b>{{ a.name }}</b>
               <span class="mono">{{ a.path }}</span>

@@ -29,6 +29,8 @@ func (s *Service) PickArchive() (string, error) {
 
 // InstallArchive 从本地 ZIP 安装技能。安装只写技能库，不写任何 Agent / 项目。
 func (s *Service) InstallArchive(req ipc.InstallArchiveRequest) (ipc.InstallResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	result := ipc.InstallResult{}
 	if s.conn == nil {
 		return result, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
@@ -130,6 +132,8 @@ WHERE slug = ?`, source, req.SourceURL, version, name, now, slug); err != nil {
 // UninstallSkill 卸载市场安装的技能：先解除所有分发，再移到回收站，最后删索引。
 // 只允许 source=market 的技能，避免误删用户已有技能。
 func (s *Service) UninstallSkill(skillID string) (ipc.UninstallResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.UninstallResult{Errors: []ipc.ScanError{}}, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}
@@ -148,6 +152,8 @@ func (s *Service) UninstallSkill(skillID string) (ipc.UninstallResult, error) {
 
 // DeleteSkill 从技能库删除任意技能；技能库副本进入回收站，分发关系一并解除。
 func (s *Service) DeleteSkill(skillID string) (ipc.UninstallResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	return s.deleteSkill(skillID, "delete")
 }
 
@@ -223,8 +229,18 @@ func moveDir(src, dst string) error {
 	if err := os.Rename(src, dst); err == nil {
 		return nil
 	}
-	if err := fsx.CopyDir(src, dst); err != nil {
+	if _, err := os.Lstat(dst); err == nil {
+		return fmt.Errorf("destination exists: %s", dst)
+	} else if !os.IsNotExist(err) {
 		return err
 	}
-	return os.RemoveAll(src)
+	if err := fsx.CopyDir(src, dst); err != nil {
+		_ = os.RemoveAll(dst)
+		return err
+	}
+	if err := os.RemoveAll(src); err != nil {
+		_ = os.RemoveAll(dst)
+		return err
+	}
+	return nil
 }

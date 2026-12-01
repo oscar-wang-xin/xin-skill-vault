@@ -55,6 +55,7 @@ func TestRunUpdateRejectsPathOutsideUpdates(t *testing.T) {
 }
 
 func TestLocalUpdateCheckAndDownload(t *testing.T) {
+	isolateReleaseRepo(t)
 	paths := appdir.At(t.TempDir())
 	svc := NewService()
 	if err := svc.startupAt(paths); err != nil {

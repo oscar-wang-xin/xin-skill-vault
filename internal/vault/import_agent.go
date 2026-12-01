@@ -14,6 +14,8 @@ import (
 // ImportAgentSkill 把 Agent 目录中的一个技能复制回技能库。
 // Update=true 时替换技能库中的旧副本，旧副本会先进入回收站。
 func (s *Service) ImportAgentSkill(req ipc.AgentSkillRequest) (ipc.AgentSkillResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	result := ipc.AgentSkillResult{}
 	if s.conn == nil {
 		return result, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
@@ -22,9 +24,9 @@ func (s *Service) ImportAgentSkill(req ipc.AgentSkillRequest) (ipc.AgentSkillRes
 	if slug == "" || slug == "." || slug == ".." || filepath.Base(slug) != slug || strings.ContainsAny(slug, `/\`) {
 		return result, ipc.NewError(ipc.CodeInvalidArg, "非法技能 slug")
 	}
-	agentRoot := s.paths.ExpandPath(strings.TrimSpace(req.AgentPath))
-	if agentRoot == "" {
-		return result, ipc.NewError(ipc.CodeInvalidArg, "缺少 Agent 目录")
+	agentRoot, err := s.agentSkillRoot(req.AgentPath)
+	if err != nil {
+		return result, err
 	}
 	source := filepath.Join(agentRoot, slug)
 	if !within(agentRoot, source) || filepath.Dir(source) != filepath.Clean(agentRoot) {

@@ -11,6 +11,8 @@ import (
 
 // ImportProjectSkill 把项目内的技能目录同步回技能库，复用 Agent 导入路径。
 func (s *Service) ImportProjectSkill(req ipc.ImportProjectSkillRequest) (ipc.AgentSkillResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.AgentSkillResult{}, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}

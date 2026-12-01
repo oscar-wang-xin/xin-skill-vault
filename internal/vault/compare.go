@@ -21,6 +21,8 @@ const (
 // CompareSkill 对比技能库与 Agent 目录中的同名技能。
 // 文本正文只返回差异文件；相同文件只返回大小与状态，避免无谓的大响应。
 func (s *Service) CompareSkill(req ipc.CompareSkillRequest) (ipc.CompareSkillResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	result := ipc.CompareSkillResult{Files: []ipc.CompareFile{}}
 	if s.conn == nil {
 		return result, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
@@ -33,7 +35,10 @@ func (s *Service) CompareSkill(req ipc.CompareSkillRequest) (ipc.CompareSkillRes
 	if err := s.conn.QueryRow("SELECT name, path FROM skills WHERE slug = ?", slug).Scan(&name, &vaultPath); err != nil {
 		return result, ipc.Wrap(ipc.CodeNotFound, "技能不在技能库", err)
 	}
-	agentRoot := s.paths.ExpandPath(strings.TrimSpace(req.AgentPath))
+	agentRoot, err := s.agentSkillRoot(req.AgentPath)
+	if err != nil {
+		return result, err
+	}
 	targetPath := filepath.Join(agentRoot, slug)
 	if agentRoot == "" || !within(agentRoot, targetPath) || filepath.Dir(targetPath) != filepath.Clean(agentRoot) {
 		return result, ipc.NewError(ipc.CodeInvalidArg, "技能来源不在 Agent 目录内")

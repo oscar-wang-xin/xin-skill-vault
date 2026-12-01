@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import AppIcon from "@/components/AppIcon.vue";
+import AgentGlyph from "@/components/AgentGlyph.vue";
 import type { Skill } from "@/lib/types";
 import type { ProjectSkillDiffDTO } from "@/services/vault";
 
-type SyncAgent = { id: string; name: string };
+type SyncAgent = { id: string; name: string; icon?: string; short?: string; color?: string };
 
 defineProps<{
   open: boolean;
@@ -54,9 +55,17 @@ const statusClass: Record<string, string> = {
       <div class="modal-body modal-body-tight">
         <div class="form-row">
           <label>Agent 目录</label>
-          <select class="input" :value="agentId" @change="emit('change-agent', ($event.target as HTMLSelectElement).value)">
-            <option v-for="agent in agents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
-          </select>
+          <div class="sync-agent-row">
+            <AgentGlyph
+              :icon="agents.find((agent) => agent.id === agentId)?.icon"
+              :short="agents.find((agent) => agent.id === agentId)?.short"
+              :color="agents.find((agent) => agent.id === agentId)?.color"
+              :size="18"
+            />
+            <select class="input" :value="agentId" @change="emit('change-agent', ($event.target as HTMLSelectElement).value)">
+              <option v-for="agent in agents" :key="agent.id" :value="agent.id">{{ agent.name }}</option>
+            </select>
+          </div>
         </div>
         <div v-if="busy" class="muted sync-loading">正在读取两边的文件…</div>
         <template v-else-if="diff">
@@ -104,6 +113,17 @@ const statusClass: Record<string, string> = {
 </template>
 
 <style scoped>
+.sync-agent-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sync-agent-row select {
+  flex: 1;
+  min-width: 0;
+}
 .sync-loading { padding: 16px 0; font-size: 12px; }
 .sync-status { display: flex; align-items: center; gap: 8px; margin: 12px 0; font-size: 11.5px; }
 .sync-columns { display: grid; grid-template-columns: 1fr 18px 1fr; align-items: center; gap: 8px; }

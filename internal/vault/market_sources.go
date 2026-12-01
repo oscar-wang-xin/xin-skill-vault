@@ -12,8 +12,14 @@ import (
 
 // GetMarketSources 返回配置里的市场源副本。
 func (s *Service) GetMarketSources() []ipc.MarketSourceDTO {
-	out := make([]ipc.MarketSourceDTO, 0, len(s.cfg.MarketSources))
-	for _, src := range s.cfg.MarketSources {
+	s.cfgMu.Lock()
+	defer s.cfgMu.Unlock()
+	return marketSourcesDTO(s.cfg.MarketSources)
+}
+
+func marketSourcesDTO(sources []config.MarketSource) []ipc.MarketSourceDTO {
+	out := make([]ipc.MarketSourceDTO, 0, len(sources))
+	for _, src := range sources {
 		out = append(out, ipc.MarketSourceDTO{
 			ID: src.ID, Name: src.Name, URL: src.URL, Kind: src.Kind,
 			Enabled: src.Enabled, Priority: src.Priority, LastSync: src.LastSync,
@@ -25,6 +31,15 @@ func (s *Service) GetMarketSources() []ipc.MarketSourceDTO {
 
 // SetMarketSources 校验并保存市场源；返回规范化后的列表。
 func (s *Service) SetMarketSources(sources []ipc.MarketSourceDTO) ([]ipc.MarketSourceDTO, error) {
+	s.beginOp()
+	s.cfgMu.Lock()
+	locked := true
+	defer func() {
+		if locked {
+			s.cfgMu.Unlock()
+		}
+	}()
+	defer s.endOp()
 	if len(sources) > 20 {
 		return nil, ipc.NewError(ipc.CodeInvalidArg, "市场源最多 20 个")
 	}
@@ -73,8 +88,10 @@ func (s *Service) SetMarketSources(sources []ipc.MarketSourceDTO) ([]ipc.MarketS
 		return nil, ipc.Wrap(ipc.CodeIO, "保存市场源失败", err)
 	}
 	s.cfg = cfg
+	s.cfgMu.Unlock()
+	locked = false
 	s.restartMarketBackground(true)
-	return s.GetMarketSources(), nil
+	return marketSourcesDTO(next), nil
 }
 
 // mergeLastSync 保留后端已有的较新同步时间，避免前端旧状态把它覆盖。

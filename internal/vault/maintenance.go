@@ -10,6 +10,8 @@ import (
 
 // RebuildIndex 重新扫描技能库；语义等同 ScanSkills。
 func (s *Service) RebuildIndex() (ipc.ScanResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	return s.ScanSkills()
 }
 

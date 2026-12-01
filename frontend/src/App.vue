@@ -353,6 +353,11 @@ onBeforeUnmount(() => {
       </header>
 
       <div class="content">
+        <div v-if="vault.backendFailed" class="backend-alert" role="alert">
+          <AppIcon name="alert" :size="14" />
+          <span>后端服务不可用，当前数据可能不是最新；修改不会被保存。</span>
+          <button class="btn sm" type="button" :disabled="vault.backendLoading" @click="vault.refreshFromBackend(true)">重试</button>
+        </div>
         <RouterView v-slot="{ Component }">
           <component :is="Component" />
         </RouterView>
@@ -394,6 +399,19 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.backend-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 20px 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in oklab, var(--danger) 28%, var(--border));
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--danger) 7%, var(--panel));
+  color: var(--text-2);
+  font-size: 11.5px;
+}
+.backend-alert span { flex: 1; min-width: 0; }
 /* 一行面包屑：品牌 › 分区 › 页面 */
 .crumbs {
   margin-right: auto;

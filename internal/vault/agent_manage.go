@@ -18,6 +18,8 @@ const agentDisabledDir = ".disabled"
 // SetAgentSkillEnabled 只修改指定 Agent 目录中的技能状态。
 // 禁用时把技能移入 <agent>/.disabled/，不触碰技能库或其他 Agent。
 func (s *Service) SetAgentSkillEnabled(req ipc.AgentSkillToggleRequest) error {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}
@@ -73,6 +75,8 @@ func (s *Service) SetAgentSkillEnabled(req ipc.AgentSkillToggleRequest) error {
 
 // DeleteAgentSkill 删除指定 Agent 目录中的链接或副本，技能库源目录保持不动。
 func (s *Service) DeleteAgentSkill(req ipc.AgentSkillDeleteRequest) error {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}
@@ -103,6 +107,8 @@ func (s *Service) DeleteAgentSkill(req ipc.AgentSkillDeleteRequest) error {
 
 // LinkAgentSkill 删除 Agent 本地副本，改为指向技能库同名 Skill 的链接。
 func (s *Service) LinkAgentSkill(req ipc.AgentSkillLinkRequest) error {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}
@@ -138,7 +144,7 @@ func (s *Service) LinkAgentSkill(req ipc.AgentSkillLinkRequest) error {
 	if err := removeAgentSkillPath(target); err != nil {
 		return ipc.Wrap(ipc.CodeIO, "删除 Agent 本地副本失败", err)
 	}
-	linkMode := s.cfg.LinkMode
+	linkMode := s.configSnapshot().LinkMode
 	if linkMode != "symlink" {
 		linkMode = "junction"
 	}
@@ -161,6 +167,8 @@ func (s *Service) LinkAgentSkill(req ipc.AgentSkillLinkRequest) error {
 // UnlinkAgentSkill 解除 Agent 技能与技能库的链接。
 // mode=delete 直接删除链接；mode=copy 把技能库内容复制成 Agent 本地副本。
 func (s *Service) UnlinkAgentSkill(req ipc.AgentSkillUnlinkRequest) error {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}
@@ -227,6 +235,8 @@ func (s *Service) UnlinkAgentSkill(req ipc.AgentSkillUnlinkRequest) error {
 // RepairAgentLink 只修复目标目录已不存在的 Agent 链接。
 // 技能库存在同名 Skill 时重新指向它；不存在时由调用方决定是否删除。
 func (s *Service) RepairAgentLink(req ipc.AgentSkillRepairLinkRequest) error {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}
@@ -267,7 +277,7 @@ func (s *Service) RepairAgentLink(req ipc.AgentSkillRepairLinkRequest) error {
 	if err := removeAgentSkillPath(target); err != nil {
 		return ipc.Wrap(ipc.CodeIO, "删除无效链接失败", err)
 	}
-	linkMode := s.cfg.LinkMode
+	linkMode := s.configSnapshot().LinkMode
 	if linkMode != "symlink" {
 		linkMode = "junction"
 	}
@@ -288,15 +298,15 @@ func (s *Service) RepairAgentLink(req ipc.AgentSkillRepairLinkRequest) error {
 }
 
 func (s *Service) agentSkillRoot(raw string) (string, error) {
-	root := s.paths.ExpandPath(strings.TrimSpace(raw))
-	if root == "" {
-		return "", ipc.NewError(ipc.CodeInvalidArg, "缺少 Agent 目录")
+	root, err := s.safeAgentRoot(raw)
+	if err != nil {
+		code := ipc.CodeInvalidArg
+		if errors.Is(err, os.ErrNotExist) {
+			code = ipc.CodeNotFound
+		}
+		return "", ipc.NewError(code, err.Error())
 	}
-	info, err := os.Stat(root)
-	if err != nil || !info.IsDir() {
-		return "", ipc.NewError(ipc.CodeNotFound, "Agent 技能目录不存在")
-	}
-	return filepath.Clean(root), nil
+	return root, nil
 }
 
 func cleanAgentSkillSlug(raw string) (string, error) {

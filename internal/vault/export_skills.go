@@ -14,6 +14,8 @@ import (
 
 // ExportSkills 把选中的真实技能目录打包成 zip；内容包含技能目录下的全部文件。
 func (s *Service) ExportSkills(req ipc.ExportSkillsRequest) (ipc.ExportResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.ExportResult{}, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}

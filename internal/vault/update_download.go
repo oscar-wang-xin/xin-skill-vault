@@ -22,6 +22,8 @@ const maxUpdateSize = 200 << 20
 
 // DownloadUpdate 把更新安装包下载到应用数据目录，调用方再决定是否运行。
 func (s *Service) DownloadUpdate(req ipc.DownloadUpdateRequest) (ipc.DownloadedUpdate, error) {
+	s.beginOp()
+	defer s.endOp()
 	var result ipc.DownloadedUpdate
 	raw := strings.TrimSpace(req.URL)
 	if !strings.HasPrefix(raw, "https://") && !strings.HasPrefix(raw, "http://") {
@@ -83,6 +85,8 @@ func (s *Service) DownloadUpdate(req ipc.DownloadUpdateRequest) (ipc.DownloadedU
 
 // RunUpdate 运行已下载的安装包；只接受应用更新目录内的 exe/msi。
 func (s *Service) RunUpdate(path string) error {
+	s.beginOp()
+	defer s.endOp()
 	raw := filepath.Clean(strings.TrimSpace(path))
 	dir := filepath.Clean(filepath.Join(s.paths.AppDir, "updates"))
 	rel, err := filepath.Rel(dir, raw)

@@ -14,7 +14,7 @@ type Row = [id: string, name: string, path: string, icon: string, short: string]
 const ROWS: Row[] = [
   // 主流 CLI / 编辑器
   ["claude-code", "Claude Code", "~/.claude/skills", "claudecode", "CC"],
-  ["codex", "Codex CLI", "~/.codex/skills", "", "CX"],
+  ["codex", "Codex CLI", "~/.codex/skills", "codex", "CX"],
   ["opencode", "OpenCode", "~/.config/opencode/skills", "opencode", "OC"],
   ["cursor", "Cursor", "~/.cursor/skills", "cursor", "CU"],
   ["windsurf", "Windsurf", "~/.codeium/windsurf/skills", "windsurf", "WS"],
@@ -54,8 +54,8 @@ const ROWS: Row[] = [
   ["refact", "Refact.ai", "~/.refact/skills", "🧪", "RF"],
   ["codeium", "Codeium (legacy)", "~/.codeium/skills", "windsurf", "CD"],
   // 国内常见 / 中文社区的 Agent 与编辑器
-  ["magpie", "Magpie", "~/.config/magpie/library", "🪶", "MG"],
-  ["t3code", "T3 Code", "~/.t3code/skills", "T3", "T3"],
+  ["magpie", "Magpie", "~/.config/magpie/library", "magpie", "MG"],
+  ["t3code", "T3 Code", "~/.t3code/skills", "t3code", "T3"],
   ["orca", "Orca", "~/.orca/skills", "🐋", "OR"],
   ["lingma", "通义灵码 Lingma", "~/.lingma/skills", "alibaba", "LM"],
   ["comate", "文心快码 Comate", "~/.comate/skills", "baidu", "CM"],
@@ -63,14 +63,14 @@ const ROWS: Row[] = [
   ["codearts", "华为 CodeArts", "~/.codearts/skills", "huawei", "CA"],
   ["qoder", "Qoder", "~/.qoder/skills", "🧠", "QD"],
   ["marscode", "豆包 MarsCode", "~/.marscode/skills", "bytedance", "MC"],
-  ["zai", "智谱 Z.ai GLM", "~/.zai/skills", "✨", "ZP"],
+  ["zai", "智谱 Z.ai GLM", "~/.zai/skills", "zai", "ZP"],
   ["minimax", "MiniMax Agent", "~/.minimax/skills", "minimax", "MM"],
   ["stepfun", "阶跃 StepFun", "~/.stepfun/skills", "🪜", "SF"],
   ["sensenova", "商汤 SenseNova", "~/.sensenova/skills", "🌀", "SN"],
-  ["yi", "零一万物 Yi", "~/.yi/skills", "1️⃣", "YI"],
+  ["yi", "零一万物 Yi", "~/.yi/skills", "yi", "YI"],
 
   // 2026 新增 / 补齐的常见 Agent
-  ["grok", "Grok Build", "~/.grok/skills", "🛰️", "GK"],
+  ["grok", "Grok Build", "~/.grok/skills", "grok", "GK"],
   ["warp", "Warp", "~/.warp/skills", "warp", "WP"],
   ["kilo", "Kilo Code", "~/.kilocode/skills", "🧱", "KL"],
   ["vibe", "Mistral Vibe", "~/.vibe/skills", "mistral", "VB"],

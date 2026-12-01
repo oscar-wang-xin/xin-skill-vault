@@ -13,6 +13,7 @@ import { tagOf } from "@/lib/tags";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
 import AppIcon from "@/components/AppIcon.vue";
+import AgentGlyph from "@/components/AgentGlyph.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import SkillDrawer from "@/components/SkillDrawer.vue";
 import CompareModal from "@/components/CompareModal.vue";
@@ -65,7 +66,7 @@ const agentOf = (id: string) => agents.value.find((a) => a.id === id);
 const agentName = (id: string) => agentOf(id)?.name ?? id;
 const agentPath = (id: string) => agentOf(id)?.path ?? "";
 
-/** agentDot()：只渲染真实存在的 Agent，尺寸与字号按 0.45 比例 */
+/** 只渲染真实存在的 Agent；图标、emoji、字母缩写由 AgentGlyph 统一回退。 */
 const dots = (ids: string[] = [], size = 18) =>
   ids
     .filter((id) => agentOf(id))
@@ -73,14 +74,11 @@ const dots = (ids: string[] = [], size = 18) =>
       const a = agentOf(id);
       return {
         id,
+        icon: a?.icon ?? "",
         short: a?.short ?? "",
         name: a?.name ?? id,
-        style: {
-          background: a?.color ?? "#94a3b8",
-          width: `${size}px`,
-          height: `${size}px`,
-          fontSize: `${size * 0.45}px`,
-        },
+        color: a?.color ?? "#94a3b8",
+        size,
       };
     });
 
@@ -230,11 +228,20 @@ const remainingSkills = computed(() => Math.max(0, visibleSkills.value.length - 
 watch([filter, tagFilter, query, viewMode], () => { pageLimit.value = 200; });
 
 const isChecked = (id: string) => libChecked.value.has(id);
-const checkedCount = computed(() => libChecked.value.size);
+const checkedCount = computed(() => checkedSkills.value.length);
 const checkedSkills = computed(() => skills.filter((s) => libChecked.value.has(s.id)));
 const distributableChecked = computed(() => checkedSkills.value.filter((s) => s.enabled));
 const distributableCheckedCount = computed(() => distributableChecked.value.length);
 const activeSkillId = computed<string>(() => ui.drawerSkill?.id ?? "");
+
+watch(
+  () => skills.map((s) => s.id).join("|"),
+  () => {
+    const ids = new Set(skills.map((s) => s.id));
+    const next = new Set([...libChecked.value].filter((id) => ids.has(id)));
+    if (next.size !== libChecked.value.size) libChecked.value = next;
+  },
+);
 
 const toggleCheck = (id: string) => {
   if (libChecked.value.has(id)) libChecked.value.delete(id);
@@ -1346,6 +1353,7 @@ const libTabs = computed(() => [
                 class="checkbox r-check"
                 :class="{ on: isChecked(s.id) }"
                 type="button"
+                :aria-pressed="isChecked(s.id)"
                 aria-label="选择"
                 title="选择此技能"
                 @click.stop="toggleCheck(s.id)"
@@ -1367,13 +1375,16 @@ const libTabs = computed(() => [
                 </span>
               </div>
               <div class="r-agents c-agents">
-                <span
+                <AgentGlyph
                   v-for="d in dots(s.agents.slice(0, 3))"
                   :key="d.id"
                   class="agent-dot"
-                  :style="d.style"
+                  :icon="d.icon"
+                  :short="d.short"
+                  :color="d.color"
+                  :size="d.size"
                   :title="d.name"
-                >{{ d.short }}</span>
+                />
                 <span v-if="s.agents.length > 3" class="agent-more">+{{ s.agents.length - 3 }}</span>
                 <button class="agent-add" type="button" :disabled="!s.enabled" :data-tip="s.enabled ? '分发到其他 Agent' : '技能已禁用，先启用再分发'" :aria-label="s.enabled ? '分发到其他 Agent' : '技能已禁用，先启用再分发'" @click.stop="s.enabled && ui.openDistribute([s])">+</button>
                 <span v-if="!s.enabled" class="muted cell-note">已禁用</span>

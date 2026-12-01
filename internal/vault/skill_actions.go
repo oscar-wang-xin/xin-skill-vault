@@ -16,6 +16,8 @@ import (
 
 // SetSkillEnabled 启停技能；停用会把目录移到 ~/.xin/skills/.disabled/。
 func (s *Service) SetSkillEnabled(req ipc.SetSkillEnabledRequest) error {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}
@@ -111,6 +113,8 @@ func (s *Service) removeSkillDistributions(skillID string) error {
 
 // SetSkillTags 替换技能标签；标签会去重并做长度/数量限制。
 func (s *Service) SetSkillTags(req ipc.SetSkillTagsRequest) error {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}
@@ -172,6 +176,8 @@ func boolInt(value bool) int {
 
 // SetSkillsEnabled 批量启停；单条失败时保留错误并继续（BatchAbort 开启时中断）。
 func (s *Service) SetSkillsEnabled(req ipc.SetSkillsEnabledRequest) (ipc.UninstallResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	result := ipc.UninstallResult{Errors: []ipc.ScanError{}}
 	if len(req.SkillIDs) == 0 {
 		return result, ipc.NewError(ipc.CodeInvalidArg, "没有选择技能")
@@ -191,6 +197,8 @@ func (s *Service) SetSkillsEnabled(req ipc.SetSkillsEnabledRequest) (ipc.Uninsta
 
 // DeleteSkills 批量删除；单条失败时保留错误并继续（BatchAbort 开启时中断）。
 func (s *Service) DeleteSkills(req ipc.DeleteSkillsRequest) (ipc.UninstallResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	result := ipc.UninstallResult{Errors: []ipc.ScanError{}}
 	if len(req.SkillIDs) == 0 {
 		return result, ipc.NewError(ipc.CodeInvalidArg, "没有选择技能")

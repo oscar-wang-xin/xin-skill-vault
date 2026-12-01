@@ -33,6 +33,8 @@ export interface Skill {
   enabled: boolean;
   /** 已分发到的 Agent id */
   agents: string[];
+  /** 当前详情来自 Agent 目录中的技能库链接 */
+  vaultLinked?: boolean;
   origin?: string;
   group: string;
   note: boolean;

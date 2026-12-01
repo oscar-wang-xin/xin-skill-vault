@@ -81,8 +81,9 @@ type promptFrontmatter struct {
 }
 
 func (s *Service) promptRoot() string {
-	if strings.TrimSpace(s.cfg.PromptRoot) != "" {
-		return s.cfg.PromptRoot
+	root := s.configSnapshot().PromptRoot
+	if strings.TrimSpace(root) != "" {
+		return root
 	}
 	return appdir.At(s.paths.Home).Prompts
 }
@@ -141,6 +142,8 @@ var promptIDSeq atomic.Uint64
 
 // CreatePrompt 新建提示词并写入 v1。
 func (s *Service) CreatePrompt(req ipc.CreatePromptRequest) (ipc.PromptDTO, error) {
+	s.beginOp()
+	defer s.endOp()
 	var out ipc.PromptDTO
 	if s.conn == nil {
 		return out, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
@@ -191,6 +194,8 @@ VALUES (?, ?, 'v1', ?, ?, ?, ?, '', ?, ?, ?)`, id+"-v1", id, title, category, st
 
 // UpdatePrompt 追加新版本并更新当前记录。
 func (s *Service) UpdatePrompt(req ipc.UpdatePromptRequest) (ipc.PromptDTO, error) {
+	s.beginOp()
+	defer s.endOp()
 	var out ipc.PromptDTO
 	if s.conn == nil {
 		return out, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
@@ -251,6 +256,8 @@ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, fmt.Sprintf("%s-%s", req.ID, tag), re
 
 // DeletePromptVersion 删除一个历史版本；若删的是当前版本，自动回退到上一版。
 func (s *Service) DeletePromptVersion(req ipc.DeletePromptVersionRequest) (ipc.PromptDTO, error) {
+	s.beginOp()
+	defer s.endOp()
 	var out ipc.PromptDTO
 	if s.conn == nil {
 		return out, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
@@ -321,6 +328,8 @@ FROM prompt_versions WHERE prompt_id = ? ORDER BY created_at DESC LIMIT 1`, req.
 
 // DeletePrompt 删除提示词、全部版本文件与记录。
 func (s *Service) DeletePrompt(id string) error {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}

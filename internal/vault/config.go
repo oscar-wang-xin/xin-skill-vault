@@ -9,12 +9,27 @@ import (
 
 // GetConfig 返回设置页需要的配置。
 func (s *Service) GetConfig() ipc.AppConfigDTO {
-	c := s.cfg
+	s.cfgMu.Lock()
+	defer s.cfgMu.Unlock()
+	return configDTO(s.cfg)
+}
+
+func (s *Service) configSnapshot() config.Config {
+	s.cfgMu.Lock()
+	defer s.cfgMu.Unlock()
+	cfg := s.cfg
+	cfg.UpdateMirrors = append([]string(nil), cfg.UpdateMirrors...)
+	cfg.UpdateManifests = append([]string(nil), cfg.UpdateManifests...)
+	cfg.MarketSources = append([]config.MarketSource(nil), cfg.MarketSources...)
+	return cfg
+}
+
+func configDTO(c config.Config) ipc.AppConfigDTO {
 	return ipc.AppConfigDTO{
 		PromptRoot: c.PromptRoot, Language: c.Language,
 		StartupBehavior: c.StartupBehavior, CloseBehavior: c.CloseBehavior,
 		AutoCheckUpdate: c.AutoCheckUpdate, Theme: c.Theme, FontSize: c.FontSize,
-		Density: c.Density, Motion: c.Motion, LinkMode: s.GetLinkMode(),
+		Density: c.Density, Motion: c.Motion, LinkMode: linkModeOf(c.LinkMode),
 		DistributeMode: c.DistributeMode, ConflictBehavior: c.ConflictBehavior,
 		DriftBehavior: c.DriftBehavior, IgnoreRules: c.IgnoreRules, BatchAbort: c.BatchAbort,
 		MarketAutoRefresh: c.MarketAutoRefresh, MarketRefreshMinutes: c.MarketRefreshMinutes,
@@ -23,11 +38,30 @@ func (s *Service) GetConfig() ipc.AppConfigDTO {
 	}
 }
 
+func linkModeOf(mode string) string {
+	if mode == "symlink" {
+		return "symlink"
+	}
+	return "junction"
+}
+
 // SaveConfig 校验并原子保存设置；只更新已知字段。
 func (s *Service) SaveConfig(req ipc.AppConfigDTO) (ipc.AppConfigDTO, error) {
+	s.beginOp()
+	defer s.endOp()
+	s.cfgMu.Lock()
+	locked := true
+	defer func() {
+		if locked {
+			s.cfgMu.Unlock()
+		}
+	}()
 	cfg := s.cfg
 	oldMarketAuto, oldMarketMinutes := cfg.MarketAutoRefresh, cfg.MarketRefreshMinutes
 	if root := strings.TrimSpace(req.PromptRoot); root != "" {
+		if _, err := safePromptRoot(s.paths, root, false); err != nil {
+			return ipc.AppConfigDTO{}, ipc.NewError(ipc.CodeInvalidArg, err.Error())
+		}
 		cfg.PromptRoot = root
 	}
 	if req.Language != "" {
@@ -94,11 +128,14 @@ func (s *Service) SaveConfig(req ipc.AppConfigDTO) (ipc.AppConfigDTO, error) {
 		return ipc.AppConfigDTO{}, ipc.Wrap(ipc.CodeIO, "保存设置失败", err)
 	}
 	s.cfg = cfg
-	if oldMarketAuto != cfg.MarketAutoRefresh || oldMarketMinutes != cfg.MarketRefreshMinutes {
+	changed := oldMarketAuto != cfg.MarketAutoRefresh || oldMarketMinutes != cfg.MarketRefreshMinutes
+	s.cfgMu.Unlock()
+	locked = false
+	if changed {
 		s.restartMarketBackground(!oldMarketAuto && cfg.MarketAutoRefresh)
 	}
 	s.audit("config.save", "", "", "settings updated")
-	return s.GetConfig(), nil
+	return configDTO(cfg), nil
 }
 
 func normalizeMarketRefreshMinutes(value int) int {

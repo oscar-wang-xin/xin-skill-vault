@@ -77,6 +77,8 @@ func (s *Service) ListPromptCategories() ([]ipc.PromptCategoryDTO, error) {
 
 // CreatePromptCategory 在 promptRoot 下创建分类目录。
 func (s *Service) CreatePromptCategory(name string) ([]ipc.PromptCategoryDTO, error) {
+	s.beginOp()
+	defer s.endOp()
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, ipc.NewError(ipc.CodeInvalidArg, "分类名称不能为空")
@@ -98,6 +100,8 @@ func (s *Service) CreatePromptCategory(name string) ([]ipc.PromptCategoryDTO, er
 
 // RenamePromptCategory 重命名分类，并同步数据库里的分类与文件路径。
 func (s *Service) RenamePromptCategory(req ipc.PromptCategoryRequest) ([]ipc.PromptCategoryDTO, error) {
+	s.beginOp()
+	defer s.endOp()
 	oldName := strings.TrimSpace(req.Name)
 	newName := strings.TrimSpace(req.NewName)
 	if oldName == "" || newName == "" {
@@ -146,6 +150,8 @@ func (s *Service) RenamePromptCategory(req ipc.PromptCategoryRequest) ([]ipc.Pro
 
 // DeletePromptCategory 只允许删除空分类，避免误删提示词。
 func (s *Service) DeletePromptCategory(name string) ([]ipc.PromptCategoryDTO, error) {
+	s.beginOp()
+	defer s.endOp()
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, ipc.NewError(ipc.CodeInvalidArg, "分类名称不能为空")

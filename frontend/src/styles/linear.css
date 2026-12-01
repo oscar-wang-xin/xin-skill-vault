@@ -1,5 +1,5 @@
 /**
- * Linear 风格层：彻底去掉拟态。
+ * 扁平风格层：彻底去掉拟态。
  *
  * 基础样式里的拟态不在开关里，而在 --shadow-sm 的 inset 高光里——所有用它的控件都会
  * 带上"凸起"感。这里把 token 换成"1px 线 + 极轻投影"，并清掉几处写死的 inset。
@@ -19,7 +19,7 @@
   --nm-shadow-sm: 0 1px 2px rgba(16, 18, 22, 0.05);
 }
 
-/* 主按钮：Linear 是纯色块，没有内高光 */
+/* 主按钮：纯色块，没有内高光 */
 .btn.primary,
 .btn.primary:hover {
   box-shadow: none;

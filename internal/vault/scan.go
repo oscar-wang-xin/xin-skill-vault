@@ -17,6 +17,8 @@ import (
 // ScanSkills 扫描技能根目录并把结果写入索引。
 // 只读取技能目录，不会创建、删除或改写其中的文件。
 func (s *Service) ScanSkills() (ipc.ScanResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	result := ipc.ScanResult{Errors: []ipc.ScanError{}}
 	if s.conn == nil {
 		return result, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")

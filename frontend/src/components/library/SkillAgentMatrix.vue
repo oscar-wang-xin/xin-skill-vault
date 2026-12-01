@@ -2,6 +2,7 @@
 import { computed } from "vue";
 
 import type { Agent, Skill } from "@/lib/types";
+import AgentGlyph from "@/components/AgentGlyph.vue";
 
 const props = defineProps<{
   skill: Skill;
@@ -24,15 +25,11 @@ const matrix = computed(() => {
   }
   return list.slice(0, props.limit ?? 6).map((agent) => ({
     id: agent.id,
+    icon: agent.icon || "",
     short: agent.short || agent.name.slice(0, 2),
+    color: agent.color || "#94a3b8",
     name: agent.name,
     assigned: props.skill.agents.includes(agent.id),
-    style: {
-      background: agent.color || "#94a3b8",
-      width: "17px",
-      height: "17px",
-      fontSize: "7.6px",
-    },
   }));
 });
 </script>
@@ -42,14 +39,13 @@ const matrix = computed(() => {
     <button
       v-for="item in matrix"
       :key="item.id"
-      class="agent-dot"
+      class="agent-slot"
       :class="{ off: !item.assigned }"
-      :style="item.style"
       :disabled="!skill.enabled && !item.assigned"
       :title="item.assigned ? `${item.name} · 点击移除` : skill.enabled ? `${item.name} · 点击分发` : '技能已禁用，先启用再分发'"
       type="button"
       @click.stop="emit('toggle', item.id)"
-    >{{ item.short }}</button>
+    ><AgentGlyph :icon="item.icon" :short="item.short" :color="item.color" :size="17" /></button>
     <span v-if="!matrix.length" class="muted grid-note">未探测到 Agent</span>
     <button
       v-if="props.agents.length > (props.limit ?? 6)"
@@ -74,6 +70,17 @@ const matrix = computed(() => {
 
 <style scoped>
 .agent-matrix { gap: 3px; }
-.agent-dot.off { opacity: .28; filter: grayscale(.75); }
+.agent-slot {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  line-height: 0;
+  cursor: pointer;
+}
+
+.agent-slot.off { opacity: .28; filter: grayscale(.75); }
 .grid-note { font-size: 10.5px; }
 </style>

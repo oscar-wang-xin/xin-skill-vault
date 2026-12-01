@@ -24,7 +24,7 @@ let toastSeq = 0;
 const root = document.documentElement;
 
 export const useUiStore = defineStore("ui", () => {
-  /* 主题 / 密度默认值；拟态已废弃，固定使用 Linear 风格 */
+  /* 主题 / 密度默认值；拟态已废弃，固定使用扁平风格 */
   const theme = ref<string>(localStorage.getItem("xsv2-theme") || "mech-gray");
   const density = ref<Density>((localStorage.getItem("xsv2-density") as Density) || "cozy");
   const collapsed = ref<boolean>(localStorage.getItem("xsv2-collapsed") === "true");
@@ -44,7 +44,7 @@ export const useUiStore = defineStore("ui", () => {
   /**
    * 字号：整体缩放界面（12/13/14 对应 0.92/1/1.08）。
    * 用 transform 而不是 zoom：zoom 会改布局尺寸、把 100dvh 撑出滚动条。
-   * linear.css 里配了 100%/zoom 的反向宽高，所以视觉填满、布局不溢出。
+   * 扁平样式层里配了 100%/zoom 的反向宽高，所以视觉填满、布局不溢出。
    */
   const FONT_ZOOM: Record<FontSize, number> = { 12: 0.92, 13: 1, 14: 1.08 };
   const applyFontSize = (size: FontSize) => {
@@ -105,6 +105,7 @@ export const useUiStore = defineStore("ui", () => {
   /* Toast */
   const toasts = ref<ToastItem[]>([]);
   const toast = (text: string, tone: ToastItem["tone"] = "ok") => {
+    if (toasts.value.some((item) => item.text === text && item.tone === tone)) return;
     const id = ++toastSeq;
     toasts.value.push({ id, text, tone });
     window.setTimeout(() => {

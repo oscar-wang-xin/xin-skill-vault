@@ -51,6 +51,8 @@ func (s *Service) GetSkillContent(skillID string) (ipc.SkillContent, error) {
 
 // SaveSkillContent 原子写入 SKILL.md，并把旧内容存入 snapshots。
 func (s *Service) SaveSkillContent(req ipc.SaveSkillContentRequest) (ipc.SkillContent, error) {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.SkillContent{}, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}
@@ -122,6 +124,8 @@ func (s *Service) ListSkillVersions(skillID string) ([]ipc.SkillVersion, error) 
 
 // RestoreSkillVersion 用指定快照覆盖当前 SKILL.md；当前版本会再次进入快照。
 func (s *Service) RestoreSkillVersion(req ipc.RestoreSkillVersionRequest) (ipc.SkillContent, error) {
+	s.beginOp()
+	defer s.endOp()
 	var slug string
 	if err := s.conn.QueryRow("SELECT slug FROM skills WHERE id = ?", req.SkillID).Scan(&slug); err != nil {
 		return ipc.SkillContent{}, ipc.Wrap(ipc.CodeNotFound, "技能不在技能库", err)
@@ -161,6 +165,8 @@ func (s *Service) GetSkillNote(skillID string) (ipc.SkillNote, error) {
 
 // SaveSkillNote 保存技能笔记。
 func (s *Service) SaveSkillNote(req ipc.SaveSkillNoteRequest) (ipc.SkillNote, error) {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.SkillNote{}, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}

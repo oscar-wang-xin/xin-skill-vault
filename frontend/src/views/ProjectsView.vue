@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { confirmAction } from "@/lib/confirm";
 
 import AppIcon from "@/components/AppIcon.vue";
+import AgentGlyph from "@/components/AgentGlyph.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import ViewHead from "@/components/ViewHead.vue";
 import SkillDrawer from "@/components/SkillDrawer.vue";
@@ -33,6 +34,7 @@ interface ProjectRec {
 }
 
 const ui = useUiStore();
+const previewMode = import.meta.env.DEV;
 const vault = useVault();
 
 const FALLBACK: ProjectRec = { id: "", name: "", path: "", agents: [], created: "" };
@@ -41,12 +43,8 @@ const agentList = computed(() => vault.agents);
 const findAgent = (id: string) => agentList.value.find((a) => a.id === id);
 const agentName = (id: string) => findAgent(id)?.name ?? id;
 const agentShort = (id: string) => findAgent(id)?.short ?? id.slice(0, 2).toUpperCase();
-const dotStyle = (id: string) => ({
-  background: findAgent(id)?.color ?? "#94a3b8",
-  width: "16px",
-  height: "16px",
-  fontSize: "7.2px",
-});
+const agentIcon = (id: string) => findAgent(id)?.icon ?? "";
+const agentColor = (id: string) => findAgent(id)?.color ?? "#94a3b8";
 
 /* ---------- 数据：以后端 store 为准 ---------- */
 
@@ -135,7 +133,13 @@ const syncDiff = ref<ProjectSkillDiffDTO | null>(null);
 const syncBusy = ref(false);
 const syncAgents = computed(() =>
   syncSkill.value
-    ? agentsForSkill(current.value.id, syncSkill.value.id).map((id) => ({ id, name: agentName(id) }))
+    ? agentsForSkill(current.value.id, syncSkill.value.id).map((id) => ({
+        id,
+        name: agentName(id),
+        icon: agentIcon(id),
+        short: agentShort(id),
+        color: agentColor(id),
+      }))
     : [],
 );
 const loadSyncDiff = async () => {
@@ -461,7 +465,7 @@ const openCreate = () => {
 const browseDir = async () => {
   const selected = await pickDirectory();
   if (selected === null) {
-    ui.toast("浏览器预览无法打开系统目录选择器，可手动输入路径", "info");
+    ui.toast(previewMode ? "浏览器预览无法打开系统目录选择器，可手动输入路径" : `无法打开目录选择器：${serviceErrorText("请检查目录权限")}`, previewMode ? "info" : "warn");
     return;
   }
   if (selected) draftPath.value = selected;
@@ -485,7 +489,7 @@ const submitCreate = async () => {
   const created = await vault.createProject(name, path, pickedAgents.value);
   if (created) {
     projectId.value = created.id;
-  } else if (!vault.backendLoaded) {
+  } else if (previewMode && !vault.backendLoaded) {
     const id = `pr-${Date.now().toString(36)}`;
     vault.projects.unshift({ id, name, path, agents: [...pickedAgents.value], skills: [], created: stamp() });
     vault.projectModes[id] = {};
@@ -511,7 +515,7 @@ const submitRename = async () => {
     return;
   }
   const ok = await vault.renameProject(current.value.id, name);
-  if (!ok && !vault.backendLoaded) {
+  if (!ok && previewMode && !vault.backendLoaded) {
     const target = vault.projects.find((p) => p.id === current.value.id);
     if (target) target.name = name;
   } else if (!ok) {
@@ -778,7 +782,7 @@ onBeforeUnmount(() => {
             </button>
             <template v-if="current.agents.length">
               <span v-for="aid in current.agents" :key="aid" class="pa-chip">
-                <span class="agent-dot" :style="dotStyle(aid)" :title="agentName(aid)">{{ agentShort(aid) }}</span>
+                <AgentGlyph :icon="agentIcon(aid)" :short="agentShort(aid)" :color="agentColor(aid)" :size="16" :title="agentName(aid)" />
                 {{ agentName(aid) }}<i>{{ (pSkills[current.id]?.[aid] || []).length }}</i>
               </span>
             </template>
@@ -822,14 +826,15 @@ onBeforeUnmount(() => {
                 </div>
                 <span class="badge" :class="modeLabel(s.id) === '复制' ? 'info' : 'success'">{{ modeLabel(s.id) }}</span>
                 <span class="pj-agents">
-                  <span
+                  <AgentGlyph
                     v-for="aid in agentsForSkill(current.id, s.id)"
                     :key="aid"
-                    class="agent-dot"
-                    :style="dotStyle(aid)"
+                    :icon="agentIcon(aid)"
+                    :short="agentShort(aid)"
+                    :color="agentColor(aid)"
+                    :size="16"
                     :title="agentName(aid)"
-                    >{{ agentShort(aid) }}</span
-                  >
+                  />
                   <i>{{ agentsForSkill(current.id, s.id).length }}/{{ current.agents.length }}</i>
                 </span>
                 <div class="pj-row-actions">
@@ -930,7 +935,7 @@ onBeforeUnmount(() => {
                 :style="a.detected ? undefined : { opacity: 0.55 }"
               >
                 <input v-model="pickedAgents" type="checkbox" :value="a.id" />
-                <span class="agent-dot" :style="dotStyle(a.id)">{{ a.short }}</span>
+                <AgentGlyph :icon="a.icon" :short="a.short" :color="a.color" :size="16" />
                 <span class="pr-name">{{ a.name }}</span>
                 <span class="pa-path mono">{{ a.path }}</span>
               </label>
@@ -1021,7 +1026,7 @@ onBeforeUnmount(() => {
                 :style="a.detected ? undefined : { opacity: 0.55 }"
               >
                 <input v-model="pickedAgents" type="checkbox" :value="a.id" />
-                <span class="agent-dot" :style="dotStyle(a.id)">{{ a.short }}</span>
+                <AgentGlyph :icon="a.icon" :short="a.short" :color="a.color" :size="16" />
                 <span class="pr-name">{{ a.name }}</span>
                 <span class="pa-path mono">{{ a.path }}</span>
               </label>
@@ -1074,7 +1079,7 @@ onBeforeUnmount(() => {
               <div class="pick-list">
                 <label v-for="aid in current.agents" :key="aid" class="pick-row slim">
                   <input v-model="pickedAgents" type="checkbox" :value="aid" />
-                  <span class="agent-dot" :style="dotStyle(aid)">{{ agentShort(aid) }}</span>
+                  <AgentGlyph :icon="agentIcon(aid)" :short="agentShort(aid)" :color="agentColor(aid)" :size="16" />
                   <span class="pr-name">{{ agentName(aid) }}</span>
                 </label>
               </div>
@@ -1108,7 +1113,7 @@ onBeforeUnmount(() => {
             <div class="pick-list">
               <label v-for="aid in current.agents" :key="aid" class="pick-row slim">
                 <input v-model="pickedAgents" type="checkbox" :value="aid" />
-                <span class="agent-dot" :style="dotStyle(aid)">{{ agentShort(aid) }}</span>
+                <AgentGlyph :icon="agentIcon(aid)" :short="agentShort(aid)" :color="agentColor(aid)" :size="16" />
                 <span class="pr-name">{{ agentName(aid) }}</span>
                 <span class="mono pick-meta">{{ findAgent(aid)?.path }}</span>
               </label>

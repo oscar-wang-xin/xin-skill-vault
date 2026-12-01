@@ -8,6 +8,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 
 import AppIcon from "@/components/AppIcon.vue";
+import AgentGlyph from "@/components/AgentGlyph.vue";
 import { APP_META } from "@/lib/app-meta";
 import { VAULT_ROOT } from "@/lib/paths";
 import type { Agent, Skill } from "@/lib/types";
@@ -17,6 +18,9 @@ type Target = {
   id: string;
   name: string;
   path: string;
+  icon: string;
+  short: string;
+  color: string;
   on: boolean;
   hit: boolean;
   tagged: boolean;
@@ -289,6 +293,9 @@ function syncTargets() {
       id: agent.id,
       name: agent.name,
       path: agent.path,
+      icon: agent.icon || "",
+      short: agent.short || agent.name.slice(0, 2),
+      color: agent.color || "#94a3b8",
       on: false,
       hit: false,
       tagged: false,
@@ -374,6 +381,7 @@ onBeforeUnmount(() => {
           :class="{ on: target.on, hit: target.hit, tagged: target.tagged }"
         >
           <i class="dot"></i>
+          <AgentGlyph :icon="target.icon" :short="target.short" :color="target.color" :size="18" />
           <b>{{ target.name }} <span>{{ target.path }}</span></b>
           <em>{{ target.note }}</em>
           <span class="tag">{{ target.tag }}</span>

@@ -32,6 +32,8 @@ type skillsShSiteRef struct {
 
 // InstallSiteSkill 按 skills.sh `/site/<domain>/<skill>` 的 well-known 协议下载并安装。
 func (s *Service) InstallSiteSkill(req ipc.SiteSkillInstallRequest) (ipc.InstallResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.InstallResult{}, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}

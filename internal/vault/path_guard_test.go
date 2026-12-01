@@ -1,0 +1,85 @@
+package vault
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+
+	"xinskillvault/internal/appdir"
+	"xinskillvault/internal/ipc"
+)
+
+func TestSafeAgentRootRejectsProtectedDirectories(t *testing.T) {
+	home := t.TempDir()
+	paths := appdir.At(home)
+	svc := NewService()
+	svc.paths = paths
+
+	for _, root := range []string{paths.Home, filepath.Dir(home), paths.Skills, paths.AppDir} {
+		if _, err := svc.safeAgentRoot(root); err == nil {
+			t.Fatalf("expected protected path to be rejected: %s", root)
+		}
+	}
+
+	custom := filepath.Join(home, "agents")
+	if err := os.MkdirAll(custom, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	got, err := svc.safeAgentRoot(custom)
+	if err != nil {
+		t.Fatalf("custom agent directory should be allowed: %v", err)
+	}
+	if got != custom {
+		t.Fatalf("agent root = %q, want %q", got, custom)
+	}
+}
+
+func TestSafePromptRootRejectsRestoreOutsideHome(t *testing.T) {
+	home := t.TempDir()
+	outside := t.TempDir()
+	if samePath(home, outside) {
+		t.Skip("test directories overlap")
+	}
+	paths := appdir.At(home)
+	if _, err := safePromptRoot(paths, outside, true); err == nil {
+		t.Fatal("restore prompt root outside home must be rejected")
+	}
+	if _, err := safePromptRoot(paths, filepath.Join(home, "Documents"), true); err == nil {
+		t.Fatal("restore must not accept an arbitrary home subdirectory")
+	}
+	if _, err := safePromptRoot(paths, filepath.Join(paths.Prompts, "custom"), true); err != nil {
+		t.Fatalf("prompt root under the default prompt directory should be allowed: %v", err)
+	}
+	if _, err := safePromptRoot(paths, filepath.Join(home, "prompts-custom"), false); err != nil {
+		t.Fatalf("save prompt root under home should be allowed: %v", err)
+	}
+}
+
+func TestConfigSnapshotIsIsolated(t *testing.T) {
+	home := t.TempDir()
+	paths := appdir.At(home)
+	svc := NewService()
+	svc.paths = paths
+	svc.cfg.UpdateMirrors = []string{"https://example.test/index.json"}
+
+	snapshot := svc.configSnapshot()
+	snapshot.UpdateMirrors[0] = "https://changed.test/index.json"
+	if svc.configSnapshot().UpdateMirrors[0] != "https://example.test/index.json" {
+		t.Fatal("config snapshot must not share the UpdateMirrors slice")
+	}
+}
+
+func TestSaveConfigRejectsUnsafePromptRoot(t *testing.T) {
+	home := t.TempDir()
+	paths := appdir.At(home)
+	svc := NewService()
+	if err := svc.startupAt(paths); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.ServiceShutdown()
+
+	_, err := svc.SaveConfig(ipc.AppConfigDTO{PromptRoot: filepath.Dir(home)})
+	if err == nil {
+		t.Fatal("prompt root outside the default prompt tree must be rejected")
+	}
+}

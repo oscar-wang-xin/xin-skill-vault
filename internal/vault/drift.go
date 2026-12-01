@@ -13,6 +13,8 @@ import (
 // - link：目标必须仍指向源目录
 // - copy：SKILL.md / 文件指纹必须与源一致
 func (s *Service) CheckDrift() (ipc.DriftResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	result := ipc.DriftResult{Items: []ipc.DriftItem{}}
 	if s.conn == nil {
 		return result, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")

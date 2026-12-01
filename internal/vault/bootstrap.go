@@ -4,6 +4,8 @@ import (
 	_ "embed"
 	"os"
 	"path/filepath"
+
+	"xinskillvault/internal/fsx"
 )
 
 // 这些快照只包含公开的市场基础数据，不包含用户技能、配置或分发记录。
@@ -37,9 +39,5 @@ func writeCacheIfMissing(path string, data []byte) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return
-	}
-	_ = os.Rename(tmp, path)
+	_ = fsx.WriteFileAtomic(path, data, 0o600)
 }

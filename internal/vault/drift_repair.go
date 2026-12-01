@@ -11,6 +11,8 @@ import (
 // RepairDrift 修复 Agent 分发中的缺失或被修改目标。
 // 修复前把旧目标移入 trash；链接始终只指向技能库。
 func (s *Service) RepairDrift() (ipc.DistributeResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	result := ipc.DistributeResult{Errors: []ipc.ScanError{}}
 	if s.conn == nil {
 		return result, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
@@ -46,7 +48,14 @@ LEFT JOIN agents a ON a.id = sa.agent_id`)
 	for _, it := range items {
 		target := filepath.Clean(it.target)
 		source := filepath.Clean(it.source)
-		agentRoot := s.paths.ExpandPath(it.agentPath)
+		agentRoot, rootErr := s.safeAgentRoot(it.agentPath)
+		if rootErr != nil {
+			result.Errors = append(result.Errors, ipc.ScanError{Path: target, Message: rootErr.Error()})
+			if s.cfg.BatchAbort {
+				break
+			}
+			continue
+		}
 		if err := validateRemovalTarget(agentRoot, s.paths.Skills, s.paths.AppDir, target, it.slug); err != nil {
 			result.Errors = append(result.Errors, ipc.ScanError{Path: target, Message: err.Error()})
 			if s.cfg.BatchAbort {

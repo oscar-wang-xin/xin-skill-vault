@@ -24,6 +24,8 @@ var skillsShRepoPattern = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)
 
 // InstallSkillsSh 从 skills.sh 的 source（owner/repo）下载仓库归档，找到 skillID 对应的目录后安装。
 func (s *Service) InstallSkillsSh(req ipc.SkillsShInstallRequest) (ipc.InstallResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.InstallResult{}, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}
@@ -48,7 +50,7 @@ func (s *Service) InstallSkillsSh(req ipc.SkillsShInstallRequest) (ipc.InstallRe
 	}
 	var downloadErr error
 	for _, name := range branches {
-		if err := downloadFile("https://codeload.github.com/"+source+"/zip/refs/heads/"+url.PathEscape(name), archivePath); err == nil {
+		if err := downloadFile(githubCodeloadBase+source+"/zip/refs/heads/"+url.PathEscape(name), archivePath); err == nil {
 			downloadErr = nil
 			break
 		} else {

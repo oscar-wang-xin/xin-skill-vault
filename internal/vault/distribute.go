@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -39,6 +40,8 @@ func (s *Service) DetectAgents(paths []string) []ipc.PathStatus {
 // Distribute 把技能以链接或复制方式写入 Agent 目录，并记录关系。
 // 已存在且指向同一来源的链接会跳过；冲突目标不会覆盖。
 func (s *Service) Distribute(req ipc.DistributeRequest) (ipc.DistributeResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	result := ipc.DistributeResult{Errors: []ipc.ScanError{}}
 	if s.conn == nil {
 		return result, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
@@ -103,8 +106,8 @@ outer:
 				continue
 			}
 			dir = filepath.Clean(dir)
-			if filepath.Dir(dir) == dir {
-				result.Errors = append(result.Errors, ipc.ScanError{Path: dir, Message: "不能分发到磁盘根目录"})
+			if filepath.Dir(dir) == dir || isSystemPath(dir) || samePath(dir, s.paths.Home) {
+				result.Errors = append(result.Errors, ipc.ScanError{Path: dir, Message: "不能分发到系统目录、主目录或磁盘根目录"})
 				if s.cfg.BatchAbort {
 					break outer
 				}
@@ -236,10 +239,11 @@ ON CONFLICT(skill_id, agent_id) DO UPDATE SET
 func within(root, path string) bool {
 	root = filepath.Clean(root)
 	path = filepath.Clean(path)
-	if root == path {
-		return true
+	if runtime.GOOS == "windows" {
+		root = strings.ToLower(root)
+		path = strings.ToLower(path)
 	}
-	return strings.HasPrefix(path, root+string(os.PathSeparator))
+	return path == root || strings.HasPrefix(path, root+string(os.PathSeparator))
 }
 
 func (s *Service) backupExisting(path, slug string) error {

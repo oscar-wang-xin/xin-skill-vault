@@ -15,6 +15,8 @@ import (
 // RemoveDistribution 从 Agent 目录移除技能链接或副本，并删除关系。
 // 只删除记录在案的目标路径；链接只删链接本身，不跟随到技能源目录。
 func (s *Service) RemoveDistribution(req ipc.RemoveDistributionRequest) (ipc.RemoveDistributionResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	result := ipc.RemoveDistributionResult{Errors: []ipc.ScanError{}}
 	if s.conn == nil {
 		return result, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
@@ -31,7 +33,10 @@ func (s *Service) RemoveDistribution(req ipc.RemoveDistributionRequest) (ipc.Rem
 	if err != nil {
 		return result, ipc.Wrap(ipc.CodeDB, "读取 Agent 失败", err)
 	}
-	agentRoot := s.paths.ExpandPath(agentPath)
+	agentRoot, err := s.safeAgentRoot(agentPath)
+	if err != nil {
+		return result, ipc.NewError(ipc.CodeInvalidArg, err.Error())
+	}
 
 	placeholders := make([]string, len(req.SkillIDs))
 	args := make([]any, 0, len(req.SkillIDs)+1)

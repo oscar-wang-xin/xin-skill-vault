@@ -90,6 +90,8 @@ func (s *Service) ListTrashPage(req ipc.TrashListRequest) (ipc.TrashListResult, 
 
 // RestoreTrash 把 .disabled 中的技能目录移回技能库并重建索引。
 func (s *Service) RestoreTrash(req ipc.RestoreTrashRequest) error {
+	s.beginOp()
+	defer s.endOp()
 	if s.conn == nil {
 		return ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}
@@ -130,6 +132,8 @@ func (s *Service) RestoreTrash(req ipc.RestoreTrashRequest) error {
 // PurgeTrash 从 .disabled 彻底删除选中的停用技能。
 // 单项失败不会中断整批操作，失败名会回传给前端。
 func (s *Service) PurgeTrash(req ipc.PurgeTrashRequest) (ipc.PurgeTrashResult, error) {
+	s.beginOp()
+	defer s.endOp()
 	out := ipc.PurgeTrashResult{Failed: []string{}}
 	disabled := filepath.Clean(s.paths.DisabledSkills)
 	for _, raw := range req.Names {

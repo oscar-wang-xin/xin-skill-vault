@@ -23,9 +23,10 @@ func (s *Service) startMarketBackground(runNow bool) {
 	if !s.marketBgAllowed {
 		return
 	}
-	interval := normalizeMarketRefreshMinutes(s.cfg.MarketRefreshMinutes)
-	enabled := s.cfg.MarketAutoRefresh
-	sources := append([]config.MarketSource(nil), s.cfg.MarketSources...)
+	cfg := s.configSnapshot()
+	interval := normalizeMarketRefreshMinutes(cfg.MarketRefreshMinutes)
+	enabled := cfg.MarketAutoRefresh
+	sources := cfg.MarketSources
 
 	s.marketBgMu.Lock()
 	defer s.marketBgMu.Unlock()
