@@ -1,0 +1,142 @@
+import { defineStore } from "pinia";
+import { computed, ref } from "vue";
+
+import sampleData from "@/lib/sample-data";
+import type { Skill } from "@/lib/types";
+
+export interface ToastItem {
+  id: number;
+  text: string;
+  tone: "ok" | "warn" | "danger" | "info";
+}
+
+export type Density = "compact" | "cozy" | "roomy";
+export type FontSize = 12 | 13 | 14;
+
+export interface DrawerAgentContext {
+  id: string;
+  name: string;
+  path: string;
+}
+
+let toastSeq = 0;
+
+const root = document.documentElement;
+
+export const useUiStore = defineStore("ui", () => {
+  /* 主题 / 密度默认值；拟态已废弃，固定使用 Linear 风格 */
+  const theme = ref<string>(localStorage.getItem("xsv2-theme") || "mech-gray");
+  const density = ref<Density>((localStorage.getItem("xsv2-density") as Density) || "cozy");
+  const collapsed = ref<boolean>(localStorage.getItem("xsv2-collapsed") === "true");
+  const fontSize = ref<FontSize>((Number(localStorage.getItem("xsv2-font-size")) as FontSize) || 13);
+  const motion = ref<boolean>(localStorage.getItem("xsv2-motion") !== "off");
+
+  const applyTheme = (id: string) => {
+    theme.value = id;
+    root.dataset.theme = id;
+    localStorage.setItem("xsv2-theme", id);
+  };
+  const applyDensity = (d: Density) => {
+    density.value = d;
+    root.dataset.density = d;
+    localStorage.setItem("xsv2-density", d);
+  };
+  /**
+   * 字号：整体缩放界面（12/13/14 对应 0.92/1/1.08）。
+   * 用 transform 而不是 zoom：zoom 会改布局尺寸、把 100dvh 撑出滚动条。
+   * linear.css 里配了 100%/zoom 的反向宽高，所以视觉填满、布局不溢出。
+   */
+  const FONT_ZOOM: Record<FontSize, number> = { 12: 0.92, 13: 1, 14: 1.08 };
+  const applyFontSize = (size: FontSize) => {
+    fontSize.value = size;
+    root.style.setProperty("--ui-zoom", String(FONT_ZOOM[size]));
+    root.dataset.fontSize = String(size);
+    localStorage.setItem("xsv2-font-size", String(size));
+  };
+  const applyMotion = (on: boolean) => {
+    motion.value = on;
+    root.dataset.motion = on ? "on" : "off";
+    localStorage.setItem("xsv2-motion", on ? "on" : "off");
+  };
+
+  const setCollapsed = (value: boolean) => {
+    collapsed.value = value;
+    localStorage.setItem("xsv2-collapsed", String(value));
+  };
+
+  const toggleCollapsed = () => setCollapsed(!collapsed.value);
+
+  applyTheme(theme.value);
+  applyDensity(density.value);
+  applyFontSize(fontSize.value);
+  applyMotion(motion.value);
+  root.dataset.neumorph = "off";
+
+  const themes = computed(() => sampleData.themes);
+
+  /* 右侧 Inspector */
+  const drawerSkill = ref<Skill | null>(null);
+  const drawerQueue = ref<Skill[]>([]);
+  const drawerAgent = ref<DrawerAgentContext | null>(null);
+  const drawerOpen = computed(() => drawerSkill.value !== null);
+  const openSkill = (skill: Skill, queue: Skill[] = [], agent: DrawerAgentContext | null = null) => {
+    drawerSkill.value = skill;
+    drawerQueue.value = [...queue];
+    drawerAgent.value = agent;
+  };
+  const closeSkill = () => {
+    drawerSkill.value = null;
+    drawerQueue.value = [];
+    drawerAgent.value = null;
+  };
+
+  /* 分发弹层 */
+  const distributeOpen = ref(false);
+  const distributeSkills = ref<Skill[]>([]);
+  const openDistribute = (list: Skill[]) => {
+    distributeSkills.value = list;
+    distributeOpen.value = true;
+  };
+  const closeDistribute = () => (distributeOpen.value = false);
+
+  /* 命令面板 */
+  const paletteOpen = ref(false);
+
+  /* Toast */
+  const toasts = ref<ToastItem[]>([]);
+  const toast = (text: string, tone: ToastItem["tone"] = "ok") => {
+    const id = ++toastSeq;
+    toasts.value.push({ id, text, tone });
+    window.setTimeout(() => {
+      toasts.value = toasts.value.filter((t) => t.id !== id);
+    }, 2400);
+  };
+
+  return {
+    theme,
+    themes,
+    applyTheme,
+    density,
+    applyDensity,
+    fontSize,
+    applyFontSize,
+    motion,
+    applyMotion,
+    collapsed,
+    setCollapsed,
+    toggleCollapsed,
+    drawerSkill,
+    drawerQueue,
+    drawerAgent,
+    drawerOpen,
+    openSkill,
+    closeSkill,
+    distributeOpen,
+    distributeSkills,
+    openDistribute,
+    closeDistribute,
+    paletteOpen,
+    toasts,
+    toast,
+  };
+});

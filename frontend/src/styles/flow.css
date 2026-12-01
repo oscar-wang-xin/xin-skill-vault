@@ -1,0 +1,401 @@
+/**
+ * 分发演示（FlowStage）：左侧源节点、中间网关、右侧目标列表，
+ * 曲线连线 + 沿路径移动的包 + 实时计数器。
+ */
+
+.fv {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  box-shadow: var(--shadow-sm);
+  padding: 16px 18px 14px;
+}
+
+.fv-top {
+  display: flex;
+  align-items: center;
+  gap: 12px 18px;
+  flex-wrap: wrap;
+}
+
+.fv-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--panel-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.fv-tabs button {
+  font: inherit;
+  font-size: 12.5px;
+  border: 0;
+  background: none;
+  color: var(--text-3);
+  padding: 5px 11px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.15s;
+}
+
+.fv-tabs button:hover {
+  color: var(--ink);
+}
+
+.fv-tabs button[aria-selected="true"] {
+  background: var(--panel);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(0, 0, 0, 0.07);
+}
+
+.fv-mode {
+  margin: 0;
+  flex: 1 1 20em;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-3);
+}
+
+.fv-stage {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  width: 100%;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  column-gap: clamp(24px, 6vw, 68px);
+  align-items: center;
+  padding: 22px 2px 18px;
+}
+
+.fv-wires,
+.fv-packet {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+/* 飞行小球单独一层，避免被节点或 Agent 卡片盖住。 */
+.fv-packet {
+  z-index: 3;
+}
+
+.fv-wires path {
+  fill: none;
+  stroke: var(--border);
+  stroke-width: 1.4;
+  transition: opacity 0.3s;
+}
+
+.fv-wires path.live {
+  stroke: #8f97a4;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 4 5;
+  animation: fvflow 0.7s linear infinite;
+}
+
+.fv-wires path.rest {
+  stroke: #b7bdc8;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 4 5;
+  opacity: 0.9;
+}
+
+@keyframes fvflow {
+  to {
+    stroke-dashoffset: -8;
+  }
+}
+
+.fv-wires .pkt,
+.fv-packet .pkt {
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.28)) drop-shadow(0 0 0.5px rgba(0, 0, 0, 0.32));
+}
+
+.fv-node {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 14px 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  text-align: center;
+  min-width: 0;
+}
+
+.fv-node .fv-glyph {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 4px;
+  border-radius: 9px;
+  background: var(--panel-2);
+  color: var(--ink);
+}
+
+.fv-node .fv-glyph svg {
+  width: 17px;
+  height: 17px;
+}
+
+.fv-node b {
+  font-size: 13px;
+  font-weight: 620;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.fv-node small {
+  font-size: 11px;
+  color: var(--text-4);
+  font-family: var(--mono);
+}
+
+.fv-hub {
+  left: clamp(-38px, -3vw, -14px);
+  border-color: var(--ink);
+  box-shadow: 0 0 0 4px var(--panel-2);
+}
+
+.fv-hub i {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 600;
+  margin-top: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--panel);
+  white-space: nowrap;
+}
+
+.fv-hub.tick,
+.fv-src.tick {
+  animation: fvtick 0.4s ease-out;
+}
+
+@keyframes fvtick {
+  40% {
+    transform: scale(1.04);
+  }
+}
+
+.fv-targets {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 7px;
+}
+
+.fv-targets li {
+  position: relative;
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr) auto;
+  min-width: 0;
+  align-items: center;
+  column-gap: 11px;
+  padding: 9px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  font-size: 12.5px;
+  transition: opacity 0.3s, border-color 0.3s, box-shadow 0.3s;
+}
+
+.fv-targets b {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 7px;
+  font-weight: 570;
+  color: var(--ink);
+  min-width: 0;
+}
+
+.fv-targets b span {
+  font-weight: 400;
+  color: var(--text-4);
+  font-family: var(--mono);
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fv-targets em {
+  font-style: normal;
+  font-size: 11.5px;
+  color: var(--text-4);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.fv-targets .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.5px solid #c2c2c9;
+  transition: background 0.2s, border-color 0.2s;
+}
+
+.fv-targets li.on {
+  border-color: var(--ink);
+  box-shadow: 0 0 0 3px rgba(17, 17, 18, 0.06);
+}
+
+.fv-targets li.on em {
+  color: var(--ink);
+}
+
+.fv-targets li.on .dot {
+  background: var(--ink);
+  border-color: var(--ink);
+  animation: fvlive 1.8s infinite;
+}
+
+@keyframes fvlive {
+  70% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.fv-targets li.hit {
+  animation: fvhit 0.45s;
+}
+
+@keyframes fvhit {
+  20% {
+    transform: translateX(-5px);
+  }
+  40% {
+    transform: translateX(4px);
+  }
+  60% {
+    transform: translateX(-2px);
+  }
+  80% {
+    transform: translateX(1px);
+  }
+}
+
+.fv-targets .tag {
+  position: absolute;
+  right: 10px;
+  top: -9px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--panel);
+  font: 600 10px/1.5 var(--mono);
+  opacity: 0;
+  transform: translateY(4px) scale(0.92);
+  transition: opacity 0.22s, transform 0.22s;
+  pointer-events: none;
+  max-width: 78%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fv-targets li.tagged .tag {
+  opacity: 1;
+  transform: none;
+}
+
+.fv-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 22px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.fv-cap {
+  flex: 1 1 22em;
+  margin: 0;
+  min-height: 2.9em;
+  display: flex;
+  align-items: center;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.fv-cap.in {
+  animation: fvin 0.4s ease-out;
+}
+
+@keyframes fvin {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+.fv-empty {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 10px 0 2px;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+
+
+
+
+@media (prefers-reduced-motion: reduce) {
+  .fv-wires path.live,
+  .fv-targets li.on .dot,
+  .fv-targets li.hit,
+  .fv-hub.tick,
+  .fv-src.tick,
+  .fv-cap.in {
+    animation: none;
+  }
+}
+
+
+/* 600px 以下：流程图改为上二下八，Agent 列表占满整行，避免三列过窄。 */
+@media (max-width: 700px) {
+  .fv-stage {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    row-gap: 18px;
+  }
+  .fv-src,
+  .fv-hub {
+    justify-self: center;
+    width: min(190px, 100%);
+  }
+  .fv-hub {
+    left: 0;
+  }
+  .fv-targets {
+    grid-column: 1 / -1;
+  }
+}

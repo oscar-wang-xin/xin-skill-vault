@@ -1,0 +1,13 @@
+[Desktop Entry]
+Version=1.0
+Name=Xin Skill Vault
+Comment=Local-first skill vault for AI agents
+# The Exec line includes %u to pass the URL to the application
+Exec=/usr/local/bin/xinskillvault %u
+Terminal=false
+Type=Application
+Icon=xinskillvault
+Categories=Utility;
+StartupWMClass=xinskillvault
+
+ 

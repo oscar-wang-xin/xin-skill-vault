@@ -1,0 +1,62 @@
+package fsx
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+)
+
+// CopyDir 递归复制目录，保留文件权限；不跟随符号链接。
+func CopyDir(src, dst string) error {
+	if _, err := os.Lstat(dst); err == nil {
+		return fmt.Errorf("destination exists: %s", dst)
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	return filepath.WalkDir(src, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		target := filepath.Join(dst, rel)
+		if entry.IsDir() {
+			return os.MkdirAll(target, 0o755)
+		}
+		if entry.Type()&fs.ModeSymlink != 0 {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		return CopyFile(path, target, info.Mode().Perm())
+	})
+}
+
+// IsLinkTo 判断 path 是否为指向 source 的符号链接或 Windows junction。
+func IsLinkTo(path, source string) bool {
+	if _, err := os.Lstat(path); err != nil {
+		return false
+	}
+	// Windows junction 不一定带 ModeSymlink，但 Readlink 仍能读出目标。
+	target, err := os.Readlink(path)
+	if err != nil {
+		return false
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(path), target)
+	}
+	srcAbs, err := filepath.Abs(source)
+	if err != nil {
+		return false
+	}
+	dstAbs, err := filepath.Abs(target)
+	if err != nil {
+		return false
+	}
+	return filepath.Clean(srcAbs) == filepath.Clean(dstAbs)
+}

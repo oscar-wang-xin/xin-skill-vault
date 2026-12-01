@@ -1,0 +1,1 @@
+ALTER TABLE skill_tags ADD COLUMN source TEXT NOT NULL DEFAULT 'manual';

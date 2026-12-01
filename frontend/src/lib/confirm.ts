@@ -1,0 +1,46 @@
+import { ref } from "vue";
+
+export type ConfirmTone = "primary" | "danger";
+
+export interface ConfirmOptions {
+  title: string;
+  confirmText: string;
+  cancelText: string;
+  tone: ConfirmTone;
+  message: string;
+}
+
+export type ConfirmRequest = Partial<Omit<ConfirmOptions, "message">> & {
+  message: string;
+};
+
+/** 全局确认框状态；由 App 根层的 ConfirmDialog 消费。 */
+export const confirmState = ref<ConfirmOptions | null>(null);
+
+let resolveCurrent: ((value: boolean) => void) | null = null;
+
+/** 替代原生 window.confirm：返回用户是否确认。 */
+export function confirmAction(message: string, options: Partial<Omit<ConfirmOptions, "message">> = {}): Promise<boolean> {
+  if (resolveCurrent) {
+    const previous = resolveCurrent;
+    resolveCurrent = null;
+    previous(false);
+  }
+  return new Promise<boolean>((resolve) => {
+    resolveCurrent = resolve;
+    confirmState.value = {
+      title: options.title ?? "确认操作",
+      confirmText: options.confirmText ?? "确定",
+      cancelText: options.cancelText ?? "取消",
+      tone: options.tone ?? "primary",
+      message,
+    };
+  });
+}
+
+export function resolveConfirm(value: boolean): void {
+  const resolve = resolveCurrent;
+  resolveCurrent = null;
+  confirmState.value = null;
+  resolve?.(value);
+}

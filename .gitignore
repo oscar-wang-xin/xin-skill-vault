@@ -1,0 +1,37 @@
+# 依赖与构建产物
+node_modules/
+frontend/node_modules/
+frontend/dist/
+dist/
+bin/
+bin/release/
+build/bin/
+.task/
+.wails/
+.tmp/
+*.exe
+*.dll
+*.so
+*.dylib
+*.log
+
+# OS / 编辑器
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# 本地数据与密钥（绝不入库）
+.env
+.env.*
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.key
+*.pem
+secrets.*
+
+# 临时导出
+/_export/

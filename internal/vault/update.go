@@ -1,0 +1,280 @@
+package vault
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strings"
+	"time"
+
+	"xinskillvault/internal/ipc"
+	"xinskillvault/internal/version"
+)
+
+type updateSource struct {
+	name string
+	url  string
+	kind string // github / manifest
+}
+
+// CheckUpdate 按顺序尝试 GitHub 直连、GitHub 加速前缀和自定义更新清单。
+func (s *Service) CheckUpdate() (ipc.UpdateInfo, error) {
+	repo := strings.TrimSpace(s.cfg.UpdateRepo)
+	if repo == "" {
+		repo = strings.TrimSpace(version.ReleaseRepo)
+	}
+	sources := make([]updateSource, 0, 1+len(s.cfg.UpdateMirrors)+len(s.cfg.UpdateManifests))
+	if repo != "" {
+		direct := "https://api.github.com/repos/" + repo + "/releases/latest"
+		sources = append(sources, updateSource{name: "GitHub", url: direct, kind: "github"})
+		for i, prefix := range s.cfg.UpdateMirrors {
+			prefix = strings.TrimSpace(prefix)
+			if prefix == "" {
+				continue
+			}
+			sources = append(sources, updateSource{
+				name: fmt.Sprintf("GitHub 加速 %d", i+1),
+				url:  mirrorUpdateURL(prefix, direct),
+				kind: "github",
+			})
+		}
+	}
+	for i, url := range s.cfg.UpdateManifests {
+		url = strings.TrimSpace(url)
+		if url == "" {
+			continue
+		}
+		sources = append(sources, updateSource{
+			name: fmt.Sprintf("自定义源 %d", i+1),
+			url:  url,
+			kind: "manifest",
+		})
+	}
+	if len(sources) == 0 {
+		return ipc.UpdateInfo{Current: version.AppVersion, CheckedAt: time.Now().UTC().Format(time.RFC3339)},
+			ipc.NewError(ipc.CodeUnsupported, "当前构建未配置更新源")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	var lastErr error
+	var empty ipc.UpdateInfo
+	hadResponse := false
+	for _, source := range sources {
+		info, err := s.checkUpdateSource(ctx, source)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		hadResponse = true
+		if info.Latest == "" {
+			empty = info
+			continue
+		}
+		return info, nil
+	}
+	if hadResponse {
+		return empty, nil
+	}
+	if lastErr != nil {
+		return ipc.UpdateInfo{Current: version.AppVersion, CheckedAt: time.Now().UTC().Format(time.RFC3339)},
+			ipc.Wrap(ipc.CodeDownload, "所有更新源均不可用", lastErr)
+	}
+	return ipc.UpdateInfo{Current: version.AppVersion, CheckedAt: time.Now().UTC().Format(time.RFC3339)}, nil
+}
+
+func (s *Service) checkUpdateSource(ctx context.Context, source updateSource) (ipc.UpdateInfo, error) {
+	var info ipc.UpdateInfo
+	var err error
+	if source.kind == "manifest" {
+		info, err = s.checkManifestAt(ctx, source.url)
+	} else {
+		info, err = s.checkUpdateAt(ctx, source.url)
+	}
+	if err == nil {
+		info.Source = source.name
+	}
+	return info, err
+}
+
+func mirrorUpdateURL(prefix, raw string) string {
+	if strings.Contains(prefix, "{url}") {
+		return strings.ReplaceAll(prefix, "{url}", raw)
+	}
+	return strings.TrimRight(prefix, "/") + "/" + raw
+}
+
+func (s *Service) checkManifestAt(ctx context.Context, url string) (ipc.UpdateInfo, error) {
+	info := ipc.UpdateInfo{Current: version.AppVersion, CheckedAt: time.Now().UTC().Format(time.RFC3339)}
+	client := &http.Client{Timeout: 10 * time.Second}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return info, ipc.Wrap(ipc.CodeInvalidArg, "创建更新请求失败", err)
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", "XinSkillVault/"+version.AppVersion)
+	resp, err := client.Do(req)
+	if err != nil {
+		return info, ipc.Wrap(ipc.CodeDownload, "连接更新源失败", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return info, ipc.NewError(ipc.CodeDownload, fmt.Sprintf("更新源返回 HTTP %d", resp.StatusCode))
+	}
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return info, ipc.Wrap(ipc.CodeDownload, "读取更新清单失败", err)
+	}
+	var manifest struct {
+		Version     string `json:"version"`
+		Latest      string `json:"latest"`
+		TagName     string `json:"tag_name"`
+		URL         string `json:"url"`
+		HTMLURL     string `json:"html_url"`
+		DownloadURL string `json:"downloadUrl"`
+		AssetURL    string `json:"assetUrl"`
+		AssetName   string `json:"assetName"`
+		AssetSize   int64  `json:"assetSize"`
+		Notes       string `json:"notes"`
+		Body        string `json:"body"`
+		PublishedAt string `json:"publishedAt"`
+		Published   string `json:"published_at"`
+	}
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		return info, ipc.Wrap(ipc.CodeParse, "解析更新清单失败", err)
+	}
+	latest := firstNonEmpty(manifest.Version, manifest.Latest, manifest.TagName)
+	if latest == "" {
+		return info, ipc.NewError(ipc.CodeParse, "更新清单缺少 version")
+	}
+	info.Latest = strings.TrimSpace(latest)
+	info.URL = firstNonEmpty(manifest.URL, manifest.HTMLURL)
+	info.DownloadURL = firstNonEmpty(manifest.DownloadURL, manifest.AssetURL)
+	info.AssetName = strings.TrimSpace(manifest.AssetName)
+	info.AssetSize = manifest.AssetSize
+	info.Notes = firstNonEmpty(manifest.Notes, manifest.Body)
+	info.PublishedAt = firstNonEmpty(manifest.PublishedAt, manifest.Published)
+	info.HasUpdate = compareVersions(info.Latest, info.Current) > 0
+	return info, nil
+}
+
+func firstNonEmpty(values ...string) string {
+	for _, value := range values {
+		if strings.TrimSpace(value) != "" {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
+}
+
+func (s *Service) checkUpdateAt(ctx context.Context, url string) (ipc.UpdateInfo, error) {
+	info := ipc.UpdateInfo{Current: version.AppVersion, CheckedAt: time.Now().UTC().Format(time.RFC3339)}
+	client := &http.Client{Timeout: 10 * time.Second}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return info, ipc.Wrap(ipc.CodeInvalidArg, "创建更新请求失败", err)
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "XinSkillVault/"+version.AppVersion)
+	resp, err := client.Do(req)
+	if err != nil {
+		return info, ipc.Wrap(ipc.CodeDownload, "检查更新失败", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return info, nil
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return info, ipc.NewError(ipc.CodeDownload, fmt.Sprintf("检查更新失败：HTTP %d", resp.StatusCode))
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return info, ipc.Wrap(ipc.CodeDownload, "读取更新信息失败", err)
+	}
+	var release struct {
+		TagName     string `json:"tag_name"`
+		HTMLURL     string `json:"html_url"`
+		Body        string `json:"body"`
+		PublishedAt string `json:"published_at"`
+		Assets      []struct {
+			Name               string `json:"name"`
+			BrowserDownloadURL string `json:"browser_download_url"`
+			Size               int64  `json:"size"`
+		} `json:"assets"`
+	}
+	if err := json.Unmarshal(body, &release); err != nil {
+		return info, ipc.Wrap(ipc.CodeParse, "解析更新信息失败", err)
+	}
+	info.Latest = strings.TrimSpace(release.TagName)
+	info.URL = release.HTMLURL
+	info.DownloadURL, info.AssetName, info.AssetSize = chooseReleaseAsset(release.Assets)
+	info.Notes = release.Body
+	info.PublishedAt = release.PublishedAt
+	info.HasUpdate = compareVersions(info.Latest, info.Current) > 0
+	return info, nil
+}
+
+// chooseReleaseAsset 选择 Windows 安装包；优先 setup/installer，再退到任意 exe/msi。
+func chooseReleaseAsset(assets []struct {
+	Name               string `json:"name"`
+	BrowserDownloadURL string `json:"browser_download_url"`
+	Size               int64  `json:"size"`
+}) (string, string, int64) {
+	best := -1
+	for i, asset := range assets {
+		name := strings.ToLower(asset.Name)
+		if !strings.HasSuffix(name, ".exe") && !strings.HasSuffix(name, ".msi") {
+			continue
+		}
+		score := 0
+		if strings.Contains(name, "setup") || strings.Contains(name, "installer") {
+			score += 4
+		}
+		if strings.Contains(name, "windows") || strings.Contains(name, "win") {
+			score += 2
+		}
+		if strings.Contains(name, "amd64") || strings.Contains(name, "x64") {
+			score++
+		}
+		if best < 0 || score > best {
+			best = i
+		}
+	}
+	if best < 0 {
+		return "", "", 0
+	}
+	return assets[best].BrowserDownloadURL, assets[best].Name, assets[best].Size
+}
+
+// compareVersions 比较 vX.Y.Z；无法解析的部分按 0 处理。
+func compareVersions(a, b string) int {
+	parse := func(raw string) [3]int {
+		var out [3]int
+		raw = strings.TrimPrefix(strings.TrimSpace(raw), "v")
+		parts := strings.SplitN(raw, "-", 2)
+		nums := strings.Split(parts[0], ".")
+		for i := 0; i < 3 && i < len(nums); i++ {
+			n := 0
+			for _, r := range nums[i] {
+				if r < '0' || r > '9' {
+					break
+				}
+				n = n*10 + int(r-'0')
+			}
+			out[i] = n
+		}
+		return out
+	}
+	x, y := parse(a), parse(b)
+	for i := 0; i < 3; i++ {
+		if x[i] > y[i] {
+			return 1
+		}
+		if x[i] < y[i] {
+			return -1
+		}
+	}
+	return 0
+}

@@ -1,0 +1,444 @@
+// Package ipc 定义前后端契约：DTO、错误码、事件名。
+// 前端只依赖这些结构，不直接接触 model。
+package ipc
+
+import (
+	"errors"
+	"fmt"
+)
+
+// 稳定错误码（前端按 code 分支，不解析 message）。
+const (
+	CodeInvalidArg  = "E_INVALID_ARG"
+	CodeNotFound    = "E_NOT_FOUND"
+	CodeConflict    = "E_CONFLICT"
+	CodePermission  = "E_PERMISSION"
+	CodeIO          = "E_IO"
+	CodeParse       = "E_PARSE"
+	CodeZipUnsafe   = "E_ZIP_UNSAFE"
+	CodeDownload    = "E_DOWNLOAD"
+	CodeDB          = "E_DB"
+	CodeNotReady    = "E_NOT_READY"
+	CodeUnsupported = "E_UNSUPPORTED"
+)
+
+// AppError 是跨 IPC 的错误载荷。
+type AppError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	Detail  string `json:"detail,omitempty"`
+}
+
+func (e *AppError) Error() string {
+	if e.Detail == "" {
+		return fmt.Sprintf("%s: %s", e.Code, e.Message)
+	}
+	return fmt.Sprintf("%s: %s (%s)", e.Code, e.Message, e.Detail)
+}
+
+// NewError 构造一个 AppError。
+func NewError(code, message string) *AppError {
+	return &AppError{Code: code, Message: message}
+}
+
+// Wrap 把底层错误包成稳定错误码。
+func Wrap(code, message string, err error) *AppError {
+	if err == nil {
+		return NewError(code, message)
+	}
+	return &AppError{Code: code, Message: message, Detail: err.Error()}
+}
+
+// AsAppError 尽量从 error 中取出 AppError。
+func AsAppError(err error) *AppError {
+	var target *AppError
+	if errors.As(err, &target) {
+		return target
+	}
+	return Wrap(CodeIO, "操作失败", err)
+}
+
+// PingResponse 用于前端确认后端与路径已就绪。
+type PingResponse struct {
+	OK             bool   `json:"ok"`
+	Name           string `json:"name"`
+	Version        string `json:"version"`
+	SkillsRoot     string `json:"skillsRoot"`
+	AppDir         string `json:"appDir"`
+	SkillsExists   bool   `json:"skillsExists"`
+	SkillsReadOnly bool   `json:"skillsReadOnly"`
+	SchemaVersion  int    `json:"schemaVersion"`
+	Error          string `json:"error,omitempty"`
+}
+
+// ListSkillsRequest 是技能库列表的查询条件。
+type ListSkillsRequest struct {
+	Query  string `json:"query"`
+	Status string `json:"status"` // all / enabled / disabled / distributed / none
+	Sort   string `json:"sort"`   // name / updated / size / agents
+	Dir    int    `json:"dir"`    // 1 / -1
+	Offset int    `json:"offset"`
+	Limit  int    `json:"limit"` // 默认 100，上限 500；-1 表示不分页
+}
+
+// SkillDTO 是给前端的技能视图。
+type SkillDTO struct {
+	ID          string   `json:"id"`
+	Slug        string   `json:"slug"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Version     string   `json:"version"`
+	Source      string   `json:"source"`
+	SourceURL   string   `json:"sourceUrl,omitempty"`
+	Enabled     bool     `json:"enabled"`
+	Note        bool     `json:"note"` // 是否存在非空备注
+	Path        string   `json:"path"`
+	SizeBytes   int64    `json:"sizeBytes"`
+	FileCount   int      `json:"fileCount"`
+	ContentHash string   `json:"contentHash,omitempty"`
+	Agents      []string `json:"agents"`
+	Tags        []string `json:"tags"`
+	CreatedAt   string   `json:"createdAt,omitempty"`
+	UpdatedAt   string   `json:"updatedAt,omitempty"`
+}
+
+// ScanError 是单个技能目录的扫描错误；扫描继续处理其余目录。
+type ScanError struct {
+	Path    string `json:"path"`
+	Message string `json:"message"`
+}
+
+// ScanResult 汇总一次技能库扫描。
+type ScanResult struct {
+	Total   int         `json:"total"`
+	Added   int         `json:"added"`
+	Updated int         `json:"updated"`
+	Removed int         `json:"removed"`
+	Errors  []ScanError `json:"errors"`
+}
+
+// PathStatus 是 Agent 目录探测结果。
+type PathStatus struct {
+	Path     string `json:"path"`
+	Resolved string `json:"resolved"`
+	Exists   bool   `json:"exists"`
+	IsDir    bool   `json:"isDir"`
+	Writable bool   `json:"writable"`
+}
+
+// DistributeTarget 是一个分发目标：Agent 的技能目录。
+type DistributeTarget struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Path string `json:"path"`
+	Kind string `json:"kind,omitempty"` // agent / project / dir；dir 不写入 Agent 关系表
+}
+
+// DistributeRequest 把一个或多个已入库技能挂到目标目录。
+type DistributeRequest struct {
+	SkillIDs  []string           `json:"skillIds"`
+	Targets   []DistributeTarget `json:"targets"`
+	Mode      string             `json:"mode"`      // link / copy
+	LinkMode  string             `json:"linkMode"`  // junction / symlink
+	Overwrite bool               `json:"overwrite"` // 已分发目标：确认覆盖/更新
+}
+
+// DistributeResult 汇总一次分发。
+type DistributeResult struct {
+	Distributed int         `json:"distributed"`
+	Skipped     int         `json:"skipped"`
+	Fallback    int         `json:"fallback"` // 链接失败后改为复制的数量
+	Errors      []ScanError `json:"errors"`
+}
+
+// RemoveDistributionRequest 从某个 Agent 目录移除一组技能。
+type RemoveDistributionRequest struct {
+	SkillIDs []string `json:"skillIds"`
+	AgentID  string   `json:"agentId"`
+}
+
+// RemoveDistributionResult 汇总一次移除分发。
+type RemoveDistributionResult struct {
+	Removed int         `json:"removed"`
+	Errors  []ScanError `json:"errors"`
+}
+
+// AppConfigDTO 是设置页读写的应用配置。
+type AppConfigDTO struct {
+	PromptRoot           string   `json:"promptRoot"`
+	Language             string   `json:"language"`
+	StartupBehavior      string   `json:"startupBehavior"`
+	CloseBehavior        string   `json:"closeBehavior"`
+	AutoCheckUpdate      bool     `json:"autoCheckUpdate"`
+	Theme                string   `json:"theme"`
+	FontSize             int      `json:"fontSize"`
+	Density              string   `json:"density"`
+	Motion               bool     `json:"motion"`
+	LinkMode             string   `json:"linkMode"`
+	DistributeMode       string   `json:"distributeMode"`
+	ConflictBehavior     string   `json:"conflictBehavior"`
+	DriftBehavior        string   `json:"driftBehavior"`
+	IgnoreRules          string   `json:"ignoreRules"`
+	BatchAbort           bool     `json:"batchAbort"`
+	MarketAutoRefresh    bool     `json:"marketAutoRefresh"`
+	MarketRefreshMinutes int      `json:"marketRefreshMinutes"`
+	BackupDir            string   `json:"backupDir,omitempty"`
+	BackupKeep           int      `json:"backupKeep,omitempty"`
+	AgentImportMode      string   `json:"agentImportMode,omitempty"`
+	UpdateRepo           string   `json:"updateRepo,omitempty"`
+	UpdateMirrors        []string `json:"updateMirrors,omitempty"`
+	UpdateManifests      []string `json:"updateManifests,omitempty"`
+}
+
+// MarketSourceDTO 是设置页可编辑的市场源。
+type MarketSourceDTO struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	URL      string `json:"url"`
+	Kind     string `json:"kind"`
+	Enabled  bool   `json:"enabled"`
+	Priority int    `json:"priority"`
+	LastSync string `json:"lastSync,omitempty"`
+}
+
+// MarketListRequest 拉取一个静态市场索引。
+type MarketListRequest struct {
+	SourceURL string `json:"sourceUrl"`
+	Query     string `json:"query"`
+	Limit     int    `json:"limit"`
+	Refresh   bool   `json:"refresh"`
+}
+
+// MarketItemDTO 是市场列表的一行。
+type MarketItemDTO struct {
+	ID          string   `json:"id"`
+	Slug        string   `json:"slug"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Version     string   `json:"version"`
+	Author      string   `json:"author"`
+	Source      string   `json:"source"`
+	Repo        string   `json:"repo,omitempty"`
+	Site        bool     `json:"site,omitempty"`
+	Icon        string   `json:"icon"`
+	DownloadURL string   `json:"downloadUrl,omitempty"`
+	Homepage    string   `json:"homepage,omitempty"`
+	Installs    int      `json:"installs"`
+	Official    bool     `json:"official,omitempty"`
+	Tags        []string `json:"tags"`
+}
+
+// MarketDetailRequest 批量读取 skills.sh 技能详情。
+type MarketDetailRequest struct {
+	URLs []string `json:"urls"`
+}
+
+// MarketDetailDTO 是 skills.sh 详情页提取出的简介、安装量和 GitHub Stars。
+type MarketDetailDTO struct {
+	URL         string `json:"url"`
+	Description string `json:"description"`
+	Installs    int    `json:"installs"`
+	Stars       int    `json:"stars"`
+}
+
+// MarketDetailResult 汇总一次详情读取。
+type MarketDetailResult struct {
+	Items []MarketDetailDTO `json:"items"`
+}
+
+// MarketListResult 汇总一次市场拉取。
+type MarketListResult struct {
+	Items     []MarketItemDTO `json:"items"`
+	Source    string          `json:"source"`
+	Cached    bool            `json:"cached"`
+	Stale     bool            `json:"stale"`
+	FetchedAt string          `json:"fetchedAt"`
+	Error     string          `json:"error,omitempty"`
+}
+
+// InstallArchiveRequest 从本地 ZIP 安装技能；市场下载先落到临时文件再调用。
+type InstallArchiveRequest struct {
+	ArchivePath string `json:"archivePath"`
+	Slug        string `json:"slug"`
+	Name        string `json:"name"`
+	Version     string `json:"version"`
+	SourceURL   string `json:"sourceUrl"`
+	Source      string `json:"source"` // market / import / manual
+	Update      bool   `json:"update"`
+}
+
+// InstallURLRequest 从 HTTP(S) 下载 ZIP 并安装；市场源最终都走这里。
+type InstallURLRequest struct {
+	URL       string `json:"url"`
+	Slug      string `json:"slug"`
+	Name      string `json:"name"`
+	Version   string `json:"version"`
+	SourceURL string `json:"sourceUrl"`
+	Update    bool   `json:"update"`
+}
+
+// InstallResult 汇总一次安装。
+type InstallResult struct {
+	SkillID string `json:"skillId"`
+	Slug    string `json:"slug"`
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	Files   int    `json:"files"`
+	Bytes   int64  `json:"bytes"`
+	Backup  string `json:"backup,omitempty"`
+}
+
+// UninstallResult 汇总一次卸载。
+type UninstallResult struct {
+	Removed int         `json:"removed"`
+	Errors  []ScanError `json:"errors"`
+}
+
+// DriftItem 是一条分发关系与源技能不一致的记录。
+type DriftItem struct {
+	SkillID   string `json:"skillId"`
+	SkillName string `json:"skillName"`
+	AgentID   string `json:"agentId"`
+	AgentName string `json:"agentName"`
+	Path      string `json:"path"`
+	Status    string `json:"status"` // missing / changed
+	Detail    string `json:"detail,omitempty"`
+}
+
+// DriftResult 汇总一次分发状态检查。
+type DriftResult struct {
+	Checked int         `json:"checked"`
+	Items   []DriftItem `json:"items"`
+}
+
+// ProjectSkillDTO 是项目里的一条技能关系。
+type ProjectSkillDTO struct {
+	SkillID string   `json:"skillId"`
+	Mode    string   `json:"mode"` // link / copy
+	Agents  []string `json:"agents"`
+}
+
+// ProjectDTO 是项目页需要的完整项目。
+type ProjectDTO struct {
+	ID        string            `json:"id"`
+	Name      string            `json:"name"`
+	Path      string            `json:"path"`
+	Agents    []string          `json:"agents"`
+	Skills    []ProjectSkillDTO `json:"skills"`
+	CreatedAt string            `json:"createdAt"`
+}
+
+// CreateProjectRequest 创建项目。
+type CreateProjectRequest struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
+// UpdateProjectRequest 修改项目名称或路径。
+type UpdateProjectRequest struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Path string `json:"path"`
+}
+
+// ProjectDistributeRequest 把项目技能写入项目内所有 Agent 目录。
+type ProjectDistributeRequest struct {
+	ProjectID string            `json:"projectId"`
+	SkillIDs  []string          `json:"skillIds"`
+	Mode      string            `json:"mode"`
+	Modes     map[string]string `json:"modes,omitempty"` // 每个技能单独的 link / copy
+}
+
+// ProjectRemoveRequest 移除项目内某个技能的分发。
+type ProjectRemoveRequest struct {
+	ProjectID string   `json:"projectId"`
+	SkillIDs  []string `json:"skillIds"`
+	AgentID   string   `json:"agentId,omitempty"` // 只移除这个 Agent 的分发；空表示全部
+}
+
+// PromptVersionDTO 是提示词的一次历史版本。
+type PromptVersionDTO struct {
+	Tag      string   `json:"tag"`
+	At       string   `json:"at"`
+	File     string   `json:"file,omitempty"`
+	Hash     string   `json:"hash,omitempty"`
+	Title    string   `json:"title"`
+	Category string   `json:"category"`
+	Body     string   `json:"body"`
+	Tags     []string `json:"tags"`
+	Note     string   `json:"note,omitempty"`
+}
+
+// PromptDTO 是提示词页需要的完整记录。
+type PromptDTO struct {
+	ID        string             `json:"id"`
+	Title     string             `json:"title"`
+	Category  string             `json:"category"`
+	Body      string             `json:"body"`
+	Tags      []string           `json:"tags"`
+	Version   int                `json:"version"`
+	CreatedAt string             `json:"createdAt"`
+	UpdatedAt string             `json:"updatedAt"`
+	Versions  []PromptVersionDTO `json:"versions"`
+}
+
+// DeletePromptVersionRequest 删除提示词的一个历史版本。
+type DeletePromptVersionRequest struct {
+	PromptID string `json:"promptId"`
+	Tag      string `json:"tag"`
+}
+
+// CreatePromptRequest 新建提示词。
+type CreatePromptRequest struct {
+	Title    string   `json:"title"`
+	Category string   `json:"category"`
+	Body     string   `json:"body"`
+	Tags     []string `json:"tags"`
+}
+
+// UpdatePromptRequest 保存一个新版本。
+type UpdatePromptRequest struct {
+	ID       string   `json:"id"`
+	Title    string   `json:"title"`
+	Category string   `json:"category"`
+	Body     string   `json:"body"`
+	Tags     []string `json:"tags"`
+	Note     string   `json:"note"`
+}
+
+// TrashStats 描述回收站当前占用。
+type TrashStats struct {
+	Count int   `json:"count"`
+	Bytes int64 `json:"bytes"`
+}
+
+// UpdateInfo 是一次版本检查的结果。
+type UpdateInfo struct {
+	Current     string `json:"current"`
+	Source      string `json:"source,omitempty"`
+	Latest      string `json:"latest,omitempty"`
+	HasUpdate   bool   `json:"hasUpdate"`
+	URL         string `json:"url,omitempty"`
+	DownloadURL string `json:"downloadUrl,omitempty"`
+	AssetName   string `json:"assetName,omitempty"`
+	AssetSize   int64  `json:"assetSize,omitempty"`
+	Notes       string `json:"notes,omitempty"`
+	PublishedAt string `json:"publishedAt,omitempty"`
+	CheckedAt   string `json:"checkedAt"`
+}
+
+// DownloadUpdateRequest 指定更新包地址与建议文件名。
+type DownloadUpdateRequest struct {
+	URL  string `json:"url"`
+	Name string `json:"name,omitempty"`
+}
+
+// DownloadedUpdate 是下载完成的本地安装包。
+type DownloadedUpdate struct {
+	Path string `json:"path"`
+	Name string `json:"name"`
+	Size int64  `json:"size"`
+}
+
+// 事件名：写操作成功后发，前端按 scope 失效缓存。
+const ()
