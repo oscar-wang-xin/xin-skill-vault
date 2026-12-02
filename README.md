@@ -1,20 +1,38 @@
-# Xin Skill Vault
+<p align="center">
+  <img src="docs/assets/logo.png" width="96" alt="Xin Skill Vault logo">
+</p>
 
-本地优先的 Agent Skills 管理器。把散落在不同 Agent 目录里的技能收进一个仓库，一处更新，按需分发。
+<h1 align="center">Xin Skill Vault</h1>
 
-Xin Skill Vault 不绑定具体 Agent。Claude Code、Codex、Cursor、Windsurf、OpenCode、Grok、通义灵码等工具的 skills 目录，都可以接入同一份本地技能库。
+<p align="center"><strong>本地优先的 Agent Skills 管理器</strong></p>
 
-[简体中文](README.md) | [English](README.en.md)
+<p align="center">把散落在不同 Agent 目录里的技能收进一个仓库，一处更新，按需分发。</p>
 
-[![Release](https://img.shields.io/github/v/release/oscar-wang-xin/xin-skill-vault?label=release&sort=semver)](https://github.com/oscar-wang-xin/xin-skill-vault/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)](https://github.com/oscar-wang-xin/xin-skill-vault/releases)
-[![License](https://img.shields.io/github/license/oscar-wang-xin/xin-skill-vault)](LICENSE)
+<p align="center">
+  <a href="README.md">简体中文</a> ·
+  <a href="README.en.md">English</a>
+</p>
 
-[下载安装](#安装) · [功能](#功能) · [从源码构建](#从源码构建) · [文档](#文档)
+<p align="center">
+  <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases"><img src="https://img.shields.io/github/v/release/oscar-wang-xin/xin-skill-vault?label=release&sort=semver" alt="Release"></a>
+  <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" alt="Platform"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/oscar-wang-xin/xin-skill-vault" alt="License"></a>
+</p>
 
-![总览](docs/screenshots/overview.png)
+<p align="center">
+  <a href="#安装">下载安装</a> ·
+  <a href="#功能">功能</a> ·
+  <a href="#从源码构建">从源码构建</a> ·
+  <a href="#文档">文档</a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/overview.png" width="100%" alt="Xin Skill Vault 总览界面">
+</p>
 
 ## 为什么用它
+
+> **技能只存一份，Agent 各取所需。**
 
 - **一个仓库**：技能本体统一存放在 `~/.xin/skills/<slug>/SKILL.md`，不再到处复制。
 - **按需分发**：优先创建链接，不支持链接时复制；覆盖前先备份到回收站。
@@ -32,45 +50,44 @@ Xin Skill Vault 不绑定具体 Agent。Claude Code、Codex、Cursor、Windsurf�
 
 ## 功能
 
+| 模块 | 能做什么 |
+|:---|:---|
+| **技能库** | 扫描本地技能目录，读取 `SKILL.md`、版本、标签和文件指纹；支持启用、停用、搜索、筛选、排序、标签、组合与批量操作。 |
+| **Agent 分发** | 管理内置与自定义 Agent 目录，区分已链接、复制、未入库、未连接和无效链接；支持导入、修复、启停和删除 Agent 副本。 |
+| **市场** | 内置 `skills.sh`，也支持自定义静态 `index.json`；展示简介、安装量、Stars 和版本，支持搜索、筛选、卡片/列表视图与真实安装。 |
+| **提示词与项目** | 提示词支持层级分类、标签、版本历史和 Markdown 预览；项目可关联 Agent 与技能，支持差异对比、批量同步、备份和回收站。 |
+
 ### 技能库
 
-- 扫描本地技能目录，读取 `SKILL.md`、版本、标签和文件指纹。
-- 支持启用、停用、搜索、筛选、排序、标签、技能组合与批量操作。
 - 默认按更新时间倒序排列。
 - 已停用技能集中在 `.disabled/`，回收站可恢复或永久清除。
 - 支持查看 SKILL.md、历史版本、备注和来源地址。
+- 组合支持标签、图标和颜色；点击组合卡片可查看技能、打开技能详情、移出成员或多选添加技能。
 
 ### Agent 分发
 
-- 内置常见 Agent 目录，可添加自定义目录并检测本机路径。
-- 区分已链接、复制、未入库、未连接、无效链接和非技能库链接。
-- 支持导入未纳管技能、关联技能库、修复失效链接、启用/停用和删除 Agent 副本。
 - 分发使用链接或复制，删除时只处理 Agent 侧内容，不改技能库源文件。
+- 支持修复失效链接，并保留 Agent 目录的实际状态。
 
-### 市场
+### 市场与网址安装
 
-- 内置 `skills.sh` 市场源，也支持自定义静态 `index.json`。
-- 市场条目展示简介、安装量、GitHub Stars、来源和版本。
-- 支持搜索、来源/安装状态筛选、卡片和列表两种视图。
 - 安装、更新、卸载全部走真实后端，不提供演示成功状态。
 - 支持 GitHub 仓库、技能目录、`SKILL.md` 或 ZIP 网址安装。
+- 技能库工具栏支持连续网址安装：安装中关闭窗口不会中断，失败会在按钮上保留红点。
 - 后台定时刷新市场列表和详情，默认 30 分钟，可在设置中调整。
-- 市场列表、详情和预置数据都缓存在本地，打开页面优先展示缓存。
 
-### 提示词与项目
+### 更新提示
 
-- 提示词分类支持层级命名，可在编辑器中直接新建分类。
-- 提示词支持标签、版本历史、Markdown 编辑与实时预览。
-- 项目可关联多个 Agent 和技能，支持差异对比与批量同步。
-- 支持完整备份、恢复、诊断导出与回收站管理。
-- 数据库只保存索引和关系；技能正文始终以文件系统为准。
+技能库首次打开和手动刷新时会检查已启用市场源中的新版本。有更新的技能显示可点击的「有更新」标签，点击即可安装新版本。
 
 ## 安装
 
 从 [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases) 下载 Windows 安装包：
 
-- `xinskillvault-0.2.2-setup.exe`：机器级安装。
-- `xinskillvault-0.2.2-user-setup.exe`：当前用户级安装，无需管理员权限。
+| 安装包 | 适用场景 |
+|:---|:---|
+| `xinskillvault-0.2.3-setup.exe` | 机器级安装 |
+| `xinskillvault-0.2.3-user-setup.exe` | 当前用户安装，无需管理员权限 |
 
 > 当前安装包未做代码签名，Windows SmartScreen 可能提示未知发布者。请核对下载来源与 SHA-256。
 
@@ -84,10 +101,12 @@ Xin Skill Vault 不绑定具体 Agent。Claude Code、Codex、Cursor、Windsurf�
 4. 在「市场」搜索并安装新技能；安装后回到技能库查看。
 5. 需要迁移或备份时，使用「设置 → 数据与备份」。
 
+界面语言可在「设置 → 通用 → 语言」中切换为简体中文或 English，切换后立即生效。
+
 ## 数据目录
 
 | 路径 | 内容 |
-| --- | --- |
+|:---|:---|
 | `~/.xin/skills` | 技能本体；停用技能位于 `.disabled/` |
 | `~/.xin/prompts` | 提示词根目录，可在设置中修改 |
 | `~/.xin-skill-vault/` | 配置、SQLite 索引、缓存、日志、回收站和快照 |
@@ -181,7 +200,7 @@ docs/                    架构、开发与发布文档
 - [静态市场格式](docs/market-index.md)
 - [更新源格式](docs/update-sources.md)
 - [变更记录](CHANGELOG.md)
-- [v0.2.2 发布说明](docs/releases/v0.2.2.md)
+- [v0.2.3 发布说明](docs/releases/v0.2.3.md)
 - [安全策略](SECURITY.md)
 
 ## 参与贡献
@@ -191,3 +210,5 @@ docs/                    架构、开发与发布文档
 ## 许可
 
 [MIT](LICENSE)
+
+<p align="center"><sub>Built for local-first skill workflows.</sub></p>

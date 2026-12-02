@@ -8,6 +8,7 @@ import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
 import { checkUpdate, getAppConfig, openPath, resolveClose, saveAppConfig } from "@/services/vault";
 import { marketSources } from "@/lib/market-sources";
+import { setLocale } from "@/lib/i18n";
 import { VAULT_ROOT } from "@/lib/paths";
 import { APP_META } from "@/lib/app-meta";
 import { onVaultChanged } from "@/lib/vault-events";
@@ -223,6 +224,7 @@ onMounted(() => {
     const cfg = await getAppConfig();
     if (!cfg) return;
     if (cfg.theme) ui.applyTheme(cfg.theme);
+    setLocale(cfg.language || "zh");
     vault.setDistributeMode(cfg.distributeMode === "copy" ? "copy" : "link");
     vault.setAgentImportMode(cfg.agentImportMode === "keep" || cfg.agentImportMode === "link" ? cfg.agentImportMode : "ask");
     if (cfg.density === "compact" || cfg.density === "cozy" || cfg.density === "roomy") ui.applyDensity(cfg.density);

@@ -1,7 +1,13 @@
 <script setup lang="ts">
 import { inject } from "vue";
 import type { SettingsContext } from "./context";
+import { setLocale } from "@/lib/i18n";
 const { settings, toggles, startupOptions, closeOptions, shortcuts, save, flip } = inject<SettingsContext>("settingsCtx")!;
+
+const applyLanguage = () => {
+  setLocale(settings.language);
+  save("已保存 · 语言");
+};
 </script>
 
 <template>
@@ -10,8 +16,19 @@ const { settings, toggles, startupOptions, closeOptions, shortcuts, save, flip }
 
           <div class="set-group">
             <div class="set-row">
-              <div class="sr-text"><b>语言</b><span>当前版本仅提供简体中文；多语言在后续版本接入</span></div>
-              <div class="sr-ctl"><span class="badge outline">简体中文</span></div>
+              <div class="sr-text"><b>语言</b><span>界面支持简体中文和英文，切换后立即生效</span></div>
+              <div class="sr-ctl">
+                <select
+                  v-model="settings.language"
+                  class="input language-select"
+                  data-i18n-skip
+                  aria-label="界面语言"
+                  @change="applyLanguage"
+                >
+                  <option value="zh">简体中文</option>
+                  <option value="en">English</option>
+                </select>
+              </div>
             </div>
 
             <div class="set-row">
@@ -74,3 +91,9 @@ const { settings, toggles, startupOptions, closeOptions, shortcuts, save, flip }
           </div>
         
 </template>
+
+<style scoped>
+.language-select {
+  min-width: 138px;
+}
+</style>

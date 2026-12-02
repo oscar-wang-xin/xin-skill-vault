@@ -140,7 +140,7 @@ const loadConfig = async () => {
   try {
     const cfg = await getAppConfig();
     if (!cfg) return;
-    settings.language = cfg.language || "zh";
+    settings.language = cfg.language === "en" ? "en" : "zh";
     settings.startup = cfg.startupBehavior === "tray" ? "tray" : "window";
     settings.close = cfg.closeBehavior || "ask";
     settings.mode = cfg.distributeMode === "copy" ? "copy" : "link";

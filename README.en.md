@@ -1,20 +1,38 @@
-# Xin Skill Vault
+<p align="center">
+  <img src="docs/assets/logo.png" width="96" alt="Xin Skill Vault logo">
+</p>
 
-A local-first manager for Agent Skills. Keep skills from different agents' directories in one vault, update once, and distribute on demand.
+<h1 align="center">Xin Skill Vault</h1>
 
-Xin Skill Vault is agent-agnostic. The skills directories used by Claude Code, Codex, Cursor, Windsurf, OpenCode, Grok, Tongyi Lingma, and other tools can all connect to the same local vault.
+<p align="center"><strong>A local-first manager for Agent Skills</strong></p>
 
-[English](README.en.md) | [简体中文](README.md)
+<p align="center">Keep skills from different agents' directories in one vault, update once, and distribute on demand.</p>
 
-[![Release](https://img.shields.io/github/v/release/oscar-wang-xin/xin-skill-vault?label=release&sort=semver)](https://github.com/oscar-wang-xin/xin-skill-vault/releases)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)](https://github.com/oscar-wang-xin/xin-skill-vault/releases)
-[![License](https://img.shields.io/github/license/oscar-wang-xin/xin-skill-vault)](LICENSE)
+<p align="center">
+  <a href="README.en.md">English</a> ·
+  <a href="README.md">简体中文</a>
+</p>
 
-[Download](#install) · [Features](#features) · [Build from source](#build-from-source) · [Docs](#docs)
+<p align="center">
+  <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases"><img src="https://img.shields.io/github/v/release/oscar-wang-xin/xin-skill-vault?label=release&sort=semver" alt="Release"></a>
+  <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" alt="Platform"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/oscar-wang-xin/xin-skill-vault" alt="License"></a>
+</p>
 
-![Overview](docs/screenshots/overview.png)
+<p align="center">
+  <a href="#install">Download</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#build-from-source">Build from source</a> ·
+  <a href="#docs">Docs</a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/overview.png" width="100%" alt="Xin Skill Vault overview">
+</p>
 
 ## Why use it
+
+> **One copy of every skill. Every agent gets what it needs.**
 
 - **One vault**: each skill lives at `~/.xin/skills/<slug>/SKILL.md` and is no longer copied between agents.
 - **On-demand distribution**: link first, copy when linking is unavailable, and back up the previous target before overwriting it.
@@ -32,47 +50,44 @@ Screenshots come from the running desktop app; the data shown is illustrative.
 
 ## Features
 
+| Area | What it does |
+|:---|:---|
+| **Skill vault** | Scans local skill directories and reads `SKILL.md`, versions, tags, and content fingerprints; supports enable/disable, search, filtering, sorting, tags, groups, and batch actions. |
+| **Agent distribution** | Manages built-in and custom agent directories, distinguishes linked, copied, unmanaged, disconnected, and invalid links; supports importing, repairing, enabling/disabling, and removing agent copies. |
+| **Market** | Ships with `skills.sh` and supports custom static `index.json` sources; shows descriptions, installs, stars, and versions, with search, filtering, card/list views, and real installs. |
+| **Prompts & projects** | Prompts support hierarchical categories, tags, version history, and Markdown preview; projects connect agents and skills with diffing, batch sync, backup, and trash. |
+
 ### Skill vault
 
-- Scan local skill directories and read `SKILL.md`, versions, tags, and content fingerprints.
-- Enable, disable, search, filter, sort, tag, group, and batch-manage skills.
-- Sort by last update time by default.
+- Newest skills appear first by default.
 - Disabled skills move to `.disabled/`; the trash supports restore and permanent removal.
 - Inspect SKILL.md, version history, notes, and source URLs.
 - Groups support tags, icons, and colors. Open a group card to inspect its skills, open a skill drawer, remove members, or add multiple skills from a picker.
 
 ### Agent distribution
 
-- Built-in directories for common agents, plus custom directories with local path detection.
-- Distinguish linked, copied, unmanaged, disconnected, invalid-link, and foreign-link states.
-- Import unmanaged skills, connect them to the vault, repair invalid links, enable/disable copies, and remove agent-side copies.
 - Distribute with links or copies. Removing an agent copy never modifies the vault source.
+- Repair invalid links while preserving the actual state of each agent directory.
 
-### Market
+### Market and URL installs
 
-- Built-in `skills.sh` source, plus custom static `index.json` sources.
-- Market entries include descriptions, install counts, GitHub stars, source, and version.
-- Search, filter by source/install state, and switch between card and list views.
 - Install, update, and uninstall operations use the real backend; there is no simulated success state.
 - Install from GitHub repositories, skill directories, `SKILL.md` files, or ZIP URLs.
+- The skill vault toolbar supports repeated URL installs. Closing the dialog does not cancel an install, and a failed install leaves a red dot on the button.
 - Background refresh keeps market lists and details current; the default interval is 30 minutes and can be changed in Settings.
-- Market lists, details, and bundled seed data are cached locally for fast startup.
-- New versions found in enabled market sources are surfaced in the skill vault. Click the **Update** badge to install one directly.
 
-### Prompts and projects
+### Update notices
 
-- Hierarchical prompt categories, with category creation available in the editor.
-- Tags, version history, Markdown editing, and live preview for prompts.
-- Associate projects with multiple agents and skills; compare and batch-sync project state.
-- Full backup, restore, diagnostics export, and trash management.
-- The database stores only indexes and relationships; skill content always comes from the filesystem.
+The skill vault checks enabled market sources on first open and on manual refresh. Skills with a newer version show a clickable **Update** badge that installs the new version directly.
 
 ## Install
 
 Download a Windows installer from [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases):
 
-- `xinskillvault-0.2.2-setup.exe`: machine-wide installation.
-- `xinskillvault-0.2.2-user-setup.exe`: per-user installation; no administrator rights required.
+| Installer | Use case |
+|:---|:---|
+| `xinskillvault-0.2.3-setup.exe` | Machine-wide installation |
+| `xinskillvault-0.2.3-user-setup.exe` | Per-user installation; no administrator rights required |
 
 > The installers are not code-signed. Windows SmartScreen may warn about an unknown publisher. Verify the download source and SHA-256 before running the installer.
 
@@ -86,12 +101,12 @@ Requirements: Windows 10/11 x64. On first launch the app creates its data direct
 4. Open **Market** to search for and install new skills; return to the vault to inspect them.
 5. Use **Settings → Data & Backup** for migration or backups.
 
-The current UI is in Simplified Chinese.
+The interface supports Simplified Chinese and English. Switch languages in **Settings → General → Language**; the change applies immediately.
 
 ## Data directories
 
 | Path | Contents |
-| --- | --- |
+|:---|:---|
 | `~/.xin/skills` | Skill content; disabled skills live under `.disabled/` |
 | `~/.xin/prompts` | Prompt root directory; configurable in Settings |
 | `~/.xin-skill-vault/` | Configuration, SQLite index, cache, logs, trash, and snapshots |
@@ -177,7 +192,7 @@ build/                   Build configuration and platform assets
 docs/                    Architecture, development, and release docs
 ```
 
-## Documentation
+## Docs
 
 Most project documentation is currently written in Simplified Chinese.
 
@@ -187,7 +202,7 @@ Most project documentation is currently written in Simplified Chinese.
 - [Static market format](docs/market-index.md)
 - [Update source format](docs/update-sources.md)
 - [Changelog](CHANGELOG.md)
-- [v0.2.2 release notes](docs/releases/v0.2.2.md)
+- [v0.2.3 release notes](docs/releases/v0.2.3.md)
 - [Security policy](SECURITY.md)
 
 ## Contributing
@@ -197,3 +212,5 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting changes.
 ## License
 
 [MIT](LICENSE)
+
+<p align="center"><sub>Built for local-first skill workflows.</sub></p>
