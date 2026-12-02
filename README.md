@@ -86,7 +86,7 @@
 
 | 安装包 | 适用场景 |
 |:---|:---|
-| `xinskillvault-0.2.5-setup.exe` | 机器级安装 |
+| `xinskillvault-0.2.5-system-setup.exe` | 机器级安装 |
 | `xinskillvault-0.2.5-user-setup.exe` | 当前用户安装，无需管理员权限 |
 
 > 当前安装包未做代码签名，Windows SmartScreen 可能提示未知发布者。请核对下载来源与 SHA-256。

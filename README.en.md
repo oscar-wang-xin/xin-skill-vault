@@ -86,7 +86,7 @@ Download a Windows installer from [Releases](https://github.com/oscar-wang-xin/x
 
 | Installer | Use case |
 |:---|:---|
-| `xinskillvault-0.2.5-setup.exe` | Machine-wide installation |
+| `xinskillvault-0.2.5-system-setup.exe` | Machine-wide installation |
 | `xinskillvault-0.2.5-user-setup.exe` | Per-user installation; no administrator rights required |
 
 > The installers are not code-signed. Windows SmartScreen may warn about an unknown publisher. Verify the download source and SHA-256 before running the installer.
