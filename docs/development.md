@@ -121,7 +121,7 @@ refactor: split library toolbar
 使用脚本同步前三处：
 
 ```bash
-python dev/tools/sync-version.py 0.2.4
+python dev/tools/sync-version.py 0.2.5
 ```
 
 发布流程见 [release.md](release.md)。

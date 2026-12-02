@@ -127,6 +127,9 @@ import {
 const INSTALLED_KEY = "xsv2-installed-skills";
 /** 扫描本机后新增的 Agent；桌面端由后端返回并持久化。 */
 const EXTRA_AGENTS_KEY = "xsv2-extra-agents";
+/** 上次探测到的 Agent 展示数据；用于总览首屏立即渲染，随后由真实扫描覆盖。 */
+const KNOWN_AGENTS_KEY = "xsv2-known-agents";
+const KNOWN_AGENTS_MAX_AGE = 24 * 60 * 60 * 1000;
 /** Agent 目录清单：系统预置 / 用户自定义 / 对系统项的改动 三层分开存 */
 const AGENT_USER_KEY = "xsv2-agent-dirs-user";
 const AGENT_OVERRIDES_KEY = "xsv2-agent-dirs-overrides";
@@ -209,6 +212,28 @@ const readExtraAgents = (): Agent[] => {
   } catch {
     return [];
   }
+};
+
+const readKnownAgents = (): Agent[] => {
+  try {
+    const raw = localStorage.getItem(KNOWN_AGENTS_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Agent[] | { at?: number; agents?: Agent[] }) : null;
+    const list = Array.isArray(parsed) ? parsed : parsed?.agents;
+    if (!Array.isArray(list)) return [];
+    if (!Array.isArray(parsed) && Date.now() - (parsed?.at ?? 0) > KNOWN_AGENTS_MAX_AGE) return [];
+    return list.filter((agent) => agent?.id && agent?.name);
+  } catch {
+    return [];
+  }
+};
+
+const initialAgents = (): Agent[] => {
+  if (import.meta.env.DEV) {
+    const seeded = seedAgents();
+    return [...seeded, ...readExtraAgents().filter((agent) => !seeded.some((item) => item.id === agent.id))];
+  }
+  const cached = readKnownAgents();
+  return cached.length ? cached : readExtraAgents();
 };
 
 const readInstalled = (): Skill[] => {
@@ -309,9 +334,7 @@ const relativeTime = (iso?: string): string => {
 export const useVault = defineStore("vault", {
   state: () => ({
     skills: import.meta.env.DEV ? seedSkills() : [],
-    agents: import.meta.env.DEV
-      ? [...seedAgents(), ...readExtraAgents().filter((a) => !seedAgents().some((s) => s.id === a.id))]
-      : readExtraAgents(),
+    agents: initialAgents(),
     projects: import.meta.env.DEV ? seedProjects() : [],
     groups: [] as SkillGroup[],
     findings: [] as AgentFinding[],
@@ -421,6 +444,7 @@ export const useVault = defineStore("vault", {
         await this.refreshAgentDetection();
         // 启动时直接按本机目录扫描，首次进入 Agent 页不再依赖空缓存。
         await this.scanAgentDirs();
+        this.persistKnownAgents();
         // 探测完成后再标记 ready，避免 Agent 页在目录状态就绪前发起一次空扫描。
         this.backendLoaded = true;
         await this.refreshProjects();
@@ -539,8 +563,19 @@ export const useVault = defineStore("vault", {
               mode: existing?.mode ?? "symlink",
             } as Agent;
           });
+        this.persistKnownAgents();
       } finally {
         this.agentDetectLoading = false;
+      }
+    },
+
+    /** 把已探测的 Agent 缓存到本地，供下次总览首屏立即渲染。 */
+    persistKnownAgents() {
+      if (!this.agents.length) return;
+      try {
+        localStorage.setItem(KNOWN_AGENTS_KEY, JSON.stringify({ at: Date.now(), agents: this.agents }));
+      } catch {
+        /* 存不下不影响当前会话 */
       }
     },
 

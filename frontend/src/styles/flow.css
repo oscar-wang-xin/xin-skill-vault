@@ -61,6 +61,7 @@
 
 .fv-stage {
   position: relative;
+  isolation: isolate;
   display: grid;
   min-width: 0;
   width: 100%;
@@ -68,6 +69,26 @@
   column-gap: clamp(24px, 6vw, 68px);
   align-items: center;
   padding: 22px 2px 18px;
+}
+
+/* 空间感只放在舞台底层：低对比网格 + 两处柔光，不抢主体。 */
+.fv-stage::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 14px;
+  background:
+    radial-gradient(ellipse at 18% 20%, rgba(114, 137, 163, 0.065), transparent 36%),
+    radial-gradient(ellipse at 86% 78%, rgba(114, 137, 163, 0.05), transparent 34%),
+    linear-gradient(to right, rgba(116, 132, 150, 0.09) 0.75px, transparent 0.75px),
+    linear-gradient(to bottom, rgba(116, 132, 150, 0.09) 0.75px, transparent 0.75px);
+  background-size: auto, auto, 24px 24px, 24px 24px;
+  background-position: center, center, center, center;
+  opacity: 0.64;
+  -webkit-mask-image: radial-gradient(ellipse 88% 82% at 50% 50%, #000 55%, transparent 100%);
+  mask-image: radial-gradient(ellipse 88% 82% at 50% 50%, #000 55%, transparent 100%);
 }
 
 .fv-wires,
@@ -104,8 +125,7 @@
   stroke: #b7bdc8;
   stroke-width: 1.6;
   stroke-linecap: round;
-  stroke-dasharray: 4 5;
-  opacity: 0.9;
+  opacity: 0.82;
 }
 
 @keyframes fvflow {
@@ -260,7 +280,7 @@
 
 .fv-targets li.on {
   border-color: var(--ink);
-  box-shadow: 0 0 0 3px rgba(17, 17, 18, 0.06);
+  box-shadow: 0 0 0 3px rgba(17, 17, 18, 0.06), inset 0 0 0 1px var(--ink);
 }
 
 .fv-targets li.on em {
@@ -303,18 +323,20 @@
 
 .fv-targets .tag {
   position: absolute;
-  right: 10px;
-  top: -9px;
-  padding: 2px 7px;
-  border-radius: 6px;
-  background: var(--ink);
-  color: var(--panel);
+  right: 8px;
+  top: 4px;
+  z-index: 2;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  color: var(--ink);
   font: 600 10px/1.5 var(--mono);
   opacity: 0;
   transform: translateY(4px) scale(0.92);
   transition: opacity 0.22s, transform 0.22s;
   pointer-events: none;
-  max-width: 78%;
+  max-width: 46%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

@@ -115,8 +115,8 @@ function layout() {
     srcPath.setAttribute(
       "d",
       hub.l > source.r
-        ? `M${source.r} ${source.cy} L${hub.l} ${hub.cy}`
-        : `M${source.cx} ${source.b} L${hub.cx} ${hub.t}`,
+        ? `M${source.r - 1} ${source.cy} L${hub.l + 1} ${hub.cy}`
+        : `M${source.cx} ${source.b + 1} L${hub.cx} ${hub.t - 1}`,
     );
   }
 
@@ -129,7 +129,7 @@ function layout() {
       const mid = (hub.r + target.l) / 2;
       path.setAttribute(
         "d",
-        `M${hub.r} ${hub.cy} C${mid} ${hub.cy} ${mid} ${target.cy} ${target.l} ${target.cy}`,
+        `M${hub.r - 1} ${hub.cy} C${mid} ${hub.cy} ${mid} ${target.cy} ${target.l + 2} ${target.cy}`,
       );
     } else if (target.t > hub.b) {
       // 窄屏：Agent 列表换到下方，路径从网关底部沿左侧轨道展开。
