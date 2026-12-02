@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases"><img src="https://img.shields.io/github/v/release/oscar-wang-xin/xin-skill-vault?label=release&sort=semver" alt="Release"></a>
-  <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" alt="Platform"></a>
+  <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4" alt="Platform"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/oscar-wang-xin/xin-skill-vault" alt="License"></a>
 </p>
 
@@ -82,16 +82,28 @@
 
 ## 安装
 
-从 [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases) 下载 Windows 安装包：
+从 [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases) 下载对应平台的安装包：
 
-| 安装包 | 适用场景 |
-|:---|:---|
-| `xinskillvault-0.2.5-system-setup.exe` | 机器级安装 |
-| `xinskillvault-0.2.5-user-setup.exe` | 当前用户安装，无需管理员权限 |
+| 平台 | 安装包 | 说明 |
+|:---|:---|:---|
+| Windows x64 | `xinskillvault-0.2.5-system-setup.exe` | 机器级安装 |
+| Windows x64 | `xinskillvault-0.2.5-user-setup.exe` | 当前用户安装，无需管理员权限 |
+| macOS 12+ | `xinskillvault-0.2.5-macos-arm64.zip` | Apple Silicon |
+| macOS 12+ | `xinskillvault-0.2.5-macos-amd64.zip` | Intel |
+| Linux x64 | `xinskillvault-0.2.5-linux-amd64.deb` | Debian / Ubuntu 安装包 |
+| Linux x64 | `xinskillvault-0.2.5-linux-amd64.tar.gz` | 通用压缩包 |
+
+macOS 解压后把 `Xin Skill Vault.app` 拖入「应用程序」。当前 macOS 包未签名、未公证，首次打开如被拦截，可执行：
+
+```bash
+xattr -dr com.apple.quarantine "/Applications/Xin Skill Vault.app"
+```
+
+Linux 需要 GTK4 与 WebKitGTK 6.0；`.deb` 会自动声明依赖，`tar.gz` 需要手动安装运行时库。
 
 > 当前安装包未做代码签名，Windows SmartScreen 可能提示未知发布者。请核对下载来源与 SHA-256。
 
-系统要求：Windows 10/11 x64。首次启动会创建应用数据目录，但不会创建或改写 `~/.xin/skills` 里已有的技能。
+系统要求：Windows 10/11 x64、macOS 12+、或带 GTK4/WebKitGTK 6.0 的 Linux x64。首次启动会创建应用数据目录，但不会创建或改写 `~/.xin/skills` 里已有的技能。
 
 ## 快速开始
 
@@ -144,6 +156,8 @@ Windows 打包时如果找不到 `makensis`：
 ```bash
 PATH="/c/Program Files (x86)/NSIS:$PATH" wails3 task package
 ```
+
+macOS / Linux 的交叉编译命令见 [开发文档](docs/development.md#跨平台构建)。
 
 修改 Go 导出给前端的方法后重新生成绑定：
 

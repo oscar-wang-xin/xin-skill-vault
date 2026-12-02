@@ -6,6 +6,7 @@ dist/
 bin/
 bin/release/
 build/bin/
+build/linux/xinskillvault.desktop
 .task/
 .wails/
 .tmp/

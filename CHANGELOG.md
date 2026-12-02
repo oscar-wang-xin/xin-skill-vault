@@ -4,6 +4,10 @@
 
 ## [0.2.5] - 2026-12-02
 
+### Added
+
+- 提供 macOS 12+（Apple Silicon / Intel）与 Linux x64（`.deb` / `.tar.gz`）构建包。
+
 ### Fixed
 
 - 总览分发表演首屏使用上次探测到的 Agent 缓存，减少启动时 Agent 列表空等；真实扫描完成后自动覆盖。

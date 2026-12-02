@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases"><img src="https://img.shields.io/github/v/release/oscar-wang-xin/xin-skill-vault?label=release&sort=semver" alt="Release"></a>
-  <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases"><img src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" alt="Platform"></a>
+  <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases"><img src="https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4" alt="Platform"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/oscar-wang-xin/xin-skill-vault" alt="License"></a>
 </p>
 
@@ -82,16 +82,28 @@ The skill vault checks enabled market sources on first open and on manual refres
 
 ## Install
 
-Download a Windows installer from [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases):
+Download the package for the target platform from [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases):
 
-| Installer | Use case |
-|:---|:---|
-| `xinskillvault-0.2.5-system-setup.exe` | Machine-wide installation |
-| `xinskillvault-0.2.5-user-setup.exe` | Per-user installation; no administrator rights required |
+| Platform | Package | Notes |
+|:---|:---|:---|
+| Windows x64 | `xinskillvault-0.2.5-system-setup.exe` | Machine-wide installation |
+| Windows x64 | `xinskillvault-0.2.5-user-setup.exe` | Per-user installation; no administrator rights required |
+| macOS 12+ | `xinskillvault-0.2.5-macos-arm64.zip` | Apple Silicon |
+| macOS 12+ | `xinskillvault-0.2.5-macos-amd64.zip` | Intel |
+| Linux x64 | `xinskillvault-0.2.5-linux-amd64.deb` | Debian / Ubuntu package |
+| Linux x64 | `xinskillvault-0.2.5-linux-amd64.tar.gz` | Portable archive |
 
-> The installers are not code-signed. Windows SmartScreen may warn about an unknown publisher. Verify the download source and SHA-256 before running the installer.
+On macOS, unzip the archive and move `Xin Skill Vault.app` to Applications. The build is unsigned and not notarized. If macOS blocks the first launch, run:
 
-Requirements: Windows 10/11 x64. On first launch the app creates its data directory, but it does not create or modify existing skills under `~/.xin/skills`.
+```bash
+xattr -dr com.apple.quarantine "/Applications/Xin Skill Vault.app"
+```
+
+On Linux, install GTK4 and WebKitGTK 6.0. The `.deb` declares the dependencies; the `.tar.gz` requires the runtime libraries to be installed separately.
+
+> The packages are not code-signed. Windows SmartScreen may warn about an unknown publisher. Verify the download source and SHA-256 before running the installer.
+
+Requirements: Windows 10/11 x64, macOS 12+, or Linux x64 with GTK4 and WebKitGTK 6.0. On first launch the app creates its data directory, but it does not create or modify existing skills under `~/.xin/skills`.
 
 ## Quick start
 
@@ -144,6 +156,8 @@ If `makensis` is not on `PATH` during Windows packaging:
 ```bash
 PATH="/c/Program Files (x86)/NSIS:$PATH" wails3 task package
 ```
+
+See the [development guide](docs/development.md) for macOS and Linux cross-build commands.
 
 Regenerate bindings after changing Go methods exported to the frontend:
 

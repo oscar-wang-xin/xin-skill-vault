@@ -29,6 +29,18 @@ npm run dev -- --host 127.0.0.1
 
 浏览器预览不连接 Go 服务，使用视图内置的预览数据和空结果回退。桌面端功能以 Wails 运行时为准。
 
+## 跨平台构建
+
+macOS 与 Linux 使用 Wails 的 `purego` 后端，可在 Windows 主机上交叉编译：
+
+```bash
+wails3 task build GOOS=darwin ARCH=arm64 EXTRA_TAGS=purego OUTPUT=bin/xinskillvault-darwin-arm64
+wails3 task build GOOS=darwin ARCH=amd64 EXTRA_TAGS=purego OUTPUT=bin/xinskillvault-darwin-amd64
+wails3 task build GOOS=linux ARCH=amd64 EXTRA_TAGS=purego OUTPUT=bin/xinskillvault-linux-amd64
+```
+
+macOS 产物需要组装为 `.app`，包含 `Contents/MacOS`、`Contents/Resources`、`Info.plist` 和 `PkgInfo`；当前发布包未签名、未公证。Linux 使用 GTK4 与 WebKitGTK 6.0，`.deb` 由 `build/linux/nfpm/nfpm.yaml` 生成。跨平台产物发布前应在对应系统完成一次实际启动与核心流程验收。
+
 ## 目录约定
 
 - `main.go`：窗口、服务注册和生命周期。

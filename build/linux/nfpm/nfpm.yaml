@@ -9,16 +9,18 @@ platform: "linux"
 version: "0.2.5"
 section: "default"
 priority: "extra"
-maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
+maintainer: "Oscar <oscar-wang-xin@users.noreply.github.com>"
 description: "Local-first skill vault for AI agents"
 vendor: "Oscar"
-homepage: "https://wails.io"
+homepage: "https://app.zhi-wo.com/app/xin-skill-vault-new/"
 license: "MIT"
 release: "1"
 
 contents:
   - src: "./bin/xinskillvault"
     dst: "/usr/local/bin/xinskillvault"
+    file_info:
+      mode: 0755
   - src: "./build/appicon.png"
     dst: "/usr/share/icons/hicolor/128x128/apps/xinskillvault.png"
   - src: "./build/linux/xinskillvault.desktop"

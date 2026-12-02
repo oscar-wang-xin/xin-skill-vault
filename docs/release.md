@@ -53,6 +53,8 @@ npm run build
 
 ## 4. 构建安装包
 
+### Windows
+
 ```bash
 wails3 task build
 
@@ -60,8 +62,33 @@ PATH="/c/Program Files (x86)/NSIS:$PATH" wails3 task package INSTALL_SCOPE=user
 cp bin/xinskillvault-amd64-installer.exe bin/xinskillvault-<version>-user-setup.exe
 
 PATH="/c/Program Files (x86)/NSIS:$PATH" wails3 task package
-cp bin/xinskillvault-amd64-installer.exe bin/xinskillvault-<version>-setup.exe
+cp bin/xinskillvault-amd64-installer.exe bin/xinskillvault-<version>-system-setup.exe
 ```
+
+### macOS
+
+```bash
+wails3 task build GOOS=darwin ARCH=arm64 EXTRA_TAGS=purego \
+  OUTPUT=bin/xinskillvault-darwin-arm64
+wails3 task build GOOS=darwin ARCH=amd64 EXTRA_TAGS=purego \
+  OUTPUT=bin/xinskillvault-darwin-amd64
+```
+
+把二进制放进 `Xin Skill Vault.app/Contents/MacOS/`，并补齐 `Info.plist`、`icons.icns`、`Assets.car` 与 `PkgInfo`，再分别压缩为 `-macos-arm64.zip` 和 `-macos-amd64.zip`。当前构建不签名、不公证。
+
+### Linux
+
+```bash
+wails3 task build GOOS=linux ARCH=amd64 EXTRA_TAGS=purego \
+  OUTPUT=bin/xinskillvault-linux-amd64
+
+cp bin/xinskillvault-linux-amd64 bin/xinskillvault
+wails3 tool package -format deb -config build/linux/nfpm/nfpm.yaml \
+  -name xinskillvault -out bin
+mv bin/xinskillvault.deb bin/xinskillvault-<version>-linux-amd64.deb
+```
+
+`.deb` 依赖 GTK4 与 WebKitGTK 6.0；同时提供包含二进制、桌面入口和图标的 `.tar.gz`。
 
 检查：
 
@@ -75,12 +102,19 @@ cp bin/xinskillvault-amd64-installer.exe bin/xinskillvault-<version>-setup.exe
 
 ```bash
 cd bin
-sha256sum xinskillvault-<version>-setup.exe xinskillvault-<version>-user-setup.exe > SHA256SUMS.txt
+sha256sum \
+  xinskillvault-<version>-system-setup.exe \
+  xinskillvault-<version>-user-setup.exe \
+  xinskillvault-<version>-macos-arm64.zip \
+  xinskillvault-<version>-macos-amd64.zip \
+  xinskillvault-<version>-linux-amd64.deb \
+  xinskillvault-<version>-linux-amd64.tar.gz \
+  > SHA256SUMS.txt
 ```
 
-把 `SHA256SUMS.txt` 附在发布说明中。当前安装包未签名，发布说明必须明确提示：
+把 `SHA256SUMS.txt` 附在发布说明中。所有平台产物均未签名；发布说明必须明确提示：
 
-> 安装包未做代码签名，Windows SmartScreen 可能提示未知发布者；请核对来源和 SHA-256。
+> 安装包未做代码签名，Windows SmartScreen 可能提示未知发布者；macOS Gatekeeper 可能拦截首次启动。请核对来源和 SHA-256。
 
 ## 6. 提交与标签
 
@@ -98,8 +132,12 @@ git tag -a v0.2.5 -m "Xin Skill Vault v0.2.5"
 
 建议附件：
 
-- `xinskillvault-<version>-setup.exe`
+- `xinskillvault-<version>-system-setup.exe`
 - `xinskillvault-<version>-user-setup.exe`
+- `xinskillvault-<version>-macos-arm64.zip`
+- `xinskillvault-<version>-macos-amd64.zip`
+- `xinskillvault-<version>-linux-amd64.deb`
+- `xinskillvault-<version>-linux-amd64.tar.gz`
 - `SHA256SUMS.txt`
 
 发布说明至少包含：
