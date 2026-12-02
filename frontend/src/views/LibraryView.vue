@@ -484,7 +484,7 @@ const refresh = async () => {
     await vault.refreshFromBackend(true);
     await checkSkillUpdates(true);
     ui.toast(
-      `已扫描本机：${detectedAgents.value} 个 Agent · ${nAll.value} 个技能${nUpdate.value ? ` · ${nUpdate.value} 个有更新` : ""}`,
+      `已扫描本机：${detectedAgents.value} 个 Agent · ${nAll.value} 个技能 · ${nUpdate.value ? `${nUpdate.value} 个有更新` : "已经最新版"}`,
     );
   } finally {
     refreshing.value = false;

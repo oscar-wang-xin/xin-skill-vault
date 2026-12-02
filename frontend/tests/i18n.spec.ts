@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 
-import { setLocale } from "@/lib/i18n";
+import { setLocale, translateText } from "@/lib/i18n";
 
 describe("interface locale", () => {
   afterEach(() => {
@@ -26,5 +26,13 @@ describe("interface locale", () => {
     expect(document.querySelector("nav span")?.textContent).toBe("技能库");
     expect(document.querySelector("nav button")?.getAttribute("data-tip")).toBe("设置");
     expect(document.querySelector("p")?.textContent).toBe("已选 3 个技能");
+  });
+
+  it("translates settings navigation and theme tooltips", () => {
+    setLocale("en");
+
+    expect(translateText("总览（G O）")).toBe("Overview (G O)");
+    expect(translateText("外观")).toBe("Appearance");
+    expect(translateText("切换到「机甲冷灰」主题")).toBe('Switch to "Graphite" theme');
   });
 });

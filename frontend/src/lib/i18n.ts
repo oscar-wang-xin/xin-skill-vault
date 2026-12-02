@@ -29,10 +29,50 @@ const dictionary: Record<string, string> = {
   "复制部署": "Copy mode",
   "智能匹配": "Auto",
   "本地仓库": "Local vault",
+  "外观": "Appearance",
+  "主题预设": "Theme presets",
+  "机甲冷灰": "Graphite",
+  "商务蓝": "Business Blue",
+  "薄荷绿": "Mint",
+  "阿里橙": "Alibaba Orange",
+  "葡萄紫": "Grape Purple",
+  "机甲橙黄": "Mecha Orange",
+  "中国红": "China Red",
+  "水墨黑": "Ink Black",
+  "青花瓷": "Porcelain",
+  "总览（G O）": "Overview (G O)",
+  "技能库（G L）": "Skill Vault (G L)",
+  "市场（G M）": "Market (G M)",
+  "项目（G J）": "Projects (G J)",
+  "提示词（G P）": "Prompts (G P)",
+  "设置（G S）": "Settings (G S)",
+  "回收站（G T）": "Trash (G T)",
+  "Agent（G D）": "Agent (G D)",
+  "通用设置": "General settings",
+  "外观设置": "Appearance settings",
+  "市场源设置": "Market source settings",
+  "分发策略设置": "Distribution settings",
+  "Agent设置": "Agent settings",
+  "数据与备份设置": "Data and backup settings",
+  "关于设置": "About settings",
+  "已经最新版": "Already up to date",
+  "已经最新版，或该技能没有启用的市场源": "Already up to date, or this skill has no enabled market source",
+  "切换到「机甲冷灰」主题": 'Switch to "Graphite" theme',
+  "切换到「商务蓝」主题": 'Switch to "Business Blue" theme',
+  "切换到「薄荷绿」主题": 'Switch to "Mint" theme',
+  "切换到「阿里橙」主题": 'Switch to "Alibaba Orange" theme',
+  "切换到「葡萄紫」主题": 'Switch to "Grape Purple" theme',
+  "切换到「机甲橙黄」主题": 'Switch to "Mecha Orange" theme',
+  "切换到「中国红」主题": 'Switch to "China Red" theme',
+  "切换到「水墨黑」主题": 'Switch to "Ink Black" theme',
+  "切换到「青花瓷」主题": 'Switch to "Porcelain" theme',
 };
 
 /** 计数器里的单位通常是独立文本节点，补上无法被整句词典覆盖的片段。 */
 const fragmentRules: Array<[RegExp, string]> = [
+  [/^切换到「(.+)」主题$/u, 'Switch to "$1" theme'],
+  [/^查看技能详情：(.+)$/u, "View skill: $1"],
+  [/^更新 (.+)$/u, "Update $1"],
   [/已选/g, "Selected"],
   [/(\d+)\s*个技能/g, "$1 skills"],
   [/(\d+)\s*个组合/g, "$1 groups"],
@@ -158,6 +198,10 @@ const stopObserver = () => {
   observer?.disconnect();
   observer = null;
 };
+
+export function translateText(value: string): string {
+  return locale.value === "en" ? translateValue(value) : value;
+}
 
 export function setLocale(next: string): Locale {
   const normalized: Locale = next === "en" ? "en" : "zh";

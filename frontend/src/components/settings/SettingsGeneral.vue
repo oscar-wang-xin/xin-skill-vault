@@ -95,5 +95,9 @@ const applyLanguage = () => {
 <style scoped>
 .language-select {
   min-width: 138px;
+  text-transform: none;
+}
+.language-select option {
+  text-transform: none;
 }
 </style>

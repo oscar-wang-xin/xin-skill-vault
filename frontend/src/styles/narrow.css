@@ -137,3 +137,24 @@
     display: none !important;
   }
 }
+
+/* 英文设置项比中文长，窄窗口把控件移到文字下方，避免描述被挤成一列单词。 */
+@media (max-width: 760px) {
+  .set-row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .set-row .sr-text {
+    flex-basis: 100%;
+  }
+
+  .set-row .sr-ctl {
+    width: 100%;
+  }
+
+  .set-row .input {
+    width: 100%;
+    min-width: 0;
+  }
+}

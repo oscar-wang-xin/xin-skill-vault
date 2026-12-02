@@ -2,6 +2,7 @@
 import { inject } from "vue";
 import type { SettingsContext } from "./context";
 import AppIcon from "@/components/AppIcon.vue";
+import { translateText } from "@/lib/i18n";
 const { ui, densityOptions, fontOptions, pickTheme, pickDensity, onFontSize, onMotion } = inject<SettingsContext>("settingsCtx")!;
 </script>
 
@@ -18,14 +19,14 @@ const { ui, densityOptions, fontOptions, pickTheme, pickDensity, onFontSize, onM
                 class="theme-card"
                 :class="{ active: ui.theme === t.id }"
                 type="button"
-                :data-tip="`切换到「${t.name}」主题`"
+                :data-tip="translateText(`切换到「${translateText(t.name)}」主题`)"
                 @click="pickTheme(t.id, t.name)"
-              :aria-label="`切换到「${t.name}」主题`">
+              :aria-label="translateText(`切换到「${translateText(t.name)}」主题`)">
                 <div class="theme-swatch">
                   <i v-for="c in t.colors" :key="c" :style="{ background: c }"></i>
                 </div>
                 <div class="tc-name">
-                  {{ t.name }}
+                  {{ translateText(t.name) }}
                   <AppIcon v-if="ui.theme === t.id" name="check" :size="12" />
                 </div>
               </button>

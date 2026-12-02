@@ -13,6 +13,7 @@
  *    「坐标命中矩形」把它找回来 —— 这样被禁用的按钮也能说明为什么不能点。
  */
 import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { translateText } from "@/lib/i18n";
 
 const text = ref("");
 const disabled = ref(false);
@@ -92,7 +93,7 @@ const show = (el: HTMLElement, loose = false) => {
   }
 
   const r = el.getBoundingClientRect();
-  text.value = tip;
+  text.value = translateText(tip);
   const side = el.getAttribute("data-tip-side") || el.getAttribute("data-tip-placement");
   let requested: "top" | "bottom" | "left" | "right" | null =
     side === "top" || side === "bottom" || side === "left" || side === "right"
@@ -243,7 +244,7 @@ onBeforeUnmount(() => {
             stroke-linejoin="round"
           />
         </svg>
-        禁用
+        {{ translateText("禁用") }}
       </span>
     </div>
   </Teleport>

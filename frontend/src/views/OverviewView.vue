@@ -84,7 +84,7 @@ const checkVersionUpdate = async () => {
   }
   updateInfo.value = info;
   if (info.hasUpdate) ui.toast(`发现新版本 ${info.latest}`, "info");
-  else ui.toast(`当前已是最新版本 v${info.current}`, "ok");
+  else ui.toast(`已经最新版`, "ok");
 };
 
 const applyUpdate = async (entry: MarketUpdate) => {

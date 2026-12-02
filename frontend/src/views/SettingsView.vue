@@ -229,7 +229,7 @@ const updateNote = computed(() => {
   if (!lastCheck.value) return "先检查是否存在新版本，再决定是否更新";
   const source = updateInfo.value?.source ? ` · 来源 ${updateInfo.value.source}` : "";
   if (updateInfo.value?.hasUpdate) return `上次检查：${lastCheck.value} · 发现 ${updateInfo.value.latest}${source}`;
-  return `上次检查：${lastCheck.value} · 当前已是最新${source}`;
+  return `上次检查：${lastCheck.value} · 已经最新版${source}`;
 });
 
 const openGiteeMirror = async () => {
@@ -257,7 +257,7 @@ const checkUpdate = async () => {
     }
     return;
   }
-  ui.toast(`已是最新版本 v${info.current}`, "ok");
+  ui.toast(`已经最新版`, "ok");
 };
 
 const downloadUpdate = async () => {

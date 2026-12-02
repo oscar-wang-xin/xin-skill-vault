@@ -86,8 +86,8 @@ Download a Windows installer from [Releases](https://github.com/oscar-wang-xin/x
 
 | Installer | Use case |
 |:---|:---|
-| `xinskillvault-0.2.3-setup.exe` | Machine-wide installation |
-| `xinskillvault-0.2.3-user-setup.exe` | Per-user installation; no administrator rights required |
+| `xinskillvault-0.2.4-setup.exe` | Machine-wide installation |
+| `xinskillvault-0.2.4-user-setup.exe` | Per-user installation; no administrator rights required |
 
 > The installers are not code-signed. Windows SmartScreen may warn about an unknown publisher. Verify the download source and SHA-256 before running the installer.
 
@@ -202,7 +202,7 @@ Most project documentation is currently written in Simplified Chinese.
 - [Static market format](docs/market-index.md)
 - [Update source format](docs/update-sources.md)
 - [Changelog](CHANGELOG.md)
-- [v0.2.3 release notes](docs/releases/v0.2.3.md)
+- [v0.2.4 release notes](docs/releases/v0.2.4.md)
 - [Security policy](SECURITY.md)
 
 ## Contributing

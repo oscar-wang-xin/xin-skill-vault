@@ -241,7 +241,7 @@ const checkSkillUpdate = async () => {
       (entry) => entry.skill.id === s.id || entry.skill.slug === s.slug,
     );
     if (!found) {
-      ui.toast("已是最新版本，或该技能没有启用的市场源", "info");
+      ui.toast("已经最新版，或该技能没有启用的市场源", "info");
       return;
     }
     skillUpdate.value = found;
