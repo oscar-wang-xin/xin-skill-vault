@@ -4,6 +4,8 @@
 
 Xin Skill Vault 不绑定具体 Agent。Claude Code、Codex、Cursor、Windsurf、OpenCode、Grok、通义灵码等工具的 skills 目录，都可以接入同一份本地技能库。
 
+[简体中文](README.md) | [English](README.en.md)
+
 [![Release](https://img.shields.io/github/v/release/oscar-wang-xin/xin-skill-vault?label=release&sort=semver)](https://github.com/oscar-wang-xin/xin-skill-vault/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)](https://github.com/oscar-wang-xin/xin-skill-vault/releases)
 [![License](https://img.shields.io/github/license/oscar-wang-xin/xin-skill-vault)](LICENSE)
