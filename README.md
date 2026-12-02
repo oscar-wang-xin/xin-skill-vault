@@ -67,8 +67,8 @@ Xin Skill Vault 不绑定具体 Agent。Claude Code、Codex、Cursor、Windsurf�
 
 从 [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases) 下载 Windows 安装包：
 
-- `xinskillvault-0.2.1-setup.exe`：机器级安装。
-- `xinskillvault-0.2.1-user-setup.exe`：当前用户级安装，无需管理员权限。
+- `xinskillvault-0.2.2-setup.exe`：机器级安装。
+- `xinskillvault-0.2.2-user-setup.exe`：当前用户级安装，无需管理员权限。
 
 > 当前安装包未做代码签名，Windows SmartScreen 可能提示未知发布者。请核对下载来源与 SHA-256。
 
@@ -179,7 +179,7 @@ docs/                    架构、开发与发布文档
 - [静态市场格式](docs/market-index.md)
 - [更新源格式](docs/update-sources.md)
 - [变更记录](CHANGELOG.md)
-- [v0.2.1 发布说明](docs/releases/v0.2.1.md)
+- [v0.2.2 发布说明](docs/releases/v0.2.2.md)
 - [安全策略](SECURITY.md)
 
 ## 参与贡献

@@ -164,6 +164,7 @@ const title = computed(() => {
 const org = computed(() => (route.meta?.group === "系统" ? "系统" : "工作区"));
 
 const applyTopTheme = async (id: string) => {
+  themeOpen.value = false;
   ui.applyTheme(id);
   const cfg = await getAppConfig();
   if (cfg) await saveAppConfig({ ...cfg, theme: id });
@@ -192,6 +193,11 @@ const go = (path: string) => {
   router.push(path);
 };
 
+const onDocPointerDown = (e: PointerEvent) => {
+  const target = e.target as Element | null;
+  if (!target?.closest(".theme-wrap")) themeOpen.value = false;
+};
+
 const onKey = (e: KeyboardEvent) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
@@ -211,6 +217,7 @@ onMounted(() => {
     closeAskOpen.value = true;
   });
   window.addEventListener("keydown", onKey);
+  document.addEventListener("pointerdown", onDocPointerDown);
   void vault.refreshFromBackend();
   void (async () => {
     const cfg = await getAppConfig();
@@ -234,6 +241,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   offCloseRequest();
   window.removeEventListener("keydown", onKey);
+  document.removeEventListener("pointerdown", onDocPointerDown);
   window.removeEventListener("pointermove", onSidebarPointerMove);
   window.removeEventListener("pointerup", stopSidebarResize);
   unsubscribeVault();

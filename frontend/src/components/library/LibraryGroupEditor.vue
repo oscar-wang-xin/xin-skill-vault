@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
 
-import type { Agent, Skill } from "@/lib/types";
 import AppIcon from "@/components/AppIcon.vue";
-import AgentGlyph from "@/components/AgentGlyph.vue";
 
 export interface GroupDraft {
   id: string;
   name: string;
   desc: string;
+  tags: string[];
   color: string;
   icon: string;
   skills: string[];
@@ -17,8 +16,6 @@ export interface GroupDraft {
 
 const props = defineProps<{
   group: GroupDraft | null;
-  skills: Skill[];
-  agents: Agent[];
 }>();
 
 const emit = defineEmits<{
@@ -27,31 +24,29 @@ const emit = defineEmits<{
 }>();
 
 const local = ref<GroupDraft | null>(null);
+const tagsText = ref("");
 
 watch(
   () => props.group,
   (value) => {
     local.value = value
-      ? { ...value, skills: [...value.skills], agents: [...value.agents] }
+      ? { ...value, tags: [...value.tags], skills: [...value.skills], agents: [...value.agents] }
       : null;
+    tagsText.value = value ? value.tags.join(", ") : "";
   },
   { immediate: true },
 );
 
-const toggle = (id: string) => {
+const setTags = (event: Event) => {
+  tagsText.value = (event.target as HTMLInputElement).value;
   if (!local.value) return;
-  const list = local.value.skills;
-  const index = list.indexOf(id);
-  if (index >= 0) list.splice(index, 1);
-  else list.push(id);
+  local.value.tags = tagsText.value
+    .split(/[,，]/)
+    .map((tag) => tag.trim())
+    .filter(Boolean);
 };
 
-const toggleAgent = (id: string) => {
-  if (!local.value) return;
-  const index = local.value.agents.indexOf(id);
-  if (index >= 0) local.value.agents.splice(index, 1);
-  else local.value.agents.push(id);
-};
+const icons = ["layers", "palette", "file", "note", "terminal", "sparkles", "flask", "folder", "search", "shield"];
 </script>
 
 <template>
@@ -60,7 +55,7 @@ const toggleAgent = (id: string) => {
       <div class="modal-head">
         <div>
           <h3>{{ local.id ? "编辑组合" : "新建组合" }}</h3>
-          <p>组合只做整理与分发，不会复制或删除技能。</p>
+          <p>先给组合一个清楚的定位，技能稍后从卡片里添加。</p>
         </div>
         <button class="icon-btn" type="button" data-tip="关闭" @click="emit('close')" aria-label="关闭">
           <AppIcon name="x" :size="16" />
@@ -72,28 +67,34 @@ const toggleAgent = (id: string) => {
           <input v-model="local.name" class="input" placeholder="例如：前端设计" />
         </div>
         <div class="form-row">
+          <label>标签</label>
+          <input
+            :value="tagsText"
+            class="input"
+            placeholder="用逗号分隔，例如：设计, 前端"
+            @input="setTags"
+          />
+        </div>
+        <div class="form-row">
           <label>简介</label>
           <input v-model="local.desc" class="input" placeholder="这组技能解决什么问题" />
         </div>
         <div class="form-row">
-          <label>默认 Agent（{{ local.agents.length }}）</label>
-          <div class="group-pick-list">
-            <label v-for="a in agents" :key="a.id" class="group-pick">
-              <input type="checkbox" :checked="local.agents.includes(a.id)" @change="toggleAgent(a.id)" />
-              <AgentGlyph :icon="a.icon" :short="a.short || a.name.slice(0, 2)" :color="a.color || '#94a3b8'" :size="16" />
-              <span>{{ a.name }}</span>
-              <small>{{ a.id }}</small>
-            </label>
-          </div>
-        </div>
-        <div class="form-row">
-          <label>包含技能（{{ local.skills.length }}）</label>
-          <div class="group-pick-list">
-            <label v-for="s in skills" :key="s.id" class="group-pick">
-              <input type="checkbox" :checked="local.skills.includes(s.id)" @change="toggle(s.id)" />
-              <span>{{ s.name }}</span>
-              <small>{{ s.slug }}</small>
-            </label>
+          <label>图标</label>
+          <div class="group-icon-row">
+            <button
+              v-for="icon in icons"
+              :key="icon"
+              class="group-icon-pick"
+              :class="{ active: local.icon === icon }"
+              type="button"
+              :title="icon"
+              :aria-label="`选择图标 ${icon}`"
+              @click="local.icon = icon"
+            >
+              <AppIcon :name="icon" :size="15" />
+            </button>
+            <input v-model="local.color" class="input group-color" type="color" aria-label="组合颜色" />
           </div>
         </div>
       </div>
@@ -105,3 +106,34 @@ const toggleAgent = (id: string) => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.group-icon-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+.group-icon-pick {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel);
+  color: var(--text-3);
+}
+.group-icon-pick:hover,
+.group-icon-pick.active {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--accent-soft, var(--panel-2));
+}
+.group-color {
+  width: 34px;
+  height: 28px;
+  padding: 2px;
+  margin-left: 4px;
+}
+</style>

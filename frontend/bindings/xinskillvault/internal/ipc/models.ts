@@ -949,6 +949,7 @@ export interface SkillGroupDTO {
     "id": string;
     "name": string;
     "desc": string;
+    "tags"?: string[] | null;
     "color": string;
     "icon": string;
     "preset": boolean;
@@ -964,6 +965,7 @@ export interface SkillGroupRequest {
     "id": string;
     "name": string;
     "desc": string;
+    "tags"?: string[] | null;
     "color": string;
     "icon": string;
     "skills": string[] | null;

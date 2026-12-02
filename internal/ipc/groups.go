@@ -5,6 +5,7 @@ type SkillGroupDTO struct {
 	ID      string   `json:"id"`
 	Name    string   `json:"name"`
 	Desc    string   `json:"desc"`
+	Tags    []string `json:"tags,omitempty"`
 	Color   string   `json:"color"`
 	Icon    string   `json:"icon"`
 	Preset  bool     `json:"preset"`
@@ -18,6 +19,7 @@ type SkillGroupRequest struct {
 	ID     string   `json:"id"`
 	Name   string   `json:"name"`
 	Desc   string   `json:"desc"`
+	Tags   []string `json:"tags,omitempty"`
 	Color  string   `json:"color"`
 	Icon   string   `json:"icon"`
 	Skills []string `json:"skills"`

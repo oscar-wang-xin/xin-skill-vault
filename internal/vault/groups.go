@@ -2,6 +2,7 @@ package vault
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"sync/atomic"
@@ -15,7 +16,7 @@ func (s *Service) ListSkillGroups() ([]ipc.SkillGroupDTO, error) {
 	if s.conn == nil {
 		return nil, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}
-	rows, err := s.conn.Query("SELECT id, name, description, color, icon, preset, created_at FROM skill_groups ORDER BY created_at ASC")
+	rows, err := s.conn.Query("SELECT id, name, description, COALESCE(tags, '[]'), color, icon, preset, created_at FROM skill_groups ORDER BY created_at ASC")
 	if err != nil {
 		return nil, ipc.Wrap(ipc.CodeDB, "读取组合失败", err)
 	}
@@ -24,11 +25,13 @@ func (s *Service) ListSkillGroups() ([]ipc.SkillGroupDTO, error) {
 	for rows.Next() {
 		var g ipc.SkillGroupDTO
 		var preset int
-		if err := rows.Scan(&g.ID, &g.Name, &g.Desc, &g.Color, &g.Icon, &preset, &g.Created); err != nil {
+		var tags string
+		if err := rows.Scan(&g.ID, &g.Name, &g.Desc, &tags, &g.Color, &g.Icon, &preset, &g.Created); err != nil {
 			rows.Close()
 			return nil, ipc.Wrap(ipc.CodeDB, "解析组合失败", err)
 		}
 		g.Preset = preset != 0
+		g.Tags = decodeGroupTags(tags)
 		g.Skills = []string{}
 		g.Agents = []string{}
 		index[g.ID] = len(out)
@@ -117,6 +120,26 @@ func uniqueStrings(values []string) []string {
 	return out
 }
 
+func encodeGroupTags(tags []string) string {
+	body, err := json.Marshal(uniqueStrings(tags))
+	if err != nil {
+		return "[]"
+	}
+	return string(body)
+}
+
+func decodeGroupTags(raw string) []string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return []string{}
+	}
+	var tags []string
+	if err := json.Unmarshal([]byte(raw), &tags); err != nil {
+		return []string{}
+	}
+	return uniqueStrings(tags)
+}
+
 // CreateSkillGroup 新建组合；名称必须唯一。
 var groupIDSeq atomic.Uint64
 
@@ -153,8 +176,8 @@ func (s *Service) CreateSkillGroup(req ipc.SkillGroupRequest) (ipc.SkillGroupDTO
 		return out, ipc.Wrap(ipc.CodeDB, "开始组合事务失败", err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec("INSERT INTO skill_groups(id, name, description, color, icon, preset, created_at) VALUES (?, ?, ?, ?, ?, 0, ?)",
-		id, name, strings.TrimSpace(req.Desc), color, icon, now); err != nil {
+	if _, err := tx.Exec("INSERT INTO skill_groups(id, name, description, tags, color, icon, preset, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, ?)",
+		id, name, strings.TrimSpace(req.Desc), encodeGroupTags(req.Tags), color, icon, now); err != nil {
 		return out, ipc.Wrap(ipc.CodeDB, "创建组合失败", err)
 	}
 	if err := s.writeGroupRelations(tx, id, req.Skills, req.Agents); err != nil {
@@ -163,7 +186,7 @@ func (s *Service) CreateSkillGroup(req ipc.SkillGroupRequest) (ipc.SkillGroupDTO
 	if err := tx.Commit(); err != nil {
 		return out, ipc.Wrap(ipc.CodeDB, "提交组合失败", err)
 	}
-	out = ipc.SkillGroupDTO{ID: id, Name: name, Desc: strings.TrimSpace(req.Desc), Color: color, Icon: icon, Created: now, Skills: uniqueStrings(req.Skills), Agents: uniqueStrings(req.Agents)}
+	out = ipc.SkillGroupDTO{ID: id, Name: name, Desc: strings.TrimSpace(req.Desc), Tags: uniqueStrings(req.Tags), Color: color, Icon: icon, Created: now, Skills: uniqueStrings(req.Skills), Agents: uniqueStrings(req.Agents)}
 	return out, nil
 }
 
@@ -208,7 +231,7 @@ func (s *Service) UpdateSkillGroup(req ipc.SkillGroupRequest) (ipc.SkillGroupDTO
 		return out, ipc.Wrap(ipc.CodeDB, "开始组合事务失败", err)
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec("UPDATE skill_groups SET name = ?, description = ?, color = ?, icon = ? WHERE id = ?", name, strings.TrimSpace(req.Desc), color, icon, req.ID); err != nil {
+	if _, err := tx.Exec("UPDATE skill_groups SET name = ?, description = ?, tags = ?, color = ?, icon = ? WHERE id = ?", name, strings.TrimSpace(req.Desc), encodeGroupTags(req.Tags), color, icon, req.ID); err != nil {
 		return out, ipc.Wrap(ipc.CodeDB, "更新组合失败", err)
 	}
 	if err := s.writeGroupRelations(tx, req.ID, req.Skills, req.Agents); err != nil {
@@ -217,7 +240,7 @@ func (s *Service) UpdateSkillGroup(req ipc.SkillGroupRequest) (ipc.SkillGroupDTO
 	if err := tx.Commit(); err != nil {
 		return out, ipc.Wrap(ipc.CodeDB, "提交组合失败", err)
 	}
-	out = ipc.SkillGroupDTO{ID: req.ID, Name: name, Desc: strings.TrimSpace(req.Desc), Color: color, Icon: icon, Created: created, Skills: uniqueStrings(req.Skills), Agents: uniqueStrings(req.Agents)}
+	out = ipc.SkillGroupDTO{ID: req.ID, Name: name, Desc: strings.TrimSpace(req.Desc), Tags: uniqueStrings(req.Tags), Color: color, Icon: icon, Created: created, Skills: uniqueStrings(req.Skills), Agents: uniqueStrings(req.Agents)}
 	return out, nil
 }
 

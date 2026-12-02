@@ -42,7 +42,7 @@ func TestStartupDoesNotTouchSkills(t *testing.T) {
 	if ping.SkillsExists {
 		t.Fatal("skills dir should not exist in temp home")
 	}
-	if ping.SchemaVersion != 11 {
+	if ping.SchemaVersion != 12 {
 		t.Fatalf("schema = %d", ping.SchemaVersion)
 	}
 	if ping.AppDir != paths.AppDir {

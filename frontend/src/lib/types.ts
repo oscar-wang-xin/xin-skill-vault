@@ -99,6 +99,7 @@ export interface SkillGroup {
   id: string;
   name: string;
   desc: string;
+  tags?: string[];
   skills: string[];
   agents: string[];
   color: string;

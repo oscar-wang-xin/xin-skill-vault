@@ -17,14 +17,14 @@ func TestMigrateIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, err := SchemaVersion(conn)
-	if err != nil || v != 11 {
+	if err != nil || v != 12 {
 		t.Fatalf("schema = %d, err = %v", v, err)
 	}
 	if err := Migrate(conn); err != nil {
 		t.Fatalf("second migrate: %v", err)
 	}
 	v, _ = SchemaVersion(conn)
-	if v != 11 {
+	if v != 12 {
 		t.Fatalf("schema changed after second migrate: %d", v)
 	}
 

@@ -1,0 +1,1 @@
+ALTER TABLE skill_groups ADD COLUMN tags TEXT NOT NULL DEFAULT '[]';

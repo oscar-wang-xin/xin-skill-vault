@@ -474,7 +474,7 @@ export const useVault = defineStore("vault", {
     async refreshGroups() {
       const data = await listSkillGroupsBackend();
       if (data !== null) this.groups = data.map((g: SkillGroupDTO): SkillGroup => ({
-        id: g.id, name: g.name, desc: g.desc, color: g.color, icon: g.icon,
+        id: g.id, name: g.name, desc: g.desc, tags: g.tags ?? [], color: g.color, icon: g.icon,
         preset: g.preset, created: g.created, skills: g.skills ?? [], agents: g.agents ?? [],
       }));
     },

@@ -31,22 +31,22 @@ func TestSkillGroupCRUD(t *testing.T) {
 	if err != nil || len(skills) == 0 {
 		t.Fatalf("skills = %+v, err = %v", skills, err)
 	}
-	group, err := svc.CreateSkillGroup(ipc.SkillGroupRequest{Name: "测试组合", Desc: "说明", Skills: []string{skills[0].ID}})
+	group, err := svc.CreateSkillGroup(ipc.SkillGroupRequest{Name: "测试组合", Desc: "说明", Tags: []string{"设计", "前端"}, Skills: []string{skills[0].ID}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if group.ID == "" || len(group.Skills) != 1 {
+	if group.ID == "" || len(group.Skills) != 1 || len(group.Tags) != 2 {
 		t.Fatalf("created group = %+v", group)
 	}
 	list, err := svc.ListSkillGroups()
-	if err != nil || len(list) != 1 || len(list[0].Skills) != 1 {
+	if err != nil || len(list) != 1 || len(list[0].Skills) != 1 || len(list[0].Tags) != 2 {
 		t.Fatalf("list = %+v, err = %v", list, err)
 	}
 	if _, err := svc.CreateSkillGroup(ipc.SkillGroupRequest{Name: "测试组合"}); err == nil {
 		t.Fatal("expected duplicate group name to fail")
 	}
-	updated, err := svc.UpdateSkillGroup(ipc.SkillGroupRequest{ID: group.ID, Name: "改名组合", Desc: "新说明", Skills: []string{}})
-	if err != nil || updated.Name != "改名组合" || len(updated.Skills) != 0 {
+	updated, err := svc.UpdateSkillGroup(ipc.SkillGroupRequest{ID: group.ID, Name: "改名组合", Desc: "新说明", Tags: []string{"写作"}, Skills: []string{}})
+	if err != nil || updated.Name != "改名组合" || len(updated.Skills) != 0 || len(updated.Tags) != 1 || updated.Tags[0] != "写作" {
 		t.Fatalf("updated = %+v, err = %v", updated, err)
 	}
 	if err := svc.DeleteSkillGroup(group.ID); err != nil {

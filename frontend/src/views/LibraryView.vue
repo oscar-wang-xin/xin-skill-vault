@@ -10,6 +10,7 @@ import { promptAction } from "@/lib/prompt";
 import type { FindingRow } from "@/lib/sample-data";
 import type { Skill, SkillGroup } from "@/lib/types";
 import { tagOf } from "@/lib/tags";
+import { loadMarketUpdates, type MarketUpdate } from "@/lib/market-updates";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
 import AppIcon from "@/components/AppIcon.vue";
@@ -19,6 +20,9 @@ import SkillDrawer from "@/components/SkillDrawer.vue";
 import CompareModal from "@/components/CompareModal.vue";
 import LibraryIgnoreModal from "@/components/library/LibraryIgnoreModal.vue";
 import LibraryGroupEditor, { type GroupDraft } from "@/components/library/LibraryGroupEditor.vue";
+import GroupDetailModal from "@/components/library/GroupDetailModal.vue";
+import GroupSkillPicker from "@/components/library/GroupSkillPicker.vue";
+import URLInstallModal, { type URLInstallStatus } from "@/components/library/URLInstallModal.vue";
 import SkillAgentMatrix from "@/components/library/SkillAgentMatrix.vue";
 import LibraryBulkBar from "@/components/library/LibraryBulkBar.vue";
 import { VAULT_ROOT } from "@/lib/paths";
@@ -127,9 +131,9 @@ const showSkillNameTag = (s: Skill) => !!s.name && s.name !== folderName(s);
 
 /** statusChips() */
 const statusBadges = (s: Skill) => {
-  const out: { cls: string; label: string }[] = [];
+  const out: { cls: string; label: string; update?: boolean }[] = [];
   if (!s.enabled) out.push({ cls: "", label: "禁用" });
-  if (hasUpdate(s)) out.push({ cls: "warn", label: "更新" });
+  if (hasUpdate(s)) out.push({ cls: "warn", label: "有更新", update: true });
   if (!out.length) out.push({ cls: "success dot", label: "启用" });
   return out;
 };
@@ -153,6 +157,25 @@ const sortDir = ref<SortDir>("desc");
 const viewMode = ref<ViewMode>("list");
 const libChecked = ref<Set<string>>(new Set());
 const refreshing = ref(false);
+const marketUpdates = ref<MarketUpdate[]>([]);
+const updatingSkillId = ref("");
+const checkingUpdates = ref(false);
+let updateCheckSeq = 0;
+
+const urlInstallOpen = ref(false);
+const urlInput = ref("");
+const urlInstalling = ref(false);
+const urlStatus = ref<URLInstallStatus | null>(null);
+const urlInstallTitle = computed(() =>
+  urlInstalling.value
+    ? "正在安装 Skill…"
+    : urlStatus.value?.kind === "error"
+      ? "上次安装失败，点击查看原因"
+      : "从 Skill 网址安装",
+);
+
+const updateFor = (skill: Skill) =>
+  marketUpdates.value.find((item) => item.skill.id === skill.id || item.skill.slug === skill.slug);
 
 /** 从市场安装成功后的链接进入时，用 slug 预填搜索。 */
 const applyRouteQuery = () => {
@@ -398,6 +421,48 @@ const exportSelected = async () => {
   ui.toast(`已导出 ${checkedSkills.value.length} 个技能：${result.path}`, "ok");
 };
 
+const openURLInstall = () => {
+  urlInstallOpen.value = true;
+};
+
+const installFromURL = async () => {
+  const url = urlInput.value.trim();
+  if (!url || urlInstalling.value) return;
+  if (!/^https?:\/\//i.test(url)) {
+    urlStatus.value = { kind: "error", text: "请输入以 http:// 或 https:// 开头的 Skill 网址" };
+    return;
+  }
+  urlInstalling.value = true;
+  urlStatus.value = null;
+  try {
+    const result = await vault.installMarket({
+      url,
+      slug: "",
+      name: "",
+      version: "",
+      sourceUrl: url,
+      update: false,
+    });
+    if (!result) {
+      urlStatus.value = {
+        kind: "error",
+        text: serviceErrorText("安装失败，请检查网址、网络或日志"),
+      };
+      return;
+    }
+    urlStatus.value = {
+      kind: "success",
+      text: `已安装 ${result.name || result.slug}，已加入技能库；可清除或修改网址后继续安装。`,
+    };
+  } finally {
+    urlInstalling.value = false;
+  }
+};
+
+watch(urlInput, () => {
+  if (urlStatus.value?.kind === "error") urlStatus.value = null;
+});
+
 const importSkills = async () => {
   const path = await pickArchive();
   if (path === null) {
@@ -417,11 +482,63 @@ const refresh = async () => {
   refreshing.value = true;
   try {
     await vault.refreshFromBackend(true);
-    ui.toast(`已扫描本机：${detectedAgents.value} 个 Agent · ${nAll.value} 个技能`);
+    await checkSkillUpdates(true);
+    ui.toast(
+      `已扫描本机：${detectedAgents.value} 个 Agent · ${nAll.value} 个技能${nUpdate.value ? ` · ${nUpdate.value} 个有更新` : ""}`,
+    );
   } finally {
     refreshing.value = false;
   }
 };
+
+/** 首次打开和手动刷新时，检查技能库中可在市场找到的新版本。 */
+const checkSkillUpdates = async (refreshMarket = false) => {
+  if (!skills.length) return;
+  const seq = ++updateCheckSeq;
+  checkingUpdates.value = true;
+  try {
+    const updates = await loadMarketUpdates(skills, refreshMarket);
+    if (seq !== updateCheckSeq) return;
+    marketUpdates.value = updates;
+    const bySlug = new Map(updates.map((entry) => [entry.skill.slug, entry.item.version]));
+    for (const skill of skills) {
+      const latest = bySlug.get(skill.slug);
+      if (latest) skill.latest = latest;
+      else if (skill.latest) delete skill.latest;
+    }
+  } finally {
+    if (seq === updateCheckSeq) checkingUpdates.value = false;
+  }
+};
+
+const applySkillUpdate = async (skill: Skill) => {
+  if (updatingSkillId.value) return;
+  const entry = updateFor(skill);
+  if (!entry) return;
+  updatingSkillId.value = skill.id;
+  try {
+    const ok = await vault.updateMarketItem(entry.item);
+    if (!ok) {
+      ui.toast(`更新失败：${skill.name}`, "warn");
+      return;
+    }
+    marketUpdates.value = marketUpdates.value.filter((item) => item.skill.slug !== skill.slug);
+    const current = skills.find((item) => item.slug === skill.slug);
+    if (current) delete current.latest;
+    ui.toast(`已更新 ${skill.name}`, "ok");
+  } finally {
+    updatingSkillId.value = "";
+  }
+};
+
+watch(
+  () => vault.backendLoaded,
+  (ready) => {
+    if (ready) void checkSkillUpdates();
+  },
+  { immediate: true },
+);
+
 const toggleSkill = async (s: Skill) => {
   if (s.enabled) {
     const ok = await confirmAction(
@@ -834,15 +951,19 @@ const toggleGroupSortDir = () => {
   groupSortDir.value = groupSortDir.value === "asc" ? "desc" : "asc";
 };
 const groupEditor = ref<GroupDraft | null>(null);
+const groupDetail = ref<SkillGroup | null>(null);
+const groupPicker = ref<SkillGroup | null>(null);
+const groupPickerBusy = ref(false);
 
 const newGroup = () => {
   groupEditor.value = {
     id: "",
     name: "",
     desc: "",
+    tags: [],
     color: "#64748B",
     icon: "layers",
-    skills: checkedSkills.value.map((s) => s.id),
+    skills: [],
     agents: [],
   };
 };
@@ -852,6 +973,7 @@ const editGroup = (g: SkillGroup) => {
     id: g.id,
     name: g.name,
     desc: g.desc || "",
+    tags: [...(g.tags || [])],
     color: g.color || "#64748B",
     icon: g.icon || "layers",
     skills: [...(g.skills || [])],
@@ -868,6 +990,7 @@ const saveGroup = async (draft: GroupDraft) => {
     id: draft.id,
     name: draft.name.trim(),
     desc: draft.desc.trim(),
+    tags: draft.tags,
     color: draft.color,
     icon: draft.icon,
     skills: draft.skills,
@@ -878,7 +1001,72 @@ const saveGroup = async (draft: GroupDraft) => {
     return;
   }
   groupEditor.value = null;
+  if (groupDetail.value) {
+    groupDetail.value = vault.groups.find((item) => item.id === groupDetail.value?.id) ?? groupDetail.value;
+  }
   ui.toast("组合已保存", "ok");
+};
+
+const openGroup = (g: SkillGroup) => {
+  if (!groupSkillIds(g).length) {
+    groupPicker.value = g;
+    return;
+  }
+  groupDetail.value = g;
+};
+
+const openGroupPicker = () => {
+  if (groupDetail.value) groupPicker.value = groupDetail.value;
+};
+
+const openGroupSkill = (skill: Skill) => {
+  const group = groupDetail.value;
+  ui.openSkill(skill, group ? groupSkillIds(group).map((id) => skills.find((item) => item.id === id)).filter((item): item is Skill => !!item) : []);
+  groupDetail.value = null;
+};
+
+const persistGroupSkills = async (group: SkillGroup, skillIds: string[]): Promise<boolean> => {
+  const ok = await vault.saveGroup({
+    id: group.id,
+    name: group.name,
+    desc: group.desc || "",
+    tags: group.tags ?? [],
+    color: group.color,
+    icon: group.icon,
+    skills: skillIds,
+    agents: group.agents ?? [],
+  });
+  if (!ok) {
+    ui.toast("保存组合技能失败", "warn");
+    return false;
+  }
+  if (groupDetail.value?.id === group.id) {
+    groupDetail.value = vault.groups.find((item) => item.id === group.id) ?? groupDetail.value;
+  }
+  return true;
+};
+
+const saveGroupSkills = async (skillIds: string[]) => {
+  const group = groupPicker.value;
+  if (!group || groupPickerBusy.value) return;
+  groupPickerBusy.value = true;
+  try {
+    if (await persistGroupSkills(group, skillIds)) {
+      groupPicker.value = null;
+      const updated = vault.groups.find((item) => item.id === group.id);
+      if (updated) groupDetail.value = updated;
+      ui.toast(`已更新「${group.name}」的技能`, "ok");
+    }
+  } finally {
+    groupPickerBusy.value = false;
+  }
+};
+
+const removeGroupSkill = async (skillId: string) => {
+  const group = groupDetail.value;
+  if (!group) return;
+  const next = (group.skills || []).filter((id) => id !== skillId);
+  await persistGroupSkills(group, next);
 };
 
 const deleteGroup = async (g: SkillGroup) => {
@@ -1082,10 +1270,20 @@ const libTabs = computed(() => [
             ><AppIcon name="distribute" :size="14" /> 分发{{ distributableCheckedCount ? ` ${distributableCheckedCount}` : "" }}</button>
 
             <template v-if="tier === 1">
+              <button
+                class="btn url-install-btn"
+                type="button"
+                :title="urlInstallTitle"
+                @click="openURLInstall"
+              >
+                <AppIcon name="link" :size="14" />
+                {{ urlInstalling ? "安装中…" : "网址安装" }}
+                <span v-if="urlStatus?.kind === 'error' && !urlInstalling" class="url-error-dot" />
+              </button>
               <button class="btn" type="button" title="从市场、网址、压缩包或本地目录导入" @click="importSkills">
                 <AppIcon name="upload" :size="14" /> 导入
               </button>
-              <button class="btn" type="button" :disabled="refreshing" title="重新扫描本机 Agent" @click="refresh" aria-label="重新扫描本机 Agent">
+              <button class="btn" type="button" :disabled="refreshing" :title="checkingUpdates ? '正在检查市场更新…' : '重新扫描本机 Agent 并检查更新'" @click="refresh" aria-label="重新扫描本机 Agent">
                 <span :class="refreshing ? 'spin' : ''"><AppIcon name="refresh" :size="14" /></span>
                 {{ refreshing ? "刷新中…" : "刷新" }}
               </button>
@@ -1096,10 +1294,21 @@ const libTabs = computed(() => [
 
             <template v-else>
               <template v-if="compactRoom">
+                <button
+                  class="btn icon-only url-install-btn"
+                  type="button"
+                  :title="urlInstallTitle"
+                  :aria-label="urlInstallTitle"
+                  @click="openURLInstall"
+                >
+                  <span v-if="urlInstalling" class="spin"><AppIcon name="refresh" :size="14" /></span>
+                  <AppIcon v-else name="link" :size="14" />
+                  <span v-if="urlStatus?.kind === 'error' && !urlInstalling" class="url-error-dot" />
+                </button>
                 <button class="btn icon-only" type="button" title="从市场、网址、压缩包或本地目录导入" @click="importSkills" aria-label="从市场、网址、压缩包或本地目录导入">
                   <AppIcon name="upload" :size="14" />
                 </button>
-                <button class="btn icon-only" type="button" :disabled="refreshing" title="重新扫描本机 Agent" @click="refresh" aria-label="重新扫描本机 Agent">
+                <button class="btn icon-only" type="button" :disabled="refreshing" :title="checkingUpdates ? '正在检查市场更新…' : '重新扫描本机 Agent 并检查更新'" @click="refresh" aria-label="重新扫描本机 Agent">
                   <span :class="refreshing ? 'spin' : ''"><AppIcon name="refresh" :size="14" /></span>
                 </button>
               </template>
@@ -1144,6 +1353,16 @@ const libTabs = computed(() => [
             :disabled="!distributableCheckedCount"
             @click="distributeSelected"
           ><AppIcon name="distribute" :size="15" /> 分发{{ distributableCheckedCount ? ` ${distributableCheckedCount}` : "" }}</button>
+          <button
+            class="btn url-install-btn"
+            type="button"
+            :title="urlInstallTitle"
+            @click="openURLInstall"
+          >
+            <AppIcon name="link" :size="14" />
+            {{ urlInstalling ? "安装中…" : "网址安装" }}
+            <span v-if="urlStatus?.kind === 'error' && !urlInstalling" class="url-error-dot" />
+          </button>
           <button
             class="btn"
             type="button"
@@ -1262,6 +1481,16 @@ const libTabs = computed(() => [
                       <span v-if="showSkillNameTag(s)" class="lg-skillname" :title="`SKILL.md 名称：${skillName(s)}`">{{ skillName(s) }}</span>
                     </div>
                   </div>
+                  <button
+                    v-if="hasUpdate(s) && updateFor(s)"
+                    class="badge update-badge"
+                    type="button"
+                    :disabled="updatingSkillId === s.id"
+                    :title="`更新 ${s.name}`"
+                    :aria-label="`更新 ${s.name}`"
+                    @click.stop="applySkillUpdate(s)"
+                    @keydown.stop
+                  >{{ updatingSkillId === s.id ? "更新中…" : "有更新" }}</button>
                   <span v-if="!s.enabled" class="badge">禁用</span>
                 </div>
                 <div class="lg-desc">{{ s.desc }}</div>
@@ -1367,7 +1596,20 @@ const libTabs = computed(() => [
                 <div class="r-desc">{{ s.desc }}</div>
               </div>
               <div class="r-status c-status">
-                <span v-for="b in statusBadges(s)" :key="b.label" class="badge" :class="b.cls">{{ b.label }}</span>
+                <template v-for="b in statusBadges(s)" :key="b.label">
+                  <button
+                    v-if="b.update && updateFor(s)"
+                    class="badge update-badge"
+                    :class="b.cls"
+                    type="button"
+                    :disabled="updatingSkillId === s.id"
+                    :title="`更新 ${s.name}`"
+                    :aria-label="`更新 ${s.name}`"
+                    @click.stop="applySkillUpdate(s)"
+                    @keydown.stop
+                  >{{ updatingSkillId === s.id ? "更新中…" : b.label }}</button>
+                  <span v-else class="badge" :class="b.cls">{{ b.label }}</span>
+                </template>
               </div>
               <div class="r-source c-source">
                 <span class="badge src-badge" :class="sourceCls(s.source)">
@@ -1423,12 +1665,20 @@ const libTabs = computed(() => [
 
     <!-- ---------------- 发现 ---------------- -->
     <div v-else-if="skillTab === 'scan'" class="discover-pane">
+      <div class="discover-tip">
+        <span class="discover-tip-ico"><AppIcon name="compass" :size="15" /></span>
+        <div>
+          <strong>发现</strong>
+          <span>对比 Agent 目录和技能库，找出未入库、内容变更、失效链接和移动过的技能；确认后可接管、更新或忽略。</span>
+        </div>
+      </div>
       <div class="toolbar toolbar-tight">
         <span class="muted scan-meta">
           {{ scanState.lastScan ? `上次扫描 ${scanState.lastScan} · ${scanState.targets} 个目标 · ${scanState.same} 项一致 · 耗时 ${scanState.duration.toFixed(1)}s` : "尚未扫描" }} ·
           {{ pendingFindings.length }} 项待处理
         </span>
         <div class="grow"></div>
+        <button class="btn ghost" type="button" title="管理按内容指纹记住的忽略规则" @click="openIgnoreRules">管理规则</button>
         <button class="btn" type="button" title="把当前所有待处理项标记为忽略" @click="ignoreAll">全部忽略</button>
         <button class="btn primary" type="button" :disabled="scanning" data-tip="扫描已启用并探测到的 Agent 技能目录" @click="scanAgents">
           <AppIcon name="refresh" :size="14" /> {{ scanning ? "扫描中…" : "扫描本机" }}
@@ -1443,8 +1693,9 @@ const libTabs = computed(() => [
           :class="{ active: scanFilter === f.id }"
           type="button"
           :title="`只看${f.label}的技能`"
+          :aria-label="`只看${f.label}的技能`"
           @click="scanFilter = f.id"
-              :aria-label="`只看${f.label}的技能`">{{ f.label }}<span class="chip-count">{{ f.n }}</span></button>
+        >{{ f.label }}<span class="chip-count">{{ f.n }}</span></button>
         <div class="grow"></div>
         <span class="muted scan-count">{{ visibleFindings.length }} 个结果</span>
       </div>
@@ -1494,17 +1745,13 @@ const libTabs = computed(() => [
             </template>
           </div>
         </div>
-        <EmptyState v-if="!visibleFindings.length" class="empty-compact" desc="没有匹配的记录" />
-      </div>
-
-      <div class="ignore-note">
-        <div class="card ignore-card">
-          <div class="card-body ignore-card-body">
-            <AppIcon name="shield" :size="16" />
-            <div class="ignore-copy">忽略会按内容指纹记忆；同一个技能再次变化时会重新出现在「全部」里。</div>
-            <button class="btn sm" type="button" @click="openIgnoreRules">管理规则</button>
-          </div>
-        </div>
+        <EmptyState
+          v-if="!visibleFindings.length"
+          class="empty-compact"
+          :icon="pendingFindings.length ? '' : 'compass'"
+          :title="pendingFindings.length ? '' : '没有待处理项'"
+          :desc="pendingFindings.length ? '没有匹配的记录' : '扫描本机后，未入库、内容变更和失效链接会出现在这里。'"
+        />
       </div>
     </div>
 
@@ -1538,8 +1785,8 @@ const libTabs = computed(() => [
           v-for="g in visibleGroups"
           :key="g.id"
           class="grp-card"
-          :title="`双击编辑组合：${g.name}`"
-          @dblclick="editGroup(g)"
+          :title="`查看组合：${g.name}`"
+          @click="openGroup(g)"
         >
           <div class="grp-top">
             <div class="grp-ico" :style="{ background: `${g.color}1a`, color: g.color }">
@@ -1556,6 +1803,9 @@ const libTabs = computed(() => [
             </div>
           </div>
           <div class="grp-desc">{{ clipText(g.desc || "暂无简介", 20) }}</div>
+          <div v-if="g.tags?.length" class="grp-tags">
+            <span v-for="tag in g.tags" :key="tag" class="badge outline">{{ tag }}</span>
+          </div>
           <div class="grp-meta">
             <span>{{ groupSkillCount(g) }} 个技能</span><span class="grp-dot">·</span><AppIcon name="clock" :size="10" /> 创建于 {{ groupCreated(g) }}
           </div>
@@ -1604,10 +1854,36 @@ const libTabs = computed(() => [
 
     <LibraryGroupEditor
       :group="groupEditor"
-      :skills="skills"
-      :agents="agents"
       @close="groupEditor = null"
       @save="saveGroup"
+    />
+
+    <GroupDetailModal
+      v-if="groupDetail"
+      :group="groupDetail"
+      :skills="skills"
+      @close="groupDetail = null"
+      @edit="editGroup(groupDetail)"
+      @add="openGroupPicker"
+      @open-skill="openGroupSkill"
+      @remove="removeGroupSkill"
+    />
+
+    <GroupSkillPicker
+      v-if="groupPicker"
+      :group="groupPicker"
+      :skills="skills"
+      @close="groupPicker = null"
+      @save="saveGroupSkills"
+    />
+
+    <URLInstallModal
+      v-model:url="urlInput"
+      :open="urlInstallOpen"
+      :installing="urlInstalling"
+      :status="urlStatus"
+      @close="urlInstallOpen = false"
+      @install="installFromURL"
     />
 
     <LibraryIgnoreModal
@@ -1632,6 +1908,19 @@ const libTabs = computed(() => [
 </template>
 
 <style scoped>
+/* 网址安装按钮：后台安装中和失败状态都在工具栏上可见 */
+.url-install-btn {
+  position: relative;
+}
+.url-error-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--danger);
+}
+
 /* .bulkbar 是绝对定位，需要一个已定位的容器 */
 .view {
   position: relative;
@@ -1692,28 +1981,66 @@ const libTabs = computed(() => [
   font-family: var(--mono);
 }
 
-/* ── 忽略规则的说明卡：虚线描边、透明底、无阴影 ─────── */
-.ignore-note {
-  padding: 4px 0 30px;
+/* 行内「有更新」是可以直接触发升级的按钮，不是纯状态标签 */
+.update-badge {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
 }
+.update-badge:hover { filter: brightness(.96); }
+.update-badge:disabled { cursor: default; opacity: .65; }
 
-.ignore-card {
-  border-style: dashed;
-  background: transparent;
-  box-shadow: none;
-}
-
-.ignore-card-body {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-}
-
-.ignore-copy {
+/* ── 发现：说明条与可滚动结果列表 ─────────────────── */
+.discover-pane {
   flex: 1;
-  font-size: 11.5px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.discover-tip {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  margin: 0 20px;
+  padding: 9px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: var(--panel-2);
   color: var(--text-3);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.discover-tip-ico {
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--accent);
+  margin-top: 1px;
+}
+
+.discover-tip strong {
+  margin-right: 7px;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.discover-pane .find-flat {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.discover-pane .find-flat > .empty-compact {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 100%;
 }
 
 /* ── 组合页工具条：搜索框与排序下拉的宽度 ───────────── */
@@ -1736,7 +2063,6 @@ const libTabs = computed(() => [
 }
 
 /* 发现 / 组合页签自身滚动（这两个页签不依赖外层容器） */
-.discover-pane,
 .group-pick-list {
   max-height: 260px;
   overflow: auto;
