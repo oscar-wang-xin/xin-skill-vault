@@ -88,7 +88,7 @@ Download the package for the target platform from [Releases](https://github.com/
 
 | Platform | Package | Notes |
 |:---|:---|:---|
-| Windows x64 | `xinskillvault-0.2.7-system-setup.exe` | Machine-wide installation |
+| Windows x64 | `xinskillvault-0.2.7-system-setup.exe` | System-wide installation; administrator rights required |
 | Windows x64 | `xinskillvault-0.2.7-user-setup.exe` | Per-user installation; no administrator rights required |
 | macOS 12+ | `xinskillvault-0.2.7-macos-arm64.zip` | Apple Silicon |
 | macOS 12+ | `xinskillvault-0.2.7-macos-amd64.zip` | Intel |

@@ -88,7 +88,7 @@
 
 | 平台 | 安装包 | 说明 |
 |:---|:---|:---|
-| Windows x64 | `xinskillvault-0.2.7-system-setup.exe` | 机器级安装 |
+| Windows x64 | `xinskillvault-0.2.7-system-setup.exe` | 系统级安装，需要管理员权限 |
 | Windows x64 | `xinskillvault-0.2.7-user-setup.exe` | 当前用户安装，无需管理员权限 |
 | macOS 12+ | `xinskillvault-0.2.7-macos-arm64.zip` | Apple Silicon |
 | macOS 12+ | `xinskillvault-0.2.7-macos-amd64.zip` | Intel |
