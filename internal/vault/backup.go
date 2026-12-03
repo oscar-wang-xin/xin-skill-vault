@@ -282,11 +282,11 @@ func (s *Service) configJSON() ([]byte, error) {
 	if raw, err := os.ReadFile(s.paths.ConfigFile); err == nil {
 		return raw, nil
 	}
-	return json.MarshalIndent(s.cfg, "", "  ")
+	return json.MarshalIndent(s.configSnapshot(), "", "  ")
 }
 
 func (s *Service) redactedConfigJSON() ([]byte, error) {
-	cfg := s.cfg
+	cfg := s.configSnapshot()
 	for i := range cfg.MarketSources {
 		cfg.MarketSources[i].URL = redactURL(cfg.MarketSources[i].URL)
 	}

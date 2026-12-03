@@ -47,6 +47,14 @@ export function CleanupBackups(): $CancellablePromise<number> {
 }
 
 /**
+ * ClearLogs 清除 ~/.xin-skill-vault/logs 下的日志。
+ * 默认保留 error.log，调用方明确要求时才一起删除。
+ */
+export function ClearLogs(req: ipc$0.ClearLogsRequest): $CancellablePromise<ipc$0.ClearLogsResult> {
+    return $Call.ByID(1567400183, req);
+}
+
+/**
  * CloseBehavior 返回当前关闭行为，供窗口钩子实时读取。
  */
 export function CloseBehavior(): $CancellablePromise<string> {
@@ -414,6 +422,13 @@ export function ListTrash(): $CancellablePromise<ipc$0.TrashItemDTO[] | null> {
  */
 export function ListTrashPage(req: ipc$0.TrashListRequest): $CancellablePromise<ipc$0.TrashListResult> {
     return $Call.ByID(2774520732, req);
+}
+
+/**
+ * LogClientError writes uncaught frontend errors to the application logger.
+ */
+export function LogClientError(req: ipc$0.LogClientErrorRequest): $CancellablePromise<void> {
+    return $Call.ByID(1812500850, req);
 }
 
 /**

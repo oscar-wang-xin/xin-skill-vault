@@ -5,7 +5,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"runtime/debug"
 	"time"
 
@@ -14,6 +13,7 @@ import (
 
 	"xinskillvault/internal/appdir"
 	"xinskillvault/internal/config"
+	"xinskillvault/internal/logs"
 	"xinskillvault/internal/vault"
 	"xinskillvault/internal/version"
 )
@@ -26,36 +26,57 @@ var trayIcon []byte
 
 func main() {
 	paths, pathErr := appdir.Resolve()
-	logWriter := io.Writer(os.Stdout)
-	var logFile *os.File
+	cfg := config.Default("")
+	var configErr error
+	var pruneErr error
 	if pathErr == nil {
-		_ = paths.EnsureAppDirs()
-		name := filepath.Join(paths.AppDir, "logs", "app-"+time.Now().Format("2006-01-02")+".log")
-		if file, err := os.OpenFile(name, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600); err == nil {
-			logFile = file
-			logWriter = io.MultiWriter(os.Stdout, file)
+		if err := paths.EnsureAppDirs(); err != nil {
+			configErr = err
+		}
+		cfg = config.Default(paths.Prompts)
+		if loaded, err := config.Load(paths.ConfigFile, paths.Prompts); err == nil {
+			cfg = loaded
+		} else {
+			configErr = err
+			if _, statErr := os.Stat(paths.ConfigFile); statErr == nil {
+				backup := paths.ConfigFile + ".corrupt-" + time.Now().Format("20060102-150405")
+				_ = os.Rename(paths.ConfigFile, backup)
+			}
+		}
+		if configErr == nil {
+			if _, err := logs.Prune(logs.Dir(paths), cfg.LogRetentionDays, time.Now()); err != nil {
+				pruneErr = err
+			}
 		}
 	}
-	if logFile != nil {
-		defer logFile.Close()
-	}
-	logger := slog.New(slog.NewTextHandler(logWriter, &slog.HandlerOptions{
+
+	logWriter := io.Writer(os.Stdout)
+	var handler slog.Handler = slog.NewTextHandler(logWriter, &slog.HandlerOptions{
 		Level: slog.LevelInfo,
-	}))
+	})
+	if pathErr == nil {
+		base := slog.NewTextHandler(logs.TeeWriter{
+			Primary:   &logs.DailyWriter{Dir: logs.Dir(paths)},
+			Secondary: os.Stdout,
+		}, &slog.HandlerOptions{
+			Level: slog.LevelInfo,
+		})
+		handler = logs.NewErrorHandler(base, logs.Dir(paths))
+	}
+	logger := slog.New(handler)
 	slog.SetDefault(logger)
 	defer func() {
 		if recovered := recover(); recovered != nil {
 			logger.Error("panic recovered", "panic", recovered, "stack", string(debug.Stack()))
+			os.Exit(1)
 		}
 	}()
 	logger.Info("starting", "version", version.AppVersion)
-
-	cfg := config.Default("")
-	if pathErr == nil {
-		cfg = config.Default(paths.Prompts)
-		if loaded, err := config.Load(paths.ConfigFile, paths.Prompts); err == nil {
-			cfg = loaded
-		}
+	if configErr != nil {
+		logger.Error("startup initialization failed", "error", configErr)
+	}
+	if pruneErr != nil {
+		logger.Warn("prune old logs failed", "error", pruneErr)
 	}
 	startInTray := cfg.StartupBehavior == "tray"
 	closeToTray := cfg.CloseBehavior == "tray"

@@ -129,7 +129,7 @@ const toggleImportLink = () => {
           <div class="set-group">
             <h3>忽略规则</h3>
             <div class="set-row">
-              <div class="sr-text"><b>扫描忽略</b><span>每行一条 glob</span></div>
+              <div class="sr-text"><b>扫描忽略</b><span>用逗号、中文逗号或空格分隔多个通配符规则</span></div>
               <div class="sr-ctl">
                 <input
                   v-model="settings.ignore"

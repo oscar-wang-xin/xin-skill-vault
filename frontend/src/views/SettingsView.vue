@@ -72,6 +72,7 @@ const save = async (text = "已保存") => {
     updateManifests: splitLines(settings.updateManifests),
     marketAutoRefresh: toggles.marketRefresh,
     marketRefreshMinutes: settings.marketRefreshMinutes,
+    logRetentionDays: settings.logRetentionDays,
   };
   const saved = await saveAppConfig(cfg);
   if (saved) {
@@ -128,6 +129,7 @@ const settings = reactive({
   updateMirrors: "",
   updateManifests: "",
   marketRefreshMinutes: 30,
+  logRetentionDays: 3,
 });
 
 const pickLinkMode = async (mode: "junction" | "symlink") => {
@@ -158,6 +160,7 @@ const loadConfig = async () => {
     toggles.batchAbort = cfg.batchAbort;
     toggles.marketRefresh = cfg.marketAutoRefresh;
     settings.marketRefreshMinutes = cfg.marketRefreshMinutes || 30;
+    settings.logRetentionDays = cfg.logRetentionDays || 3;
     vault.linkMode = cfg.linkMode === "symlink" ? "symlink" : "junction";
     loaded = true;
   } finally {

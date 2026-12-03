@@ -13,9 +13,9 @@
 同步版本：
 
 ```bash
-python dev/tools/sync-version.py 0.2.6
+python dev/tools/sync-version.py 0.2.7
 cd frontend
-npm version 0.2.6 --no-git-tag-version
+npm version 0.2.7 --no-git-tag-version
 cd ..
 
 # 更新 Windows/macOS/iOS 构建资源里的版本号
@@ -122,8 +122,8 @@ sha256sum \
 
 ```bash
 git add .
-git commit -m "release: v0.2.6"
-git tag -a v0.2.6 -m "Xin Skill Vault v0.2.6"
+git commit -m "release: v0.2.7"
+git tag -a v0.2.7 -m "Xin Skill Vault v0.2.7"
 ```
 
 远程推送和 Release 创建由维护者确认后执行，不在构建脚本中自动完成。

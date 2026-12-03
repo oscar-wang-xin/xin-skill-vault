@@ -6,11 +6,18 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { useRoute } from "vue-router";
 import { confirmAction } from "@/lib/confirm";
 import { promptAction } from "@/lib/prompt";
+import {
+  beginBatchProgress,
+  finishBatchProgress,
+  updateBatchProgress,
+  withBatchProgress,
+} from "@/lib/batch-progress";
 
 import { findingSlug } from "@/lib/finding";
 import type { FindingRow } from "@/lib/sample-data";
 import type { Skill, SkillGroup } from "@/lib/types";
 import { tagOf } from "@/lib/tags";
+import { translateText } from "@/lib/i18n";
 import { loadMarketUpdates, type MarketUpdate } from "@/lib/market-updates";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
@@ -430,7 +437,12 @@ const exportSelected = async () => {
     ui.toast("先选择要导出的技能", "warn");
     return;
   }
-  const result = await vault.exportSkills({ skillIds: checkedSkills.value.map((s) => s.id) });
+  const result = await withBatchProgress(
+    "导出选中技能",
+    () => vault.exportSkills({ skillIds: checkedSkills.value.map((s) => s.id) }),
+    0,
+    "正在打包技能…",
+  );
   if (!result) {
     ui.toast("浏览器预览无法导出技能，请在桌面端使用", "info");
     return;
@@ -600,7 +612,12 @@ const bulkSetEnabled = async (enabled: boolean) => {
     confirmText: "停用",
     tone: "danger",
   }))) return;
-  const result = await vault.setSkillsEnabled(checkedSkills.value.map((s) => s.id), enabled);
+  const result = await withBatchProgress(
+    enabled ? "批量启用技能" : "批量停用技能",
+    () => vault.setSkillsEnabled(checkedSkills.value.map((s) => s.id), enabled),
+    0,
+    "正在更新技能状态…",
+  );
   if (!result) {
     ui.toast(`批量操作失败：${serviceErrorText("后端不可用")}`, "warn");
     return;
@@ -621,7 +638,12 @@ const bulkDelete = async () => {
     confirmText: "删除",
     tone: "danger",
   }))) return;
-  const result = await vault.deleteSkills(checkedSkills.value.map((s) => s.id));
+  const result = await withBatchProgress(
+    "批量删除技能",
+    () => vault.deleteSkills(checkedSkills.value.map((s) => s.id)),
+    0,
+    "正在移动到回收站…",
+  );
   if (!result) {
     ui.toast(`批量删除失败：${serviceErrorText("后端不可用")}`, "warn");
     return;
@@ -646,11 +668,20 @@ const bulkTag = async () => {
   });
   if (raw === null) return;
   const tags = raw.split(/[,，]/).map((t) => t.trim()).filter(Boolean);
+  const targets = [...checkedSkills.value];
   let ok = 0;
-  for (const skill of checkedSkills.value) {
-    if (await vault.saveSkillTags(skill.id, tags)) ok += 1;
+  beginBatchProgress("批量设置标签", targets.length, "准备更新…");
+  try {
+    for (const [index, skill] of targets.entries()) {
+      updateBatchProgress(index, `正在更新 ${skill.name}`);
+      if (await vault.saveSkillTags(skill.id, tags, false)) ok += 1;
+      updateBatchProgress(index + 1);
+    }
+  } finally {
+    finishBatchProgress();
   }
-  ui.toast(`已更新 ${ok}/${checkedCount.value} 个技能的标签`, ok === checkedCount.value ? "ok" : "warn");
+  await vault.refreshAudit();
+  ui.toast(`已更新 ${ok}/${targets.length} 个技能的标签`, ok === targets.length ? "ok" : "warn");
 };
 
 /* ---------------- 发现 ---------------- */
@@ -1138,7 +1169,12 @@ const applyGroupToAgents = async (g: SkillGroup) => {
     ui.toast("组合里的技能都已被禁用，先启用再分发", "warn");
     return;
   }
-  const result = await vault.distributeToAgents(enabledIds, agentIds, vault.distributeMode);
+  const result = await withBatchProgress(
+    "应用组合到 Agent",
+    () => vault.distributeToAgents(enabledIds, agentIds, vault.distributeMode),
+    enabledIds.length,
+    "正在分发组合技能…",
+  );
   if (!result) {
     ui.toast(`应用失败：${serviceErrorText("后端不可用")}`, "warn");
     return;
@@ -1439,7 +1475,7 @@ const libTabs = computed(() => [
             title="筛选技能"
             aria-label="筛选技能"
           >
-            <option v-for="f in repoFilters" :key="f.id" :value="f.id">{{ f.label }} · {{ f.n }}</option>
+            <option v-for="f in repoFilters" :key="f.id" :value="f.id">{{ translateText(f.label) }} · {{ f.n }}</option>
           </select>
           <div class="grow"></div>
           <div class="lib-right">

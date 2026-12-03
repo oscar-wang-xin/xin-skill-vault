@@ -82,14 +82,14 @@ The skill vault checks enabled market sources on first open and on manual refres
 
 ## Install
 
-v0.2.6 ships Windows x64 packages; macOS and Linux remain on the v0.2.5 builds.
+v0.2.7 ships Windows x64 packages; macOS and Linux remain on the v0.2.5 builds.
 
 Download the package for the target platform from [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases):
 
 | Platform | Package | Notes |
 |:---|:---|:---|
-| Windows x64 | `xinskillvault-0.2.6-system-setup.exe` | Machine-wide installation |
-| Windows x64 | `xinskillvault-0.2.6-user-setup.exe` | Per-user installation; no administrator rights required |
+| Windows x64 | `xinskillvault-0.2.7-system-setup.exe` | Machine-wide installation |
+| Windows x64 | `xinskillvault-0.2.7-user-setup.exe` | Per-user installation; no administrator rights required |
 | macOS 12+ | `xinskillvault-0.2.5-macos-arm64.zip` | Apple Silicon (v0.2.5) |
 | macOS 12+ | `xinskillvault-0.2.5-macos-amd64.zip` | Intel (v0.2.5) |
 | Linux x64 | `xinskillvault-0.2.5-linux-amd64.deb` | Debian / Ubuntu (v0.2.5) |
@@ -218,7 +218,7 @@ Most project documentation is currently written in Simplified Chinese.
 - [Static market format](docs/market-index.md)
 - [Update source format](docs/update-sources.md)
 - [Changelog](CHANGELOG.md)
-- [v0.2.6 release notes](docs/releases/v0.2.6.md)
+- [v0.2.7 release notes](docs/releases/v0.2.7.md)
 - [Older release notes](docs/releases/v0.2.5.md)
 - [Security policy](SECURITY.md)
 

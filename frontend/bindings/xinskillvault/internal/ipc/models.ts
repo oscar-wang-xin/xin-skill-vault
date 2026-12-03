@@ -205,6 +205,7 @@ export interface AppConfigDTO {
     "marketRefreshMinutes": number;
     "backupDir"?: string;
     "backupKeep"?: number;
+    "logRetentionDays": number;
     "agentImportMode"?: string;
     "updateRepo"?: string;
     "updateMirrors"?: string[] | null;
@@ -221,6 +222,21 @@ export interface AuditDTO {
     "skillId"?: string;
     "agentId"?: string;
     "detail"?: string;
+}
+
+/**
+ * ClearLogsRequest 清除应用日志；IncludeErrors 为 true 时同时删除 error.log。
+ */
+export interface ClearLogsRequest {
+    "includeErrors": boolean;
+}
+
+/**
+ * ClearLogsResult 汇总日志清理结果。
+ */
+export interface ClearLogsResult {
+    "removed": number;
+    "failed"?: string[] | null;
 }
 
 /**
@@ -496,6 +512,15 @@ export interface ListSkillsRequest {
      * 默认 100，上限 500；-1 表示不分页
      */
     "limit": number;
+}
+
+/**
+ * LogClientErrorRequest 记录前端未捕获错误；由主进程写入 error.log。
+ */
+export interface LogClientErrorRequest {
+    "message": string;
+    "stack"?: string;
+    "source"?: string;
 }
 
 /**

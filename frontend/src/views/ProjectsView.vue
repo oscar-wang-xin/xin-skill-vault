@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { confirmAction } from "@/lib/confirm";
+import { beginBatchProgress, finishBatchProgress, updateBatchProgress } from "@/lib/batch-progress";
 
 import AppIcon from "@/components/AppIcon.vue";
 import AgentGlyph from "@/components/AgentGlyph.vue";
@@ -88,6 +89,14 @@ const agentsWithout = (pid: string, skillId: string): Record<string, string[]> =
   const map = agentsOf(pid);
   for (const agentId of Object.keys(map)) {
     map[agentId] = map[agentId].filter((id) => id !== skillId);
+  }
+  return map;
+};
+
+const agentsExcept = (pid: string, skillIds: Set<string>): Record<string, string[]> => {
+  const map = agentsOf(pid);
+  for (const agentId of Object.keys(map)) {
+    map[agentId] = map[agentId].filter((id) => !skillIds.has(id));
   }
   return map;
 };
@@ -183,50 +192,58 @@ const runProjectSyncItems = async (actionable: ProjectSkillDiffDTO[]) => {
   let ok = 0;
   let failed = 0;
   const report: SyncReportRow[] = [];
-  for (const item of actionable) {
-    const skill = skills.value.find((candidate) => candidate.id === item.skillId);
-    if (!skill) {
-      failed++;
-      report.push({ name: item.slug, agent: agentName(item.agentId), direction: "未知方向", ok: false, message: "技能库里找不到这个技能", skillId: item.skillId, agentId: item.agentId, status: item.status, slug: item.slug });
-      continue;
+  beginBatchProgress("同步项目技能", actionable.length, "准备同步…");
+  try {
+    for (const [index, item] of actionable.entries()) {
+      updateBatchProgress(index, `正在同步 ${item.slug}`);
+      const skill = skills.value.find((candidate) => candidate.id === item.skillId);
+      if (!skill) {
+        failed++;
+        report.push({ name: item.slug, agent: agentName(item.agentId), direction: "未知方向", ok: false, message: "技能库里找不到这个技能", skillId: item.skillId, agentId: item.agentId, status: item.status, slug: item.slug });
+        updateBatchProgress(index + 1);
+        continue;
+      }
+      if (item.status === "project-newer") {
+        const result = await vault.importProjectSkill({ projectId: current.value.id, agentId: item.agentId, slug: item.slug, update: true });
+        if (result) ok++;
+        else failed++;
+        report.push({
+          name: skill.name,
+          agent: agentName(item.agentId),
+          direction: "项目 → 技能库",
+          ok: !!result,
+          message: result ? "" : serviceErrorText("项目里的版本没有同步成功"),
+          skillId: item.skillId,
+          agentId: item.agentId,
+          status: item.status,
+          slug: item.slug,
+        });
+      } else {
+        const result = await vault.distributeProject(current.value.id, [item.skillId], vault.distributeMode);
+        const success = !!result && !result.errors?.length;
+        if (success) ok++;
+        else failed++;
+        report.push({
+          name: skill.name,
+          agent: agentName(item.agentId),
+          direction: "技能库 → 项目",
+          ok: success,
+          message: success ? "" : result?.errors?.[0]?.message ?? serviceErrorText("项目分发没有成功"),
+          skillId: item.skillId,
+          agentId: item.agentId,
+          status: item.status,
+          slug: item.slug,
+        });
+      }
+      updateBatchProgress(index + 1);
     }
-    if (item.status === "project-newer") {
-      const result = await vault.importProjectSkill({ projectId: current.value.id, agentId: item.agentId, slug: item.slug, update: true });
-      if (result) ok++;
-      else failed++;
-      report.push({
-        name: skill.name,
-        agent: agentName(item.agentId),
-        direction: "项目 → 技能库",
-        ok: !!result,
-        message: result ? "" : serviceErrorText("项目里的版本没有同步成功"),
-        skillId: item.skillId,
-        agentId: item.agentId,
-        status: item.status,
-        slug: item.slug,
-      });
-    } else {
-      const result = await vault.distributeProject(current.value.id, [item.skillId], vault.distributeMode);
-      const success = !!result && !result.errors?.length;
-      if (success) ok++;
-      else failed++;
-      report.push({
-        name: skill.name,
-        agent: agentName(item.agentId),
-        direction: "技能库 → 项目",
-        ok: success,
-        message: success ? "" : result?.errors?.[0]?.message ?? serviceErrorText("项目分发没有成功"),
-        skillId: item.skillId,
-        agentId: item.agentId,
-        status: item.status,
-        slug: item.slug,
-      });
-    }
+    syncReport.value = report;
+    syncReportOpen.value = true;
+    ui.toast(`同步完成：成功 ${ok} 个，失败 ${failed} 个`, failed ? "warn" : "ok");
+  } finally {
+    checkingCopies.value = false;
+    finishBatchProgress();
   }
-  checkingCopies.value = false;
-  syncReport.value = report;
-  syncReportOpen.value = true;
-  ui.toast(`同步完成：成功 ${ok} 个，失败 ${failed} 个`, failed ? "warn" : "ok");
 };
 
 const syncAllProjectCopies = async () => {
@@ -384,13 +401,19 @@ const batchRemove = async () => {
   const total = selectedCount.value;
   const remove = new Set(checked.value);
   const ids = (current.value.skills ?? []).filter((id) => !remove.has(id));
-  if (!(await vault.saveProjectSkills(current.value.id, ids, pModes.value[current.value.id] ?? {}))) {
-    ui.toast("保存项目技能失败", "warn");
-    return;
+  beginBatchProgress("批量移除项目技能", total, "更新项目技能…");
+  try {
+    if (!(await vault.saveProjectSkills(current.value.id, ids, pModes.value[current.value.id] ?? {}, agentsExcept(current.value.id, remove)))) {
+      ui.toast("保存项目技能失败", "warn");
+      return;
+    }
+    updateBatchProgress(total, "移除项目分发…");
+    await removeProjectSkills([...checked.value]);
+    checked.value = [];
+    ui.toast(`已从 ${current.value.name} 批量移除 ${total} 个技能`, "warn");
+  } finally {
+    finishBatchProgress();
   }
-  await removeProjectSkills([...checked.value]);
-  checked.value = [];
-  ui.toast(`已从 ${current.value.name} 批量移除 ${total} 个技能`, "warn");
 };
 
 const openDetail = (s: Skill) => ui.openSkill(s);

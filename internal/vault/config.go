@@ -1,10 +1,13 @@
 package vault
 
 import (
+	"log/slog"
 	"strings"
+	"time"
 
 	"xinskillvault/internal/config"
 	"xinskillvault/internal/ipc"
+	"xinskillvault/internal/logs"
 )
 
 // GetConfig 返回设置页需要的配置。
@@ -33,7 +36,7 @@ func configDTO(c config.Config) ipc.AppConfigDTO {
 		DistributeMode: c.DistributeMode, ConflictBehavior: c.ConflictBehavior,
 		DriftBehavior: c.DriftBehavior, IgnoreRules: c.IgnoreRules, BatchAbort: c.BatchAbort,
 		MarketAutoRefresh: c.MarketAutoRefresh, MarketRefreshMinutes: c.MarketRefreshMinutes,
-		BackupDir: c.BackupDir, BackupKeep: c.BackupKeep, AgentImportMode: c.AgentImportMode, UpdateRepo: c.UpdateRepo,
+		BackupDir: c.BackupDir, BackupKeep: c.BackupKeep, LogRetentionDays: c.LogRetentionDays, AgentImportMode: c.AgentImportMode, UpdateRepo: c.UpdateRepo,
 		UpdateMirrors: append([]string{}, c.UpdateMirrors...), UpdateManifests: append([]string{}, c.UpdateManifests...),
 	}
 }
@@ -103,6 +106,9 @@ func (s *Service) SaveConfig(req ipc.AppConfigDTO) (ipc.AppConfigDTO, error) {
 		cfg.DriftBehavior = "diff"
 	}
 	cfg.IgnoreRules = strings.TrimSpace(req.IgnoreRules)
+	if cfg.IgnoreRules == "" {
+		cfg.IgnoreRules = ".git, node_modules, .DS_Store, .disabled-*"
+	}
 	cfg.BatchAbort = req.BatchAbort
 	// 兼容旧版前端：未携带刷新间隔时保留已保存的值。
 	if req.MarketRefreshMinutes > 0 {
@@ -112,6 +118,10 @@ func (s *Service) SaveConfig(req ipc.AppConfigDTO) (ipc.AppConfigDTO, error) {
 	cfg.BackupDir = strings.TrimSpace(req.BackupDir)
 	if req.BackupKeep >= 1 && req.BackupKeep <= 100 {
 		cfg.BackupKeep = req.BackupKeep
+	}
+	// 兼容旧版前端：未携带日志保留天数时保留已保存的值。
+	if req.LogRetentionDays > 0 {
+		cfg.LogRetentionDays = logs.NormalizeRetention(req.LogRetentionDays)
 	}
 	if req.AgentImportMode == "keep" || req.AgentImportMode == "link" || req.AgentImportMode == "ask" {
 		cfg.AgentImportMode = req.AgentImportMode
@@ -133,6 +143,9 @@ func (s *Service) SaveConfig(req ipc.AppConfigDTO) (ipc.AppConfigDTO, error) {
 	locked = false
 	if changed {
 		s.restartMarketBackground(!oldMarketAuto && cfg.MarketAutoRefresh)
+	}
+	if _, err := logs.Prune(logs.Dir(s.paths), cfg.LogRetentionDays, time.Now()); err != nil {
+		slog.Warn("prune logs failed", "error", err)
 	}
 	s.audit("config.save", "", "", "settings updated")
 	return configDTO(cfg), nil

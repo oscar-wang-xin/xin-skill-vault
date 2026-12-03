@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { Events } from "@wailsio/runtime";
 import { useRoute, useRouter } from "vue-router";
 
@@ -12,12 +12,13 @@ import { setLocale } from "@/lib/i18n";
 import { VAULT_ROOT } from "@/lib/paths";
 import { APP_META } from "@/lib/app-meta";
 import { onVaultChanged } from "@/lib/vault-events";
-import { brandTile } from "@/lib/icons";
+import { brandTile, rocket } from "@/lib/icons";
 import AppIcon from "@/components/AppIcon.vue";
 import CommandPalette from "@/components/CommandPalette.vue";
 import DistributeModal from "@/components/DistributeModal.vue";
 import ToastStack from "@/components/ToastStack.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import BatchProgressModal from "@/components/BatchProgressModal.vue";
 import PromptDialog from "@/components/PromptDialog.vue";
 import AppTooltip from "@/components/AppTooltip.vue";
 
@@ -36,6 +37,130 @@ watch(
 );
 
 const brand = computed(() => brandTile(27));
+const brandMarkEl = ref<HTMLButtonElement | null>(null);
+const eggRocketEl = ref<HTMLElement | null>(null);
+const eggRocketFlying = ref(false);
+const eggExplosion = ref<{
+  x: number;
+  y: number;
+  particles: { dx: number; dy: number; size: number; delay: number; duration: number; color: string }[];
+  smoke: { dx: number; dy: number; size: number; delay: number; duration: number }[];
+} | null>(null);
+let eggExplosionTimer: number | null = null;
+
+const clearEgg = () => {
+  if (eggExplosionTimer !== null) {
+    window.clearTimeout(eggExplosionTimer);
+    eggExplosionTimer = null;
+  }
+  eggRocketFlying.value = false;
+  eggExplosion.value = null;
+};
+
+const explodeEgg = (x: number, y: number) => {
+  const colors = ["#FFF3B0", "#FFD166", "#FF9E3D", "#F45B12", "#FFE9A8"];
+  const particles = Array.from({ length: 28 }, (_, index) => {
+    const angle = (Math.PI * 2 * index) / 28 + Math.random() * 0.35;
+    const distance = 52 + Math.random() * 126;
+    return {
+      dx: Math.cos(angle) * distance,
+      dy: Math.sin(angle) * distance * 0.72,
+      size: 3 + Math.random() * 6,
+      delay: Math.random() * 90,
+      duration: 480 + Math.random() * 420,
+      color: colors[index % colors.length],
+    };
+  });
+  const smoke = Array.from({ length: 11 }, (_, index) => {
+    const angle = (Math.PI * 2 * index) / 11 + Math.random() * 0.6;
+    const distance = 18 + Math.random() * 62;
+    return {
+      dx: Math.cos(angle) * distance,
+      dy: -24 - Math.random() * 48,
+      size: 16 + Math.random() * 34,
+      delay: 60 + Math.random() * 180,
+      duration: 720 + Math.random() * 500,
+    };
+  });
+  eggExplosion.value = { x, y, particles, smoke };
+  eggExplosionTimer = window.setTimeout(() => {
+    eggExplosion.value = null;
+    eggExplosionTimer = null;
+  }, 1300);
+};
+
+const launchEgg = async () => {
+  if (eggRocketFlying.value || eggExplosion.value || !brandMarkEl.value) return;
+  const rect = brandMarkEl.value.getBoundingClientRect();
+  const startX = rect.left + rect.width / 2;
+  const startY = rect.top + rect.height / 2;
+  const marginX = Math.min(64, window.innerWidth * 0.12);
+  const marginY = Math.min(64, window.innerHeight * 0.12);
+  const endX = marginX + Math.random() * Math.max(1, window.innerWidth - marginX * 2);
+  const endY = marginY + Math.random() * Math.max(1, window.innerHeight - marginY * 2);
+  const dx = endX - startX;
+  const dy = endY - startY;
+  const distance = Math.max(1, Math.hypot(dx, dy));
+  const normalX = -dy / distance;
+  const normalY = dx / distance;
+  const bend = (0.14 + Math.random() * 0.16) * distance * (Math.random() < 0.5 ? -1 : 1);
+  const c1 = {
+    x: startX + dx * 0.28 + normalX * bend,
+    y: startY + dy * 0.28 + normalY * bend,
+  };
+  const c2 = {
+    x: startX + dx * 0.72 + normalX * bend * 0.35,
+    y: startY + dy * 0.72 + normalY * bend * 0.35,
+  };
+  const pointAt = (t: number) => {
+    const mt = 1 - t;
+    return {
+      x: mt * mt * mt * startX + 3 * mt * mt * t * c1.x + 3 * mt * t * t * c2.x + t * t * t * endX,
+      y: mt * mt * mt * startY + 3 * mt * mt * t * c1.y + 3 * mt * t * t * c2.y + t * t * t * endY,
+    };
+  };
+  const angleAt = (t: number) => {
+    const current = pointAt(t);
+    const next = pointAt(Math.min(1, t + 0.01));
+    return (Math.atan2(next.y - current.y, next.x - current.x) * 180) / Math.PI + 90;
+  };
+  const size = 32;
+  const frames = Array.from({ length: 29 }, (_, index) => {
+    const t = index / 28;
+    const point = pointAt(t);
+    const angle = angleAt(t);
+    const scale = 0.55 + Math.min(t / 0.72, 1) * 0.45 + Math.max(0, (t - 0.72) / 0.28) * 1.0;
+    return {
+      offset: t,
+      opacity: index === 0 ? 0.35 : 1,
+      transform: `translate3d(${point.x - size / 2}px, ${point.y - size / 2}px, 0) rotate(${angle}deg) scale(${scale.toFixed(3)})`,
+    };
+  });
+  eggRocketFlying.value = true;
+  await nextTick();
+  const node = eggRocketEl.value;
+  if (!node) {
+    eggRocketFlying.value = false;
+    return;
+  }
+  node.style.transform = frames[0].transform;
+  const animation = node.animate(frames, {
+    duration: 1100,
+    easing: "cubic-bezier(.18,.7,.22,1)",
+    fill: "forwards",
+  });
+  await animation.finished.catch(() => undefined);
+  eggRocketFlying.value = false;
+  // 先让火箭从页面移除，再在落点爆炸，避免爆炸盖住火箭。
+  await nextTick();
+  explodeEgg(endX, endY);
+};
+
+const launchEggAndGo = () => {
+  void launchEgg();
+  go("/overview");
+};
+
 const closeAskOpen = ref(false);
 const rememberClose = ref(false);
 const closeBusy = ref(false);
@@ -246,6 +371,7 @@ onBeforeUnmount(() => {
   document.removeEventListener("pointerdown", onDocPointerDown);
   window.removeEventListener("pointermove", onSidebarPointerMove);
   window.removeEventListener("pointerup", stopSidebarResize);
+  clearEgg();
   unsubscribeVault();
 });
 </script>
@@ -260,7 +386,7 @@ onBeforeUnmount(() => {
   >
     <aside class="sidebar" aria-label="主导航">
       <div class="sb-head">
-        <button class="brand-mark" type="button" title="Xin Skill Vault" @click="go('/overview')" v-html="brand" />
+        <button ref="brandMarkEl" class="brand-mark" type="button" title="Xin Skill Vault" @click="launchEggAndGo" v-html="brand" />
         <div class="sb-title"><b>Xin Skill Vault</b></div>
       </div>
 
@@ -379,7 +505,46 @@ onBeforeUnmount(() => {
     <DistributeModal />
     <ToastStack />
     <ConfirmDialog />
+    <BatchProgressModal />
     <PromptDialog />
+
+    <Teleport to="body">
+      <div v-if="eggRocketFlying" ref="eggRocketEl" class="egg-rocket" aria-hidden="true" v-html="rocket"></div>
+      <div
+        v-if="eggExplosion"
+        class="egg-explosion"
+        :style="{ left: `${eggExplosion.x}px`, top: `${eggExplosion.y}px` }"
+        aria-hidden="true"
+      >
+        <span class="egg-flash"></span>
+        <span class="egg-ring"></span>
+        <span
+          v-for="(p, i) in eggExplosion.particles"
+          :key="`p-${i}`"
+          class="egg-particle"
+          :style="{
+            '--dx': `${p.dx}px`,
+            '--dy': `${p.dy}px`,
+            '--size': `${p.size}px`,
+            '--delay': `${p.delay}ms`,
+            '--duration': `${p.duration}ms`,
+            '--color': p.color,
+          }"
+        ></span>
+        <span
+          v-for="(s, i) in eggExplosion.smoke"
+          :key="`s-${i}`"
+          class="egg-smoke"
+          :style="{
+            '--dx': `${s.dx}px`,
+            '--dy': `${s.dy}px`,
+            '--size': `${s.size}px`,
+            '--delay': `${s.delay}ms`,
+            '--duration': `${s.duration}ms`,
+          }"
+        ></span>
+      </div>
+    </Teleport>
 
     <Teleport to="body">
       <div v-if="closeAskOpen" class="overlay close-overlay" @click.self="closeAskOpen = false">
@@ -441,6 +606,157 @@ onBeforeUnmount(() => {
 
 .meter-fill {
   width: 21%;
+}
+
+/* 左上角 logo 彩蛋：火箭、火焰拖尾与爆炸 */
+.egg-rocket {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 600;
+  width: 32px;
+  height: 32px;
+  pointer-events: none;
+  transform-origin: center;
+  will-change: transform;
+  filter: drop-shadow(0 0 7px rgba(255, 130, 35, 0.7));
+}
+
+.egg-rocket :deep(svg) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.egg-rocket::after {
+  content: "";
+  position: absolute;
+  top: 72%;
+  left: 50%;
+  z-index: -1;
+  width: 11px;
+  height: 42px;
+  border-radius: 50% 50% 55% 55%;
+  background: radial-gradient(ellipse at 50% 0%, #fff7c7 0%, #ffd166 24%, #ff9a35 54%, #f15a0b 78%, transparent 82%);
+  filter: blur(1.5px);
+  transform: translateX(-50%);
+  transform-origin: top center;
+  animation: egg-flame 110ms ease-in-out infinite alternate;
+}
+
+.egg-explosion {
+  position: fixed;
+  z-index: 601;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.egg-flash,
+.egg-ring,
+.egg-particle,
+.egg-smoke {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+
+.egg-flash {
+  width: 150px;
+  height: 150px;
+  margin: -75px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fffde8 0%, #ffd166 24%, #ff8f2d 48%, rgba(241, 90, 11, 0) 72%);
+  animation: egg-flash 520ms ease-out forwards;
+}
+
+.egg-ring {
+  width: 250px;
+  height: 250px;
+  margin: -125px;
+  border: 5px solid rgba(255, 166, 62, 0.8);
+  border-radius: 50%;
+  animation: egg-ring 700ms ease-out forwards;
+}
+
+.egg-particle {
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2);
+  border-radius: 50%;
+  background: var(--color);
+  box-shadow: 0 0 8px var(--color);
+  animation: egg-particle var(--duration) ease-out var(--delay) forwards;
+}
+
+.egg-smoke {
+  width: var(--size);
+  height: var(--size);
+  margin: calc(var(--size) / -2);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(44, 46, 50, 0.88) 0%, rgba(72, 74, 78, 0.55) 48%, rgba(20, 21, 23, 0) 72%);
+  filter: blur(2.5px);
+  animation: egg-smoke var(--duration) ease-out var(--delay) forwards;
+}
+
+@keyframes egg-flame {
+  from {
+    opacity: 0.72;
+    transform: translateX(-50%) scaleX(0.82) scaleY(0.78);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) scaleX(1.08) scaleY(1.12);
+  }
+}
+
+@keyframes egg-flash {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.25);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes egg-ring {
+  0% {
+    opacity: 0.95;
+    transform: scale(0.18);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes egg-particle {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.25);
+  }
+}
+
+@keyframes egg-smoke {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.35);
+  }
+  18% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1.8);
+  }
 }
 
 .close-modal { width: 380px; }

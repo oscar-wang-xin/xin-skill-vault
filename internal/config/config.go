@@ -36,6 +36,7 @@ type Config struct {
 	MarketRefreshMinutes int            `json:"marketRefreshMinutes"`
 	BackupDir            string         `json:"backupDir,omitempty"`
 	BackupKeep           int            `json:"backupKeep,omitempty"`
+	LogRetentionDays     int            `json:"logRetentionDays"`
 	AgentImportMode      string         `json:"agentImportMode,omitempty"`
 	UpdateRepo           string         `json:"updateRepo,omitempty"`
 	UpdateMirrors        []string       `json:"updateMirrors,omitempty"`
@@ -76,6 +77,7 @@ func Default(promptRoot string) Config {
 		MarketAutoRefresh:    true,
 		MarketRefreshMinutes: 30,
 		BackupKeep:           10,
+		LogRetentionDays:     3,
 		AgentImportMode:      "ask",
 		MarketSources: []MarketSource{{
 			ID:       "skills-sh",
@@ -124,6 +126,11 @@ func Load(path string, promptRoot string) (Config, error) {
 	}
 	if cfg.BackupKeep <= 0 {
 		cfg.BackupKeep = 10
+	}
+	if cfg.LogRetentionDays < 1 {
+		cfg.LogRetentionDays = 3
+	} else if cfg.LogRetentionDays > 30 {
+		cfg.LogRetentionDays = 30
 	}
 	if cfg.AgentImportMode != "keep" && cfg.AgentImportMode != "link" {
 		cfg.AgentImportMode = "ask"

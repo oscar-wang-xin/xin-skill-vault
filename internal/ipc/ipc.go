@@ -184,10 +184,29 @@ type AppConfigDTO struct {
 	MarketRefreshMinutes int      `json:"marketRefreshMinutes"`
 	BackupDir            string   `json:"backupDir,omitempty"`
 	BackupKeep           int      `json:"backupKeep,omitempty"`
+	LogRetentionDays     int      `json:"logRetentionDays"`
 	AgentImportMode      string   `json:"agentImportMode,omitempty"`
 	UpdateRepo           string   `json:"updateRepo,omitempty"`
 	UpdateMirrors        []string `json:"updateMirrors,omitempty"`
 	UpdateManifests      []string `json:"updateManifests,omitempty"`
+}
+
+// LogClientErrorRequest 记录前端未捕获错误；由主进程写入 error.log。
+type LogClientErrorRequest struct {
+	Message string `json:"message"`
+	Stack   string `json:"stack,omitempty"`
+	Source  string `json:"source,omitempty"`
+}
+
+// ClearLogsRequest 清除应用日志；IncludeErrors 为 true 时同时删除 error.log。
+type ClearLogsRequest struct {
+	IncludeErrors bool `json:"includeErrors"`
+}
+
+// ClearLogsResult 汇总日志清理结果。
+type ClearLogsResult struct {
+	Removed int      `json:"removed"`
+	Failed  []string `json:"failed,omitempty"`
 }
 
 // MarketSourceDTO 是设置页可编辑的市场源。

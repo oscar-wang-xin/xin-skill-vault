@@ -35,4 +35,15 @@ describe("interface locale", () => {
     expect(translateText("外观")).toBe("Appearance");
     expect(translateText("切换到「机甲冷灰」主题")).toBe('Switch to "Graphite" theme');
   });
+
+  it("translates recent log and batch-operation labels", () => {
+    setLocale("en");
+
+    expect(translateText("日志保留")).toBe("Log retention");
+    expect(translateText("正在删除 archive")).toBe("Deleting archive");
+    expect(translateText("已清除 3 个日志")).toBe("Cleared 3 logs");
+    expect(translateText("2 个项目 · 每个项目单独挑选技能，并指定它给哪些 Agent 使用")).toBe(
+      "2 projects · Each project individually selects skills and specifies which Agents it uses",
+    );
+  });
 });

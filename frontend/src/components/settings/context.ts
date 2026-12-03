@@ -21,6 +21,7 @@ export interface SettingsForm {
   updateMirrors: string;
   updateManifests: string;
   marketRefreshMinutes: number;
+  logRetentionDays: number;
 }
 
 export interface SettingsToggleState {

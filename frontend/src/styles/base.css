@@ -181,8 +181,8 @@ svg { display: block; flex: none; }
   background: var(--bg);
 }
 .main::before {
-  content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 14px;
-  background: linear-gradient(90deg, rgba(16, 18, 22, .07), rgba(16, 18, 22, 0));
+  content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 7px;
+  background: linear-gradient(90deg, rgba(16, 18, 22, .04), rgba(16, 18, 22, 0));
   pointer-events: none; z-index: 20;
 }
 
@@ -1991,6 +1991,10 @@ html[data-neumorph="off"] .overlay { background: rgba(20, 22, 27, .28); backdrop
   border-bottom: 1px solid var(--border-soft); font-size: 10.5px; color: var(--text-3); flex: none;
 }
 .ag-list { flex: 1; overflow: auto; }
+.ag-table.ag-table-compact { min-width: 0; }
+.ag-table-compact .ag-row { grid-template-columns: 24px 18px minmax(0, 1fr) 82px 56px; }
+.ag-table-compact .ag-row > :nth-child(5),
+.ag-table-compact .ag-row > :nth-child(6) { display: none; }
 .ag-row {
   display: grid; grid-template-columns: minmax(0, 1fr) 84px 92px 110px 28px;
   align-items: center; gap: 10px; padding: 9px 14px;

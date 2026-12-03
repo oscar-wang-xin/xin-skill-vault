@@ -6,8 +6,8 @@
 
 | Version | Supported |
 | --- | --- |
-| 0.2.6 | ✅ |
-| < 0.2.6 | ❌ |
+| 0.2.7 | ✅ |
+| < 0.2.7 | ❌ |
 
 ## Reporting a vulnerability
 

@@ -5,6 +5,7 @@
  */
 import { computed, ref, watch } from "vue";
 import { confirmAction } from "@/lib/confirm";
+import { withBatchProgress } from "@/lib/batch-progress";
 
 import { useFocusTrap } from "@/composables/useFocusTrap";
 
@@ -107,10 +108,16 @@ const confirm = async () => {
       ui.toast("没有可分发技能：请先入库并启用", "warn");
       return;
     }
-    const result = await vault.distributeToDir(
-      inVaultSkills.value.map((s) => s.id),
-      dirPath.value,
-      mode.value,
+    const result = await withBatchProgress(
+      "分发技能到目录",
+      () =>
+        vault.distributeToDir(
+          inVaultSkills.value.map((s) => s.id),
+          dirPath.value,
+          mode.value,
+        ),
+      inVaultSkills.value.length,
+      "正在写入目标目录…",
     );
     if (!result) {
       ui.toast(`目录分发失败：${serviceErrorText("后端不可用或目录不合法")}`, "warn");
@@ -150,7 +157,12 @@ const confirm = async () => {
       if (!ok) return;
       overwrite = true;
     }
-    const result = await vault.distributeToAgents(ids, picked.value, mode.value, overwrite);
+    const result = await withBatchProgress(
+      "分发技能到 Agent",
+      () => vault.distributeToAgents(ids, picked.value, mode.value, overwrite),
+      ids.length * picked.value.length,
+      "正在写入 Agent 目录…",
+    );
     if (!result) {
       if (!previewMode) {
         ui.toast(`分发失败：${serviceErrorText("无法写入 Agent 目录")}`, "warn");
@@ -178,7 +190,12 @@ const confirm = async () => {
   }
 
   if (tab.value === "project") {
-    const result = await vault.distributeToProjects(picked.value, ids, mode.value);
+    const result = await withBatchProgress(
+      "分发技能到项目",
+      () => vault.distributeToProjects(picked.value, ids, mode.value),
+      ids.length * picked.value.length,
+      "正在写入项目目录…",
+    );
     const errors = result.errors ?? [];
     if (errors.length) {
       ui.toast(`项目分发完成 ${result.distributed} 个，失败 ${errors.length} 个：${errors[0]?.message ?? "未知错误"}`, "warn");

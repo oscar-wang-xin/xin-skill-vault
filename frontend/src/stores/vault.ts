@@ -898,9 +898,9 @@ export const useVault = defineStore("vault", {
     },
 
     /** 只删除某个 Agent 目录内的技能副本。 */
-    async deleteAgentSkill(req: AgentSkillDeleteRequest): Promise<boolean> {
+    async deleteAgentSkill(req: AgentSkillDeleteRequest, refresh = true): Promise<boolean> {
       const ok = await deleteAgentSkillBackend(req);
-      if (ok) {
+      if (ok && refresh) {
         await this.scanAgentDirs();
         const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
@@ -1335,14 +1335,16 @@ export const useVault = defineStore("vault", {
       return ok;
     },
 
-    async saveSkillTags(id: string, tags: string[]): Promise<boolean> {
+    async saveSkillTags(id: string, tags: string[], refresh = true): Promise<boolean> {
       const req: SetSkillTagsRequest = { skillId: id, tags };
       const ok = await setSkillTagsBackend(req);
       if (ok) {
         const skill = this.skills.find((s) => s.id === id);
         if (skill) skill.tags = [...tags];
-        await this.refreshAudit();
-        notifyVaultChanged("skills");
+        if (refresh) {
+          await this.refreshAudit();
+          notifyVaultChanged("skills");
+        }
       }
       return ok;
     },

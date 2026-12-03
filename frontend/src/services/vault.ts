@@ -18,6 +18,9 @@ import type {
   AgentSkillLinkRequest,
   AgentSkillUnlinkRequest,
   AppConfigDTO,
+  ClearLogsRequest,
+  ClearLogsResult,
+  LogClientErrorRequest,
   CompareSkillRequest,
   CompareSkillResult,
   DistributeRequest,
@@ -446,6 +449,25 @@ export async function saveAppConfig(req: AppConfigDTO): Promise<AppConfigDTO | n
   } catch (error) {
     capture(error);
     return null;
+  }
+}
+
+/** 清除日志；includeErrors 为 true 时同时删除 error.log。 */
+export async function clearLogs(req: ClearLogsRequest): Promise<ClearLogsResult | null> {
+  try {
+    return await VaultService.ClearLogs(req);
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 将前端未捕获错误写入 error.log；失败时静默，避免日志上报递归。 */
+export async function logClientError(req: LogClientErrorRequest): Promise<void> {
+  try {
+    await VaultService.LogClientError(req);
+  } catch {
+    /* 日志上报失败不能再次触发上报 */
   }
 }
 

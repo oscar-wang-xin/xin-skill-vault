@@ -5,6 +5,12 @@
  */
 import { computed, onMounted, ref } from "vue";
 import { confirmAction } from "@/lib/confirm";
+import {
+  beginBatchProgress,
+  finishBatchProgress,
+  updateBatchProgress,
+  withBatchProgress,
+} from "@/lib/batch-progress";
 
 import AppIcon from "@/components/AppIcon.vue";
 import EmptyState from "@/components/EmptyState.vue";
@@ -121,12 +127,20 @@ const restoreSelected = async () => {
   }))) return;
   busy.value = true;
   let ok = 0;
-  for (const item of targets) {
-    if (await restoreTrash(item.name)) ok += 1;
+  beginBatchProgress("批量还原技能", targets.length, "准备还原…");
+  try {
+    for (const [index, item] of targets.entries()) {
+      updateBatchProgress(index, `正在还原 ${item.displayName || item.slug || item.name}`);
+      if (await restoreTrash(item.name)) ok += 1;
+      updateBatchProgress(index + 1);
+    }
+    updateBatchProgress(targets.length, "刷新技能库…");
+    await load();
+    await refreshVault();
+  } finally {
+    finishBatchProgress();
+    busy.value = false;
   }
-  busy.value = false;
-  await load();
-  await refreshVault();
   const failed = targets.length - ok;
   ui.toast(failed ? `已还原 ${ok} 个，${failed} 个失败` : `已还原 ${ok} 个技能`, failed ? "warn" : "ok");
 };
@@ -139,7 +153,12 @@ const purgeSelected = async () => {
     tone: "danger",
   }))) return;
   busy.value = true;
-  const result = await purgeTrash(selectedNames.value);
+  const result = await withBatchProgress(
+    "批量清除回收站",
+    () => purgeTrash(selectedNames.value),
+    0,
+    "正在彻底删除所选条目…",
+  );
   busy.value = false;
   if (!result) {
     ui.toast(`清除失败：${serviceErrorText("后端不可用")}`, "warn");

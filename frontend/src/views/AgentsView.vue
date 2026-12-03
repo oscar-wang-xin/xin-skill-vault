@@ -9,6 +9,12 @@ import SkillDrawer from "@/components/SkillDrawer.vue";
 import type { Agent, Skill } from "@/lib/types";
 import type { AgentDirEntry } from "@/services/vault";
 import { confirmAction } from "@/lib/confirm";
+import {
+  beginBatchProgress,
+  finishBatchProgress,
+  updateBatchProgress,
+  withBatchProgress,
+} from "@/lib/batch-progress";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
 import { listDistributionModes, setDistributionMode, serviceErrorText } from "@/services/vault";
@@ -63,6 +69,7 @@ const skillListW = ref(0);
 let skillRo: ResizeObserver | null = null;
 const compactListMode = computed(() => (skillListW.value || window.innerWidth) < 900);
 const compactToolbar = computed(() => (skillListW.value || window.innerWidth) < 960);
+const compactHeader = computed(() => (skillListW.value || window.innerWidth) < 900);
 
 const rowKey = (agent: string, skill: string) => `${skill}:${agent}`;
 
@@ -423,6 +430,37 @@ watch(
 const selectedDirEntries = computed(() =>
   directoryEntries.value.filter((entry) => isDirChecked(entry.id)),
 );
+
+/** 选中的条目中，能在技能库里找到对应 Skill 的部分；用于导出和去重删除。 */
+const selectedVaultSkills = computed(() => {
+  const result: Skill[] = [];
+  const seen = new Set<string>();
+  for (const skill of skills.value) {
+    if (!isChecked(skill.id)) continue;
+    result.push(skill);
+    seen.add(skill.id);
+  }
+  for (const entry of selectedDirEntries.value) {
+    const skill = skills.value.find((item) => item.slug === entry.slug);
+    if (skill && !seen.has(skill.id)) {
+      result.push(skill);
+      seen.add(skill.id);
+    }
+  }
+  return result;
+});
+
+/** 目录条目已覆盖的 Skill 不再重复走分发移除接口。 */
+const deleteSelectedSkills = computed(() => {
+  const entrySlugs = new Set(selectedDirEntries.value.map((entry) => entry.slug));
+  return skills.value.filter((skill) => isChecked(skill.id) && !entrySlugs.has(skill.slug));
+});
+
+const deleteSelectedCount = computed(
+  () => selectedDirEntries.value.length + deleteSelectedSkills.value.length,
+);
+const bulkDeleteBusy = ref(false);
+const deleteProgress = ref<{ total: number; done: number; label: string } | null>(null);
 const toggleDirEntry = (id: string) => {
   dirChecked.value = isDirChecked(id)
     ? dirChecked.value.filter((item) => item !== id)
@@ -549,28 +587,36 @@ const modeText = (mode: "keep" | "link") =>
 const runImport = async (list: ImportTarget[], mode: "keep" | "link") => {
   let ok = 0;
   let failed = 0;
-  for (const skill of list) {
-    const result = await vault.importAgentSkill({
-      agentId: current.value.id,
-      agentPath: current.value.path,
-      slug: skill.slug,
-      update: true,
-      mode,
-      recordDistribution: true,
-    });
-    if (result) ok += 1;
-    else failed += 1;
+  beginBatchProgress("批量入库技能", list.length, "准备导入…");
+  try {
+    for (const [index, skill] of list.entries()) {
+      updateBatchProgress(index, `正在导入 ${skill.name}`);
+      const result = await vault.importAgentSkill({
+        agentId: current.value.id,
+        agentPath: current.value.path,
+        slug: skill.slug,
+        update: true,
+        mode,
+        recordDistribution: true,
+      });
+      if (result) ok += 1;
+      else failed += 1;
+      updateBatchProgress(index + 1);
+    }
+    if (previewMode && !vault.backendLoaded && !ok) {
+      ui.toast(`已记录 ${list.length} 个技能（预览模式）`, "info");
+      return;
+    }
+    updateBatchProgress(list.length, "刷新 Agent 列表…");
+    await loadModes();
+    await vault.scanAgentDirs();
+    ui.toast(
+      `已导入 ${ok} 个技能（${modeText(mode)}）${failed ? `，${failed} 个失败` : ""}`,
+      failed ? "warn" : "ok",
+    );
+  } finally {
+    finishBatchProgress();
   }
-  if (previewMode && !vault.backendLoaded && !ok) {
-    ui.toast(`已记录 ${list.length} 个技能（预览模式）`, "info");
-    return;
-  }
-  await loadModes();
-  await vault.scanAgentDirs();
-  ui.toast(
-    `已导入 ${ok} 个技能（${modeText(mode)}）${failed ? `，${failed} 个失败` : ""}`,
-    failed ? "warn" : "ok",
-  );
 };
 
 const requestImport = (list: ImportTarget[], clearSelection = false) => {
@@ -635,33 +681,107 @@ const batchImport = () => {
   requestImport(skills.value.filter((s) => isChecked(s.id)), true);
 };
 
-const batchRemove = async () => {
-  if (!selectedCount.value) return;
-  const ids = [...checked.value];
-  const total = ids.length;
-  const result = await vault.removeFromAgent(ids, current.value.id);
-  if (!result) {
-    if (!previewMode) {
-      ui.toast(`删除失败：${serviceErrorText("无法写入 Agent 目录")}`, "warn");
-      return;
-    }
-    removed.value = [
-      ...new Set([...removed.value, ...ids.map((id) => rowKey(current.value.id, id))]),
-    ];
-    checked.value = [];
-    ui.toast(`已从 ${current.value.name} 删除 ${total} 个技能（预览模式）`, "warn");
+const exportSelectedAgent = async () => {
+  const list = selectedVaultSkills.value;
+  if (!list.length) {
+    ui.toast("先选择技能库中的技能", "warn");
     return;
   }
-  const errors = result.errors ?? [];
-  if (errors.length) {
-    ui.toast(`已移除 ${result.removed} 个，失败 ${errors.length} 个：${errors[0]?.message ?? "未知错误"}`, "warn");
-  } else {
-    ui.toast(`已从 ${current.value.name} 移除 ${result.removed} 个技能`, "ok");
+  const result = await withBatchProgress(
+    "导出选中技能",
+    () => vault.exportSkills({ skillIds: list.map((skill) => skill.id) }),
+    0,
+    "正在打包技能…",
+  );
+  if (!result) {
+    ui.toast(previewMode ? "浏览器预览无法导出技能，请在桌面端使用" : "导出失败，请查看错误中心", "warn");
+    return;
   }
-  removed.value = [
-    ...new Set([...removed.value, ...ids.map((id) => rowKey(current.value.id, id))]),
-  ];
-  checked.value = [];
+  if (result.canceled) return;
+  ui.toast(`已导出 ${list.length} 个技能：${result.path}`, "ok");
+};
+
+const batchRemove = async () => {
+  if (bulkDeleteBusy.value) return;
+  const entries = [...selectedDirEntries.value];
+  const managed = [...deleteSelectedSkills.value];
+  const total = entries.length + managed.length;
+  if (!total) return;
+  if (
+    !(await confirmAction(
+      `将从 ${current.value.name} 删除所选 ${total} 个技能条目。链接只删除链接本身，复制目录只删除该 Agent 下的副本；技能库源目录不会被删除。`,
+      {
+        title: "删除所选技能",
+        confirmText: "删除",
+        tone: "danger",
+      },
+    ))
+  ) {
+    return;
+  }
+  bulkDeleteBusy.value = true;
+  deleteProgress.value = { total, done: 0, label: "准备删除…" };
+  try {
+    let processed = 0;
+    let removedCount = 0;
+    const errors: string[] = [];
+    for (const entry of entries) {
+      deleteProgress.value = { total, done: processed, label: `正在删除 ${entry.name}` };
+      // 批量场景不逐条扫描目录，结束后统一刷新一次，避免 80 次全量扫描。
+      const ok = await vault.deleteAgentSkill(
+        {
+          agentId: current.value.id,
+          agentName: current.value.name,
+          agentPath: current.value.path,
+          slug: entry.slug,
+          disabled: entryDisabled(entry),
+        },
+        false,
+      );
+      processed += 1;
+      if (ok) removedCount += 1;
+      else errors.push(entry.name);
+      deleteProgress.value = { total, done: processed, label: entry.name };
+    }
+    if (managed.length) {
+      deleteProgress.value = { total, done: processed, label: "移除技能库分发关系…" };
+      const ids = managed.map((skill) => skill.id);
+      const result = await vault.removeFromAgent(ids, current.value.id);
+      let removedIds: string[] = [];
+      if (result) {
+        removedCount += result.removed;
+        const managedErrors = result.errors ?? [];
+        errors.push(...managedErrors.map((item) => item.message || item.path));
+        if (!managedErrors.length && result.removed === ids.length) removedIds = ids;
+      } else if (previewMode) {
+        removedCount += managed.length;
+        removedIds = ids;
+      } else {
+        errors.push(serviceErrorText("无法写入 Agent 目录"));
+      }
+      processed += managed.length;
+      if (removedIds.length) {
+        removed.value = [
+          ...new Set([...removed.value, ...removedIds.map((id) => rowKey(current.value.id, id))]),
+        ];
+      }
+    }
+    dirChecked.value = [];
+    checked.value = [];
+    deleteProgress.value = { total, done: processed, label: "刷新 Agent 列表…" };
+    await vault.scanAgentDirs(true);
+    deleteProgress.value = { total, done: total, label: "删除完成" };
+    if (errors.length) {
+      ui.toast(`已删除 ${removedCount} 个，失败 ${errors.length} 个：${errors[0]}`, "warn");
+    } else if (removedCount) {
+      ui.toast(`已从 ${current.value.name} 删除 ${removedCount} 个条目，技能库源目录未受影响`, "ok");
+    } else {
+      ui.toast("没有删除任何条目", "warn");
+    }
+  } finally {
+    bulkDeleteBusy.value = false;
+    deleteProgress.value = null;
+  }
 };
 
 const syncAgent = async () => {
@@ -882,8 +1002,9 @@ const submitAddSkill = async () => {
     return;
   }
   addSkillBusy.value = true;
+  const added = [...picked.value];
   try {
-    const result = await vault.distributeToAgents(picked.value, [current.value.id], addMode.value);
+    const result = await vault.distributeToAgents(added, [current.value.id], addMode.value);
     if (!result) {
       if (!previewMode) {
         ui.toast(`添加失败：${serviceErrorText("无法写入 Agent 目录")}`, "warn");
@@ -892,16 +1013,19 @@ const submitAddSkill = async () => {
       }
       extra.value = {
         ...extra.value,
-        [current.value.id]: [...new Set([...(extra.value[current.value.id] ?? []), ...picked.value])],
+        [current.value.id]: [...new Set([...(extra.value[current.value.id] ?? []), ...added])],
       };
-      ui.toast(`已记录 ${picked.value.length} 个技能（预览模式）`, "info");
+      ui.toast(`已记录 ${added.length} 个技能（预览模式）`, "info");
     } else {
       // 写入目录后强制重新扫描，避免复用启动阶段尚未完成的旧结果。
       await vault.scanAgentDirs(true);
+      removed.value = removed.value.filter(
+        (key) => !added.some((id) => key.startsWith(`${id}:`)),
+      );
       if ((result.errors ?? []).length) {
         ui.toast(`添加失败：${result.errors?.[0]?.message ?? "未知错误"}`, "warn");
       } else {
-        ui.toast(`已分发 ${picked.value.length} 个技能到 ${current.value.name}`, "ok");
+        ui.toast(`已分发 ${added.length} 个技能到 ${current.value.name}`, "ok");
       }
     }
     picked.value = [];
@@ -1064,31 +1188,54 @@ onBeforeUnmount(() => {
               </div>
               <span class="mono">{{ current.path }}</span>
             </div>
-            <div class="ag-actions">
+            <div class="ag-actions" :class="{ 'ag-actions-compact': compactHeader }">
               <button
-                class="btn sm primary ag-add-skill"
+                class="btn sm ag-bulk-action"
                 type="button"
-                data-tip="从技能库选择技能加入当前 Agent"
-                aria-label="添加技能"
-                @click="openAddSkill"
+                data-tip="把选中的 Agent 条目导入技能库"
+                aria-label="入库选中"
+                :disabled="!selectedDirEntries.length"
+                @click="importSelectedDirEntries"
               >
-                <AppIcon name="plus" :size="12" /> 添加技能
+                <AppIcon name="upload" :size="12" /> <span class="ag-action-label">入库选中</span>
+              </button>
+              <button
+                class="btn sm ag-bulk-action"
+                type="button"
+                data-tip="删除所选链接或副本；链接只删除链接，技能库源目录不受影响"
+                aria-label="删除所选"
+                :disabled="!deleteSelectedCount || bulkDeleteBusy"
+                @click="batchRemove"
+              >
+                <AppIcon name="trash" :size="12" /> <span class="ag-action-label">删除所选</span>
+              </button>
+              <button
+                class="btn sm ag-bulk-action"
+                type="button"
+                data-tip="把所选技能打包导出为 .zip"
+                aria-label="导出选中"
+                :disabled="!selectedVaultSkills.length"
+                @click="exportSelectedAgent"
+              >
+                <AppIcon name="download" :size="12" /> <span class="ag-action-label">导出选中</span>
               </button>
               <button
                 class="btn sm ag-wide-action"
                 type="button"
                 data-tip="只修复链接目标已不存在的技能；技能库有同名 Skill 则重连，否则询问是否删除"
+                aria-label="修复无效链接"
                 @click="repairInvalidLinks"
               >
-                <AppIcon name="refresh" :size="12" /> 修复无效链接
+                <AppIcon name="unlink" :size="12" /> <span class="ag-action-label">修复无效链接</span>
               </button>
               <button
                 class="btn sm ag-wide-action"
                 type="button"
                 data-tip="重新扫描该 Agent 目录并刷新技能状态"
+                aria-label="刷新"
                 @click="syncAgent"
               >
-                <AppIcon name="refresh" :size="12" /> 刷新
+                <AppIcon name="refresh" :size="12" /> <span class="ag-action-label">刷新</span>
               </button>
               <div ref="moreRef" class="ag-more">
                 <button
@@ -1105,14 +1252,29 @@ onBeforeUnmount(() => {
                   <button type="button" role="menuitem" @click="moreOpen = false; openEditAgent()">
                     <AppIcon name="settings" :size="12" /> 编辑 Agent
                   </button>
+                  <button type="button" role="menuitem" :disabled="!deleteSelectedCount || bulkDeleteBusy" @click="moreOpen = false; batchRemove()">
+                    <AppIcon name="trash" :size="12" /> 删除所选
+                  </button>
+                  <button type="button" role="menuitem" :disabled="!selectedVaultSkills.length" @click="moreOpen = false; exportSelectedAgent()">
+                    <AppIcon name="download" :size="12" /> 导出选中
+                  </button>
                   <button type="button" role="menuitem" @click="moreOpen = false; repairInvalidLinks()">
-                    <AppIcon name="refresh" :size="12" /> 修复无效链接
+                    <AppIcon name="unlink" :size="12" /> 修复无效链接
                   </button>
                   <button type="button" role="menuitem" @click="moreOpen = false; syncAgent()">
                     <AppIcon name="refresh" :size="12" /> 刷新
                   </button>
                 </div>
               </div>
+              <button
+                class="btn sm primary ag-add-skill"
+                type="button"
+                data-tip="从技能库选择技能加入当前 Agent"
+                aria-label="添加技能"
+                @click="openAddSkill"
+              >
+                <AppIcon name="plus" :size="12" /> <span class="ag-action-label">添加技能</span>
+              </button>
             </div>
           </div>
 
@@ -1134,15 +1296,6 @@ onBeforeUnmount(() => {
               @click="batchImport"
             >
               <AppIcon name="download" :size="12" /> 批量导入
-            </button>
-            <button
-              class="btn sm"
-              type="button"
-              :disabled="!selectedCount"
-              data-tip="从该 Agent 删除选中的技能"
-              @click="batchRemove"
-            >
-              <AppIcon name="trash" :size="12" /> 删除
             </button>
             <div class="seg">
               <button
@@ -1265,9 +1418,6 @@ onBeforeUnmount(() => {
                     @click="setView('card')"
                     aria-label="卡片视图"><AppIcon name="grid" :size="12" /></button>
                 </div>
-                <button class="btn primary ag-import-btn" type="button" :disabled="!selectedDirEntries.length" title="导入选中 Skill 到技能库" @click="importSelectedDirEntries">
-                  <AppIcon name="download" :size="13" /><span class="ag-toolbar-label">导入选中</span><span v-if="selectedDirEntries.length" class="ag-import-count">{{ selectedDirEntries.length }}</span>
-                </button>
               </div>
             </div>
             <div class="ag-unmanaged-list" :class="{ 'ag-compact-list': compactListMode }">
@@ -1444,7 +1594,7 @@ onBeforeUnmount(() => {
           </section>
 
           <div v-if="viewMode === 'list' && skills.length && !directoryEntries.length" class="ag-list">
-            <div class="ag-table">
+            <div class="ag-table" :class="{ 'ag-table-compact': compactListMode }">
               <div class="ag-row ag-row-head">
                 <span>#</span>
                 <span></span>
@@ -1595,14 +1745,42 @@ onBeforeUnmount(() => {
         <button class="btn sm" type="button" @click="batchImport">
           <AppIcon name="download" :size="12" /> 批量导入
         </button>
-        <button class="btn sm" type="button" @click="batchRemove">
-          <AppIcon name="trash" :size="12" /> 删除
-        </button>
         <button class="icon-btn sm" type="button" data-tip="清空选择" @click="checkNone" aria-label="清空选择">
           <AppIcon name="x" :size="12" />
         </button>
       </div>
     </div>
+
+    <!-- 批量删除进度：模态遮罩，完成前不允许操作页面 -->
+    <Teleport to="body">
+      <div v-if="deleteProgress" class="overlay delete-progress-overlay" role="presentation">
+        <section
+          class="modal delete-progress-modal"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="delete-progress-title"
+          aria-busy="true"
+        >
+          <div class="delete-progress-head">
+            <span class="delete-progress-icon"><AppIcon name="trash" :size="18" /></span>
+            <div>
+              <h3 id="delete-progress-title">正在删除所选技能</h3>
+              <p>{{ deleteProgress.label }}</p>
+            </div>
+          </div>
+          <div class="delete-progress-track" role="progressbar" :aria-valuenow="deleteProgress.done" :aria-valuemin="0" :aria-valuemax="deleteProgress.total">
+            <div
+              class="delete-progress-fill"
+              :style="{ width: `${Math.round((deleteProgress.done / Math.max(1, deleteProgress.total)) * 100)}%` }"
+            ></div>
+          </div>
+          <div class="delete-progress-meta">
+            <span>{{ deleteProgress.done }} / {{ deleteProgress.total }}</span>
+            <span>删除期间请勿关闭窗口或重复操作</span>
+          </div>
+        </section>
+      </div>
+    </Teleport>
 
     <!-- 新建 / 编辑 Agent -->
     <div v-if="modal === 'new-agent' || modal === 'edit-agent'" class="overlay" @click.self="closeModal">
@@ -1638,8 +1816,8 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 添加技能 -->
-    <Teleport to="#agent-skill-layer" defer>
-    <div v-if="modal === 'add-skill'" class="overlay ag-list-overlay" @click.self="closeModal">
+    <Teleport to="body" defer>
+    <div v-if="modal === 'add-skill'" class="overlay" @click.self="closeModal">
       <div class="modal modal-mid" role="dialog" aria-modal="true">
         <div class="modal-head">
           <div>
@@ -1817,6 +1995,76 @@ onBeforeUnmount(() => {
 
 .modal-mid {
   width: 560px;
+}
+
+/* ── 批量删除进度弹窗 ───────────────────────────────── */
+.delete-progress-overlay {
+  align-items: center;
+  padding: 24px;
+}
+
+.delete-progress-modal {
+  width: min(420px, 100%);
+  padding: 20px;
+  cursor: default;
+}
+
+.delete-progress-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.delete-progress-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.delete-progress-head h3 {
+  margin: 1px 0 3px;
+  font-size: 14px;
+}
+
+.delete-progress-head p {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.delete-progress-track {
+  height: 7px;
+  margin-top: 18px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--panel-2);
+  box-shadow: inset 0 1px 2px rgba(16, 18, 22, 0.08);
+}
+
+.delete-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--accent-hover));
+  transition: width 160ms ease;
+}
+
+.delete-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  color: var(--text-4);
+  font-family: var(--mono);
+  font-size: 9.5px;
 }
 
 /* ── 添加技能弹层里的选择列表 ────────────────────────── */
@@ -2483,6 +2731,9 @@ onBeforeUnmount(() => {
 }
 
 .ag-entry-actions { display: flex; align-items: center; gap: 4px; }
+/* 启用开关固定在删除按钮左侧，其余操作保持原顺序。 */
+.ag-entry-actions .skill-switch { order: 10; }
+.ag-entry-actions .danger-hover { order: 20; }
 
 .ag-compact-list .ag-unmanaged-cols {
   display: none;
@@ -2704,10 +2955,6 @@ onBeforeUnmount(() => {
     z-index: 20;
   }
 
-  .ag-actions .ag-wide-action {
-    display: none;
-  }
-
   .ag-more {
     display: block;
   }
@@ -2718,6 +2965,34 @@ onBeforeUnmount(() => {
     scrollbar-gutter: stable;
   }
 }
+.ag-actions-compact .ag-action-label {
+  display: none;
+}
+
+.ag-actions-compact .ag-add-skill,
+.ag-actions-compact .ag-wide-action,
+.ag-actions-compact .ag-bulk-action {
+  min-width: 28px;
+  justify-content: center;
+  padding-left: 7px;
+  padding-right: 7px;
+}
+
+@media (max-width: 960px) {
+  .ag-actions .ag-action-label {
+    display: none;
+  }
+
+  .ag-actions .ag-add-skill,
+  .ag-actions .ag-wide-action,
+  .ag-actions .ag-bulk-action {
+    min-width: 28px;
+    justify-content: center;
+    padding-left: 7px;
+    padding-right: 7px;
+  }
+}
+
 .ag-title-line {
   display: flex;
   align-items: center;
