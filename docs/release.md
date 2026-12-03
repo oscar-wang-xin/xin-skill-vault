@@ -74,7 +74,7 @@ wails3 task build GOOS=darwin ARCH=amd64 EXTRA_TAGS=purego \
   OUTPUT=bin/xinskillvault-darwin-amd64
 ```
 
-把二进制放进 `Xin Skill Vault.app/Contents/MacOS/`，并补齐 `Info.plist`、`icons.icns`、`Assets.car` 与 `PkgInfo`，再分别压缩为 `-macos-arm64.zip` 和 `-macos-amd64.zip`。当前构建不签名、不公证。
+运行 `python dev/tools/package-cross-platform.py` 会生成 `.app` 包与双架构 zip；当前构建不签名、不公证。
 
 ### Linux
 
@@ -82,10 +82,7 @@ wails3 task build GOOS=darwin ARCH=amd64 EXTRA_TAGS=purego \
 wails3 task build GOOS=linux ARCH=amd64 EXTRA_TAGS=purego \
   OUTPUT=bin/xinskillvault-linux-amd64
 
-cp bin/xinskillvault-linux-amd64 bin/xinskillvault
-wails3 tool package -format deb -config build/linux/nfpm/nfpm.yaml \
-  -name xinskillvault -out bin
-mv bin/xinskillvault.deb bin/xinskillvault-<version>-linux-amd64.deb
+python dev/tools/package-cross-platform.py
 ```
 
 `.deb` 依赖 GTK4 与 WebKitGTK 6.0；同时提供包含二进制、桌面入口和图标的 `.tar.gz`。

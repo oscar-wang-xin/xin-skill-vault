@@ -82,7 +82,7 @@ The skill vault checks enabled market sources on first open and on manual refres
 
 ## Install
 
-v0.2.7 ships Windows x64 packages; macOS and Linux remain on the v0.2.5 builds.
+v0.2.7 ships Windows, macOS, and Linux builds.
 
 Download the package for the target platform from [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases):
 
@@ -90,10 +90,10 @@ Download the package for the target platform from [Releases](https://github.com/
 |:---|:---|:---|
 | Windows x64 | `xinskillvault-0.2.7-system-setup.exe` | Machine-wide installation |
 | Windows x64 | `xinskillvault-0.2.7-user-setup.exe` | Per-user installation; no administrator rights required |
-| macOS 12+ | `xinskillvault-0.2.5-macos-arm64.zip` | Apple Silicon (v0.2.5) |
-| macOS 12+ | `xinskillvault-0.2.5-macos-amd64.zip` | Intel (v0.2.5) |
-| Linux x64 | `xinskillvault-0.2.5-linux-amd64.deb` | Debian / Ubuntu (v0.2.5) |
-| Linux x64 | `xinskillvault-0.2.5-linux-amd64.tar.gz` | Portable archive (v0.2.5) |
+| macOS 12+ | `xinskillvault-0.2.7-macos-arm64.zip` | Apple Silicon |
+| macOS 12+ | `xinskillvault-0.2.7-macos-amd64.zip` | Intel |
+| Linux x64 | `xinskillvault-0.2.7-linux-amd64.deb` | Debian / Ubuntu |
+| Linux x64 | `xinskillvault-0.2.7-linux-amd64.tar.gz` | Portable archive |
 
 On macOS, unzip the archive and move `Xin Skill Vault.app` to Applications. The build is unsigned and not notarized. If macOS blocks the first launch, run:
 
