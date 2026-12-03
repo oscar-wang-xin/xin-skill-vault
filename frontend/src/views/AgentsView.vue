@@ -144,6 +144,8 @@ const directoryEntries = computed<AgentDirEntry[]>(() =>
 const hasSkills = computed(() => skills.value.length > 0 || directoryEntries.value.length > 0);
 
 const entryDisabled = (entry: AgentDirEntry) => !!entry.disabled || entry.status === "disabled";
+const showEntrySlug = (entry: AgentDirEntry) =>
+  Boolean(entry.slug) && entry.slug.toLowerCase() !== entry.name.toLowerCase();
 const entryVaultLabel = (entry: AgentDirEntry) => (entry.managed ? "已入库" : "未入库");
 const entryVaultClass = (entry: AgentDirEntry) => (entry.managed ? "success" : "outline");
 const entryLinkLabel = (entry: AgentDirEntry) => {
@@ -467,7 +469,7 @@ const statusOf = (s: Skill) => {
   if (!finding) return { label: "已分发", cls: "success" };
   if (finding.status === "missing") return { label: "目标缺失", cls: "danger" };
   if (finding.status === "changed") return { label: "有变更", cls: "warn" };
-  return { label: finding.status === "unmanaged" ? "未纳管" : "已分发", cls: "outline" };
+  return { label: finding.status === "unmanaged" ? "未入库" : "已分发", cls: "outline" };
 };
 
 /* ---------- 交互 ---------- */
@@ -761,6 +763,8 @@ const draftName = ref("");
 const draftPath = ref("");
 const picked = ref<string[]>([]);
 const skillQuery = ref("");
+const addMode = ref<"link" | "copy">("link");
+const addSkillBusy = ref(false);
 
 const closeModal = () => {
   modal.value = "";
@@ -781,6 +785,8 @@ const openEditAgent = () => {
 const openAddSkill = () => {
   picked.value = [];
   skillQuery.value = "";
+  addMode.value = vault.distributeMode;
+  addSkillBusy.value = false;
   modal.value = "add-skill";
 };
 
@@ -854,30 +860,55 @@ const addableSkills = computed<Skill[]>(() => {
     .filter((s) => !q || `${s.name} ${s.slug} ${s.group}`.toLowerCase().includes(q));
 });
 
+const allAddableSelected = computed(
+  () => addableSkills.value.length > 0 && addableSkills.value.every((s) => picked.value.includes(s.id)),
+);
+const someAddableSelected = computed(() => addableSkills.value.some((s) => picked.value.includes(s.id)));
+
+const toggleAllAddable = () => {
+  const ids = addableSkills.value.map((s) => s.id);
+  if (allAddableSelected.value) {
+    const visible = new Set(ids);
+    picked.value = picked.value.filter((id) => !visible.has(id));
+    return;
+  }
+  picked.value = [...new Set([...picked.value, ...ids])];
+};
+
 const submitAddSkill = async () => {
+  if (addSkillBusy.value) return;
   if (!picked.value.length) {
     ui.toast("先选择要添加的技能", "warn");
     return;
   }
-  const result = await vault.distributeToAgents(picked.value, [current.value.id], vault.distributeMode);
-  if (!result) {
-    if (!previewMode) {
-      ui.toast(`添加失败：${serviceErrorText("无法写入 Agent 目录")}`, "warn");
-      picked.value = [];
-      return;
+  addSkillBusy.value = true;
+  try {
+    const result = await vault.distributeToAgents(picked.value, [current.value.id], addMode.value);
+    if (!result) {
+      if (!previewMode) {
+        ui.toast(`添加失败：${serviceErrorText("无法写入 Agent 目录")}`, "warn");
+        picked.value = [];
+        return;
+      }
+      extra.value = {
+        ...extra.value,
+        [current.value.id]: [...new Set([...(extra.value[current.value.id] ?? []), ...picked.value])],
+      };
+      ui.toast(`已记录 ${picked.value.length} 个技能（预览模式）`, "info");
+    } else {
+      // 写入目录后强制重新扫描，避免复用启动阶段尚未完成的旧结果。
+      await vault.scanAgentDirs(true);
+      if ((result.errors ?? []).length) {
+        ui.toast(`添加失败：${result.errors?.[0]?.message ?? "未知错误"}`, "warn");
+      } else {
+        ui.toast(`已分发 ${picked.value.length} 个技能到 ${current.value.name}`, "ok");
+      }
     }
-    extra.value = {
-      ...extra.value,
-      [current.value.id]: [...new Set([...(extra.value[current.value.id] ?? []), ...picked.value])],
-    };
-    ui.toast(`已记录 ${picked.value.length} 个技能（预览模式）`, "info");
-  } else if ((result.errors ?? []).length) {
-    ui.toast(`添加失败：${result.errors?.[0]?.message ?? "未知错误"}`, "warn");
-  } else {
-    ui.toast(`已分发 ${picked.value.length} 个技能到 ${current.value.name}`, "ok");
+    picked.value = [];
+    closeModal();
+  } finally {
+    addSkillBusy.value = false;
   }
-  picked.value = [];
-  closeModal();
 };
 
 watch(agentMainEl, (el) => {
@@ -1021,7 +1052,7 @@ onBeforeUnmount(() => {
           @dblclick="resetSide"
         ></div>
 
-        <section ref="agentMainEl" class="agent-main">
+        <section id="agent-skill-layer" ref="agentMainEl" class="agent-main">
           <div class="ag-head">
             <AgentGlyph :icon="current.icon" :short="current.short" :color="current.color" :size="34" />
             <div class="ag-title">
@@ -1034,6 +1065,15 @@ onBeforeUnmount(() => {
               <span class="mono">{{ current.path }}</span>
             </div>
             <div class="ag-actions">
+              <button
+                class="btn sm primary ag-add-skill"
+                type="button"
+                data-tip="从技能库选择技能加入当前 Agent"
+                aria-label="添加技能"
+                @click="openAddSkill"
+              >
+                <AppIcon name="plus" :size="12" /> 添加技能
+              </button>
               <button
                 class="btn sm ag-wide-action"
                 type="button"
@@ -1266,7 +1306,7 @@ onBeforeUnmount(() => {
                 <div class="ag-skill">
                   <div class="skill-ico">{{ entry.name.slice(0, 1).toUpperCase() }}</div>
                   <div class="r-main">
-                    <div class="r-name">{{ entry.name }}<span class="slug">{{ entry.slug }}</span><span v-if="entryDisabled(entry)" class="badge warn ag-disabled-badge">已禁用</span></div>
+                    <div class="r-name">{{ entry.name }}<span v-if="showEntrySlug(entry)" class="slug">{{ entry.slug }}</span><span v-if="entryDisabled(entry)" class="badge warn ag-disabled-badge">已禁用</span></div>
                     <div class="r-desc">{{ entry.detail }}</div>
                   </div>
                 </div>
@@ -1343,7 +1383,7 @@ onBeforeUnmount(() => {
 
                   <div class="ag-scan-title-row">
                     <div class="r-name">{{ entry.name }}</div>
-                    <div class="mono ag-scan-path">{{ entry.slug }} · {{ entry.path }}</div>
+                    <div class="mono ag-scan-path">{{ showEntrySlug(entry) ? `${entry.slug} · ` : "" }}{{ entry.path }}</div>
                   </div>
 
                   <div class="ag-scan-card-body">
@@ -1598,7 +1638,8 @@ onBeforeUnmount(() => {
     </div>
 
     <!-- 添加技能 -->
-    <div v-if="modal === 'add-skill'" class="overlay" @click.self="closeModal">
+    <Teleport to="#agent-skill-layer" defer>
+    <div v-if="modal === 'add-skill'" class="overlay ag-list-overlay" @click.self="closeModal">
       <div class="modal modal-mid" role="dialog" aria-modal="true">
         <div class="modal-head">
           <div>
@@ -1615,13 +1656,29 @@ onBeforeUnmount(() => {
             <input v-model="skillQuery" class="input" placeholder="按名称、slug 或分组过滤" />
           </div>
           <div class="form-row">
-            <label>仓库技能 <span class="muted pick-hint">{{ addableSkills.length }} 个可添加</span></label>
+            <div class="pick-head">
+              <label>仓库技能 <span class="muted pick-hint">{{ addableSkills.length }} 个可添加</span></label>
+              <button
+                class="chip ghost-chip pick-all"
+                type="button"
+                :disabled="!addableSkills.length"
+                @click="toggleAllAddable"
+              >
+                <span class="checkbox" :class="{ on: allAddableSelected, partial: someAddableSelected }"></span>
+                全选
+              </button>
+            </div>
             <div class="pick-list">
-              <label v-for="s in addableSkills" :key="s.id" class="pick-row slim">
+              <label v-for="s in addableSkills" :key="s.id" class="pick-row slim skill-pick-row">
                 <input v-model="picked" type="checkbox" :value="s.id" />
                 <span class="skill-ico">{{ s.icon }}</span>
-                <span class="pr-name">{{ s.name }}</span>
-                <span class="mono pick-meta">v{{ s.version }}</span>
+                <span class="skill-pick-main">
+                  <span class="skill-pick-title">
+                    <span class="pr-name">{{ s.name }}</span>
+                    <span class="mono skill-pick-version">v{{ s.version || "—" }}</span>
+                  </span>
+                  <span class="skill-pick-desc">{{ s.desc || "暂无简介" }}</span>
+                </span>
               </label>
               <div v-if="!addableSkills.length" class="muted pick-empty">
                 没有可添加的技能，仓库里的技能都已经在这个 Agent 里了。
@@ -1629,14 +1686,23 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </div>
+        <div class="add-mode-bar">
+          <span class="add-mode-label">添加方式</span>
+          <div class="seg add-mode-seg">
+            <button type="button" :class="{ active: addMode === 'link' }" @click="addMode = 'link'">链接</button>
+            <button type="button" :class="{ active: addMode === 'copy' }" @click="addMode = 'copy'">复制</button>
+          </div>
+          <span class="muted add-mode-hint">{{ addMode === "link" ? "不复制文件，技能库更新会即时生效" : "写入独立副本，之后更新需要重新添加" }}</span>
+        </div>
         <div class="modal-foot">
           <span class="muted pick-count">已选 {{ picked.length }} 个</span>
           <div class="grow"></div>
-          <button class="btn" type="button" @click="closeModal">取消</button>
-          <button class="btn primary" type="button" @click="submitAddSkill">添加</button>
+          <button class="btn" type="button" :disabled="addSkillBusy" @click="closeModal">取消</button>
+          <button class="btn primary" type="button" :disabled="addSkillBusy" @click="submitAddSkill">{{ addSkillBusy ? "添加中…" : "添加" }}</button>
         </div>
       </div>
     </div>
+    </Teleport>
 
     <!-- Agent 技能导入方式 -->
     <div v-if="modal === 'import-mode'" class="overlay" @click.self="closeModal">
@@ -1756,6 +1822,113 @@ onBeforeUnmount(() => {
 /* ── 添加技能弹层里的选择列表 ────────────────────────── */
 .pick-hint {
   font-weight: 400;
+}
+
+.pick-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.pick-head label {
+  margin-bottom: 0;
+}
+
+.pick-all {
+  flex: none;
+  height: 22px;
+  padding: 0 7px;
+  gap: 5px;
+  font-size: 10.5px;
+}
+
+.pick-all .checkbox {
+  pointer-events: none;
+}
+
+.pick-row.slim.skill-pick-row {
+  align-items: flex-start;
+  min-height: 48px;
+  padding: 7px 6px;
+  white-space: normal;
+  overflow: visible;
+}
+
+.skill-pick-row .skill-ico {
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+}
+
+.skill-pick-row input {
+  margin-top: 3px;
+}
+
+.skill-pick-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.skill-pick-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.skill-pick-title .pr-name {
+  min-width: 0;
+}
+
+.skill-pick-version {
+  flex: none;
+  font-size: 9.5px;
+  color: var(--text-4);
+}
+
+.skill-pick-desc {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.add-mode-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 9px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--panel-2);
+  white-space: nowrap;
+}
+
+.add-mode-label {
+  flex: none;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--text-2);
+}
+
+.add-mode-seg {
+  flex: none;
+}
+
+.add-mode-hint {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 10px;
+  color: var(--text-4);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .pick-meta {

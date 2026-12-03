@@ -61,6 +61,7 @@ export interface Finding {
   id: string;
   agent: string;
   name: string;
+  slug?: string;
   path: string;
   status: "missing" | "changed" | "source-moved" | "ok";
   hash: string;

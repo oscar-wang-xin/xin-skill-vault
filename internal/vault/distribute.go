@@ -237,8 +237,8 @@ ON CONFLICT(skill_id, agent_id) DO UPDATE SET
 }
 
 func within(root, path string) bool {
-	root = filepath.Clean(root)
-	path = filepath.Clean(path)
+	root = normalizePath(root)
+	path = normalizePath(path)
 	if runtime.GOOS == "windows" {
 		root = strings.ToLower(root)
 		path = strings.ToLower(path)

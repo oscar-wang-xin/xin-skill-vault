@@ -82,16 +82,18 @@
 
 ## 安装
 
+本次 v0.2.6 提供 Windows x64 安装包；macOS / Linux 继续使用 v0.2.5 的构建。
+
 从 [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases) 下载对应平台的安装包：
 
 | 平台 | 安装包 | 说明 |
 |:---|:---|:---|
-| Windows x64 | `xinskillvault-0.2.5-system-setup.exe` | 机器级安装 |
-| Windows x64 | `xinskillvault-0.2.5-user-setup.exe` | 当前用户安装，无需管理员权限 |
-| macOS 12+ | `xinskillvault-0.2.5-macos-arm64.zip` | Apple Silicon |
-| macOS 12+ | `xinskillvault-0.2.5-macos-amd64.zip` | Intel |
-| Linux x64 | `xinskillvault-0.2.5-linux-amd64.deb` | Debian / Ubuntu 安装包 |
-| Linux x64 | `xinskillvault-0.2.5-linux-amd64.tar.gz` | 通用压缩包 |
+| Windows x64 | `xinskillvault-0.2.6-system-setup.exe` | 机器级安装 |
+| Windows x64 | `xinskillvault-0.2.6-user-setup.exe` | 当前用户安装，无需管理员权限 |
+| macOS 12+ | `xinskillvault-0.2.5-macos-arm64.zip` | Apple Silicon（v0.2.5） |
+| macOS 12+ | `xinskillvault-0.2.5-macos-amd64.zip` | Intel（v0.2.5） |
+| Linux x64 | `xinskillvault-0.2.5-linux-amd64.deb` | Debian / Ubuntu（v0.2.5） |
+| Linux x64 | `xinskillvault-0.2.5-linux-amd64.tar.gz` | 通用压缩包（v0.2.5） |
 
 macOS 解压后把 `Xin Skill Vault.app` 拖入「应用程序」。当前 macOS 包未签名、未公证，首次打开如被拦截，可执行：
 
@@ -214,7 +216,8 @@ docs/                    架构、开发与发布文档
 - [静态市场格式](docs/market-index.md)
 - [更新源格式](docs/update-sources.md)
 - [变更记录](CHANGELOG.md)
-- [v0.2.5 发布说明](docs/releases/v0.2.5.md)
+- [v0.2.6 发布说明](docs/releases/v0.2.6.md)
+- [历史版本发布说明](docs/releases/v0.2.5.md)
 - [安全策略](SECURITY.md)
 
 ## 参与贡献

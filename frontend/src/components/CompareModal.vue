@@ -3,6 +3,7 @@ import { computed, ref, watch } from "vue";
 import { confirmAction } from "@/lib/confirm";
 
 import AppIcon from "@/components/AppIcon.vue";
+import { findingSlug } from "@/lib/finding";
 import type { FindingRow } from "@/lib/sample-data";
 import { diffLines, splitLines } from "@/lib/line-diff";
 import type { CompareSkillResult } from "@/services/vault";
@@ -50,7 +51,7 @@ const load = async () => {
   const response = await vault.compareSkill({
     agentId: props.finding.agent,
     agentPath: props.agentPath,
-    slug: props.finding.path,
+    slug: findingSlug(props.finding),
   });
   if (!response) {
     error.value = "无法读取对比内容，请确认 Agent 目录仍存在。";
@@ -78,7 +79,7 @@ const updateVault = async () => {
   const response = await vault.importAgentSkill({
     agentId: props.finding.agent,
     agentPath: props.agentPath,
-    slug: props.finding.path,
+    slug: findingSlug(props.finding),
     update: true,
     recordDistribution: true,
   });
@@ -96,8 +97,8 @@ const redistribute = async () => {
   busy.value = true;
   const response = await vault.distributeToAgents([result.value.skillId], [props.finding.agent], "copy");
   busy.value = false;
-  if (!response) {
-    error.value = "重新分发失败，请查看日志。";
+  if (!response || (response.errors ?? []).length) {
+    error.value = response?.errors?.[0]?.message ?? "重新分发失败，请查看日志。";
     return;
   }
   emit("resolved");
@@ -110,6 +111,7 @@ const close = () => {
 </script>
 
 <template>
+  <Teleport to="#library-list-layer">
   <div class="cmp-backdrop" role="presentation" @click.self="close">
     <section class="cmp-panel" role="dialog" aria-modal="true" aria-labelledby="cmp-title" @keydown.esc="close">
       <header class="cmp-head">
@@ -227,11 +229,12 @@ const close = () => {
       </footer>
     </section>
   </div>
+  </Teleport>
 </template>
 
 <style scoped>
 .cmp-backdrop {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 80;
   display: grid;
@@ -245,10 +248,10 @@ const close = () => {
 .cmp-panel {
   display: flex;
   flex-direction: column;
-  width: 1180px;
-  min-width: 1040px;
-  max-width: none;
-  max-height: 88vh;
+  width: min(1180px, 100%);
+  min-width: 0;
+  max-width: 100%;
+  max-height: calc(100% - 48px);
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 16px;

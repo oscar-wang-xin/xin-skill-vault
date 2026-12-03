@@ -106,3 +106,10 @@ func TestWriteUpdateScriptWaitsAndRestarts(t *testing.T) {
 		}
 	}
 }
+
+func TestDownloadUpdateRejectsRemoteHTTP(t *testing.T) {
+	svc := &Service{paths: appdir.Paths{AppDir: t.TempDir()}}
+	if _, err := svc.DownloadUpdate(ipc.DownloadUpdateRequest{URL: "http://example.com/xinskillvault-9.9.9-setup.exe"}); err == nil {
+		t.Fatal("expected remote http URL to be rejected")
+	}
+}

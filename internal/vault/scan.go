@@ -45,13 +45,19 @@ func (s *Service) ScanSkills() (ipc.ScanResult, error) {
 			return result, ipc.Wrap(ipc.CodeIO, "读取技能目录失败", err)
 		}
 		for _, entry := range entries {
-			if !entry.IsDir() || s.ignoredName(entry.Name()) {
+			if s.ignoredName(entry.Name()) {
 				continue
 			}
 			if !root.disabled && entry.Name() == ".disabled" {
 				continue
 			}
 			dir := filepath.Join(root.path, entry.Name())
+			// Windows junction 的 DirEntry 可能不是目录；用 Readlink 兼容链接目录。
+			if !entry.IsDir() {
+				if _, err := os.Readlink(dir); err != nil {
+					continue
+				}
+			}
 			meta, err := fsx.ReadSkill(dir)
 			if err != nil {
 				if errors.Is(err, fsx.ErrNoSkillFile) {

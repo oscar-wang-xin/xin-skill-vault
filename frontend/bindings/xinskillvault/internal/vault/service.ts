@@ -32,7 +32,8 @@ export function CheckDrift(): $CancellablePromise<ipc$0.DriftResult> {
 }
 
 /**
- * CheckUpdate 按顺序尝试 GitHub 直连、GitHub 加速前缀和自定义更新清单。
+ * CheckUpdate 按顺序尝试 GitHub API、GitHub Atom 源、加速前缀和自定义更新清单。
+ * Atom 源不共享 API 的匿名限流额度，API 被限流时仍能完成检查。
  */
 export function CheckUpdate(): $CancellablePromise<ipc$0.UpdateInfo> {
     return $Call.ByID(3553924932);

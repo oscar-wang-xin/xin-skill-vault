@@ -91,7 +91,7 @@ python -m http.server 8000 --directory /tmp
 
 ## 最低要求
 
-- 只用 `http://` 或 `https://`
+- 清单地址只用 `http://` 或 `https://`；下载安装包要求 HTTPS，仅 `localhost` / `127.0.0.1` / `::1` 的 HTTP 测试地址例外
 - 响应不超过 1 MB
 - 至少包含 `version` / `latest` / `tag_name` 之一
 - 无法解析、超时或 HTTP 错误会自动尝试下一个源

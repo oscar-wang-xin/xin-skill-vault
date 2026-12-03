@@ -12,7 +12,6 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: "close"): void;
-  (e: "edit"): void;
   (e: "add"): void;
   (e: "open-skill", skill: Skill): void;
   (e: "remove", skillId: string): void;
@@ -50,7 +49,6 @@ const members = computed(() =>
       <div class="group-detail-toolbar">
         <span class="muted">{{ members.length }} 个技能</span>
         <div class="grow"></div>
-        <button class="btn sm" type="button" @click="emit('edit')"><AppIcon name="edit" :size="12" /> 编辑组合</button>
         <button class="btn primary sm" type="button" @click="emit('add')"><AppIcon name="plus" :size="13" /> 添加技能</button>
       </div>
 

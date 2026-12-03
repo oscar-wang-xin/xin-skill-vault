@@ -3,7 +3,7 @@ import { PROMPT_ROOT } from "@/lib/paths";
 /* UI 开发用的示例数据；接入后端后由 service 返回真实数据。 */
 import type { Agent, Finding, MarketItem, Project, Skill, SkillGroup, TagMeta } from "./types";
 
-/** 发现记录的展示态：新增 / 未纳管 / 未分发 / 已忽略。 */
+/** 发现记录的展示态：新增 / 未入库 / 未分发 / 已忽略。 */
 export interface FindingRow extends Omit<Finding, "status"> {
   status: "new" | "changed" | "missing" | "unmanaged" | "orphan" | "source-moved" | "ignored" | "same";
 }

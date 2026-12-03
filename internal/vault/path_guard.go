@@ -23,7 +23,7 @@ func (s *Service) safeAgentRoot(raw string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("无法解析 Agent 目录：%w", err)
 	}
-	root = filepath.Clean(resolved)
+	root = normalizePath(resolved)
 	info, err := os.Stat(root)
 	if err != nil || !info.IsDir() {
 		return "", fmt.Errorf("Agent 技能目录不存在")
@@ -55,7 +55,7 @@ func safePromptRoot(paths appdir.Paths, raw string, restore bool) (string, error
 		return "", fmt.Errorf("提示词目录必须是绝对路径")
 	}
 	if resolved, err := filepath.EvalSymlinks(root); err == nil {
-		root = filepath.Clean(resolved)
+		root = normalizePath(resolved)
 	}
 	if isFilesystemRoot(root) || isSystemPath(root) {
 		return "", fmt.Errorf("提示词目录不能是系统目录")
@@ -74,13 +74,22 @@ func safePromptRoot(paths appdir.Paths, raw string, restore bool) (string, error
 	return root, nil
 }
 
+func normalizePath(value string) string {
+	value = strings.TrimSpace(value)
+	if runtime.GOOS == "windows" {
+		value = strings.TrimPrefix(value, `\?\`)
+		value = strings.TrimPrefix(value, `\??\`)
+	}
+	return filepath.Clean(value)
+}
+
 func isFilesystemRoot(path string) bool {
-	path = filepath.Clean(path)
+	path = normalizePath(path)
 	return filepath.Dir(path) == path
 }
 
 func samePath(a, b string) bool {
-	a, b = filepath.Clean(a), filepath.Clean(b)
+	a, b = normalizePath(a), normalizePath(b)
 	if runtime.GOOS == "windows" {
 		return strings.EqualFold(a, b)
 	}
@@ -88,7 +97,7 @@ func samePath(a, b string) bool {
 }
 
 func isSystemPath(path string) bool {
-	path = filepath.Clean(path)
+	path = normalizePath(path)
 	if runtime.GOOS != "windows" {
 		for _, system := range []string{"/etc", "/usr", "/bin", "/sbin", "/lib", "/lib64", "/opt", "/boot", "/dev", "/proc", "/sys", "/root", "/var"} {
 			if samePath(path, system) || within(system, path) || within(path, system) {

@@ -801,7 +801,7 @@ export const useVault = defineStore("vault", {
       return compareProjectSkillsBackend(projectId);
     },
 
-    /** 接管 Agent 未纳管技能：导入技能库并记录当前 Agent。 */
+    /** 接管 Agent 未入库技能：导入技能库并记录当前 Agent。 */
     async adoptAgentSkill(request: AgentSkillRequest): Promise<AgentSkillResult | null> {
       const result = await adoptAgentSkillBackend(request);
       if (result) {
@@ -848,8 +848,11 @@ export const useVault = defineStore("vault", {
     },
 
     /** 对比已探测并启用的 Agent 目录；返回 null 表示后端不可用。 */
-    async scanAgentDirs(): Promise<ScanAgentDirsResult | null> {
-      if (agentScanInFlight) return agentScanInFlight;
+    async scanAgentDirs(force = false): Promise<ScanAgentDirsResult | null> {
+      if (agentScanInFlight) {
+        if (!force) return agentScanInFlight;
+        await agentScanInFlight.catch(() => null);
+      }
       const task = this.scanAgentDirsTask();
       agentScanInFlight = task;
       try {

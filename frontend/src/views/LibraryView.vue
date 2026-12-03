@@ -7,6 +7,7 @@ import { useRoute } from "vue-router";
 import { confirmAction } from "@/lib/confirm";
 import { promptAction } from "@/lib/prompt";
 
+import { findingSlug } from "@/lib/finding";
 import type { FindingRow } from "@/lib/sample-data";
 import type { Skill, SkillGroup } from "@/lib/types";
 import { tagOf } from "@/lib/tags";
@@ -45,6 +46,7 @@ const skills = vault.skills;
 const findingsSource = ref<FindingRow[]>([]);
 const groups = computed(() => vault.groups);
 const scanning = ref(false);
+const scanPending = ref(false);
 const scanState = ref({ lastScan: "", targets: 0, same: 0, duration: 0, errors: 0 });
 const compareTarget = ref<{ finding: FindingRow; agentName: string; agentPath: string } | null>(null);
 const agents = computed(() => vault.agents);
@@ -69,6 +71,18 @@ const BOOT_AT = new Date();
 const agentOf = (id: string) => agents.value.find((a) => a.id === id);
 const agentName = (id: string) => agentOf(id)?.name ?? id;
 const agentPath = (id: string) => agentOf(id)?.path ?? "";
+
+/** 扫描结果可能是绝对路径，也可能只是相对 Agent 目录的路径。 */
+const findingPath = (finding: FindingRow) => {
+  const raw = (finding.path || "").trim();
+  if (!raw) return agentPath(finding.agent);
+  if (/^[a-zA-Z]:[\\/]/.test(raw) || raw.startsWith("\\\\") || raw.startsWith("/") || raw.startsWith("~")) {
+    return raw;
+  }
+  const relative = raw.replace(/^skills[\\/]/i, "");
+  const base = agentPath(finding.agent).replace(/[\\/]+$/, "");
+  return base ? `${base}/${relative}` : relative;
+};
 
 /** 只渲染真实存在的 Agent；图标、emoji、字母缩写由 AgentGlyph 统一回退。 */
 const dots = (ids: string[] = [], size = 18) =>
@@ -147,6 +161,10 @@ const absDate = (s: Skill) => {
 
 /* ---------------- 页签 ---------------- */
 const skillTab = ref<LibTab>("mine");
+
+watch(skillTab, (tab) => {
+  if (tab !== "scan") compareTarget.value = null;
+});
 
 /* ---------------- 仓库 ---------------- */
 const filter = ref<RepoFilter>("all");
@@ -684,7 +702,7 @@ const pendingFindings = computed(() => findings.value.filter((f) => f.status !==
 
 const scanFilters = computed<{ id: ScanFilter; label: string; n: number }[]>(() => [
   { id: "all", label: "全部", n: findings.value.length },
-  { id: "new", label: "未导入", n: findings.value.filter(isNewFinding).length },
+  { id: "new", label: "未入库", n: findings.value.filter(isNewFinding).length },
   { id: "changed", label: "有变更", n: findings.value.filter(isChangedFinding).length },
   { id: "ignored", label: "忽略", n: findings.value.filter((f) => f.status === "ignored").length },
 ]);
@@ -728,7 +746,7 @@ const FIND_STATUS: Record<string, { cls: string; label: string }> = {
   new: { cls: "accent", label: "新增" },
   changed: { cls: "warn", label: "有变更" },
   missing: { cls: "danger", label: "目标缺失" },
-  unmanaged: { cls: "outline", label: "未纳管" },
+  unmanaged: { cls: "outline", label: "未入库" },
   orphan: { cls: "info", label: "未分发" },
   "source-moved": { cls: "warn", label: "源地址变更" },
 };
@@ -742,7 +760,10 @@ const formatFindingSize = (bytes?: number) => {
 };
 
 const scanAgents = async () => {
-  if (scanning.value) return;
+  if (scanning.value) {
+    scanPending.value = true;
+    return;
+  }
   scanning.value = true;
   const started = performance.now();
   try {
@@ -757,6 +778,7 @@ const scanAgents = async () => {
       id: f.id,
       agent: f.agentId,
       name: f.name,
+      slug: f.slug,
       path: f.path,
       status: f.status as FindingRow["status"],
       hash: f.hash || "",
@@ -776,6 +798,10 @@ const scanAgents = async () => {
     ui.toast(`扫描完成：${rawFindings.length} 项差异 · ${result.same} 项一致${suffix}`, errors.length ? "warn" : "ok");
   } finally {
     scanning.value = false;
+    if (scanPending.value) {
+      scanPending.value = false;
+      void scanAgents();
+    }
   }
 };
 
@@ -823,7 +849,7 @@ const findingAction = async (op: string, f: FindingRow) => {
   }
 
   if (op === "relocate" || op === "relocate-manual") {
-    const skill = vault.skills.find((item) => item.slug === f.path || item.slug === f.name);
+    const skill = vault.skills.find((item) => item.slug === findingSlug(f));
     if (!skill) {
       ui.toast("技能库里找不到对应技能，无法重新定位", "warn");
       return;
@@ -847,7 +873,7 @@ const findingAction = async (op: string, f: FindingRow) => {
     const result = await vault.adoptAgentSkill({
       agentId: f.agent,
       agentPath: agentDir.path,
-      slug: f.path,
+      slug: findingSlug(f),
       update: false,
     });
     if (!result) {
@@ -868,7 +894,7 @@ const findingAction = async (op: string, f: FindingRow) => {
     const result = await vault.importAgentSkill({
       agentId: f.agent,
       agentPath: agentDir.path,
-      slug: f.path,
+      slug: findingSlug(f),
       update,
       recordDistribution: true,
     });
@@ -881,7 +907,7 @@ const findingAction = async (op: string, f: FindingRow) => {
     return;
   }
 
-  const skill = vault.skills.find((item) => item.slug === f.path);
+  const skill = vault.skills.find((item) => item.slug === findingSlug(f));
   if (!skill) {
     ui.toast("技能库里找不到对应技能", "warn");
     return;
@@ -1017,6 +1043,10 @@ const openGroup = (g: SkillGroup) => {
 
 const openGroupPicker = () => {
   if (groupDetail.value) groupPicker.value = groupDetail.value;
+};
+
+const openGroupSkillPicker = (group: SkillGroup) => {
+  groupPicker.value = group;
 };
 
 const openGroupSkill = (skill: Skill) => {
@@ -1664,7 +1694,7 @@ const libTabs = computed(() => [
     </template>
 
     <!-- ---------------- 发现 ---------------- -->
-    <div v-else-if="skillTab === 'scan'" class="discover-pane">
+    <div v-else-if="skillTab === 'scan'" id="library-list-layer" class="discover-pane">
       <div class="discover-tip">
         <span class="discover-tip-ico"><AppIcon name="compass" :size="15" /></span>
         <div>
@@ -1709,10 +1739,10 @@ const libTabs = computed(() => [
               <span class="badge dot" :class="findingStatus(f.status).cls">{{ findingStatus(f.status).label }}</span>
               <span v-if="f.diff" class="badge diff-badge">{{ f.diff }}</span>
             </div>
-            <div class="f-sub">
+            <div class="f-sub" :title="`${agentName(f.agent)} · ${findingPath(f)} · ${f.size}`">
               {{ agentName(f.agent) }} ·
               <template v-if="f.status === 'source-moved'">旧：{{ f.from }} → 新：{{ f.to }}</template>
-              <template v-else>{{ agentPath(f.agent) }}/{{ (f.path || "").replace("skills/", "") }} · {{ f.size }}</template>
+              <template v-else>{{ findingPath(f) }} · {{ f.size }}</template>
             </div>
           </div>
           <span class="f-hash">{{ f.hash }}</span>
@@ -1811,6 +1841,13 @@ const libTabs = computed(() => [
           </div>
           <div class="grp-foot">
             <button
+              class="btn sm grp-add"
+              type="button"
+              title="添加技能到组合"
+              aria-label="添加技能到组合"
+              @click.stop="openGroupSkillPicker(g)"
+            ><AppIcon name="plus" :size="13" /> 添加</button>
+            <button
               v-if="g.agents?.length"
               class="btn primary grp-dist"
               type="button"
@@ -1863,7 +1900,6 @@ const libTabs = computed(() => [
       :group="groupDetail"
       :skills="skills"
       @close="groupDetail = null"
-      @edit="editGroup(groupDetail)"
       @add="openGroupPicker"
       @open-skill="openGroupSkill"
       @remove="removeGroupSkill"
@@ -1992,6 +2028,7 @@ const libTabs = computed(() => [
 
 /* ── 发现：说明条与可滚动结果列表 ─────────────────── */
 .discover-pane {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;

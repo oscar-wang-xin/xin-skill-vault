@@ -93,7 +93,7 @@ func TestValidateRestoreDBRejectsInvalid(t *testing.T) {
 	if err := os.WriteFile(path, []byte("not a sqlite database"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := validateRestoreDB(path); err == nil {
+	if err := validateRestoreDB(path, appdir.At(t.TempDir())); err == nil {
 		t.Fatal("expected invalid backup db to be rejected")
 	}
 }

@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -65,7 +66,7 @@ func (s *Service) ImportBackup() (ipc.RestoreResult, error) {
 	if _, err := os.Stat(filepath.Join(staging, "config.json")); err != nil {
 		return ipc.RestoreResult{}, ipc.NewError(ipc.CodeParse, "备份缺少 config.json")
 	}
-	if err := validateRestoreDB(filepath.Join(staging, "data.sqlite")); err != nil {
+	if err := validateRestoreDB(filepath.Join(staging, "data.sqlite"), s.paths); err != nil {
 		return ipc.RestoreResult{}, err
 	}
 
@@ -101,7 +102,7 @@ func applyPendingRestore(paths appdir.Paths) error {
 	}
 	pendingDB := filepath.Join(pending, "data.sqlite")
 	pendingConfig := filepath.Join(pending, "config.json")
-	if err := validateRestoreDB(pendingDB); err != nil {
+	if err := validateRestoreDB(pendingDB, paths); err != nil {
 		return err
 	}
 	newCfg, err := config.Load(pendingConfig, paths.Prompts)
@@ -124,7 +125,7 @@ func applyPendingRestore(paths appdir.Paths) error {
 	if err := fsx.CopyFile(pendingConfig, stageConfig, 0o600); err != nil {
 		return fmt.Errorf("stage restore config: %w", err)
 	}
-	if err := validateRestoreDB(stageDB); err != nil {
+	if err := validateRestoreDB(stageDB, paths); err != nil {
 		return err
 	}
 
@@ -225,7 +226,7 @@ func applyPendingRestore(paths appdir.Paths) error {
 	return nil
 }
 
-func validateRestoreDB(path string) error {
+func validateRestoreDB(path string, paths appdir.Paths) error {
 	conn, err := db.Open(path)
 	if err != nil {
 		return ipc.Wrap(ipc.CodeParse, "备份数据库无法打开", err)
@@ -241,7 +242,100 @@ func validateRestoreDB(path string) error {
 	if _, err := db.SchemaVersion(conn); err != nil {
 		return ipc.Wrap(ipc.CodeDB, "备份数据库版本读取失败", err)
 	}
+	if err := validateRestorePaths(conn, paths); err != nil {
+		return ipc.Wrap(ipc.CodeParse, "备份包含不安全的路径，已拒绝恢复", err)
+	}
 	return nil
+}
+
+func validateRestorePaths(conn *sql.DB, paths appdir.Paths) error {
+	queryPaths := func(query string) ([]string, error) {
+		rows, err := conn.Query(query)
+		if err != nil {
+			return nil, err
+		}
+		defer rows.Close()
+		var result []string
+		for rows.Next() {
+			var value string
+			if err := rows.Scan(&value); err != nil {
+				return nil, err
+			}
+			result = append(result, value)
+		}
+		return result, rows.Err()
+	}
+
+	if values, err := queryPaths("SELECT path FROM skills"); err != nil {
+		return err
+	} else {
+		for _, value := range values {
+			target := filepath.Clean(value)
+			if !filepath.IsAbs(target) || !within(paths.Skills, target) || samePath(target, paths.Skills) {
+				return fmt.Errorf("技能路径不在技能库目录内：%s", value)
+			}
+		}
+	}
+
+	for _, table := range []string{"agents", "projects"} {
+		values, err := queryPaths("SELECT path FROM " + table)
+		if err != nil {
+			return err
+		}
+		for _, value := range values {
+			target := filepath.Clean(value)
+			if !filepath.IsAbs(target) || isFilesystemRoot(target) || isSystemPath(target) ||
+				within(paths.Skills, target) || within(paths.AppDir, target) {
+				return fmt.Errorf("备份中的 %s 路径不安全：%s", table, value)
+			}
+		}
+	}
+
+	rows, err := conn.Query(`
+		SELECT sa.target_path, a.path, s.slug
+		FROM skill_agents sa
+		JOIN agents a ON a.id = sa.agent_id
+		JOIN skills s ON s.id = sa.skill_id`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var target, root, slug string
+		if err := rows.Scan(&target, &root, &slug); err != nil {
+			return err
+		}
+		clean := filepath.Clean(target)
+		if !within(filepath.Clean(root), clean) || samePath(clean, filepath.Clean(root)) ||
+			filepath.Base(clean) != slug {
+			return fmt.Errorf("Agent 分发路径不安全：%s", target)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+
+	rows, err = conn.Query(`
+		SELECT pd.target_path, p.path, s.slug
+		FROM project_distributions pd
+		JOIN projects p ON p.id = pd.project_id
+		JOIN skills s ON s.id = pd.skill_id`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var target, root, slug string
+		if err := rows.Scan(&target, &root, &slug); err != nil {
+			return err
+		}
+		clean := filepath.Clean(target)
+		if !within(filepath.Clean(root), clean) || samePath(clean, filepath.Clean(root)) ||
+			filepath.Base(clean) != slug {
+			return fmt.Errorf("项目分发路径不安全：%s", target)
+		}
+	}
+	return rows.Err()
 }
 
 func moveFileTo(src, dst string) error {

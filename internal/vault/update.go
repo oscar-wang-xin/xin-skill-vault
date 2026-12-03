@@ -3,9 +3,11 @@ package vault
 import (
 	"context"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -16,10 +18,11 @@ import (
 type updateSource struct {
 	name string
 	url  string
-	kind string // github / manifest
+	kind string // github / atom / manifest
 }
 
-// CheckUpdate 按顺序尝试 GitHub 直连、GitHub 加速前缀和自定义更新清单。
+// CheckUpdate 按顺序尝试 GitHub API、GitHub Atom 源、加速前缀和自定义更新清单。
+// Atom 源不共享 API 的匿名限流额度，API 被限流时仍能完成检查。
 func (s *Service) CheckUpdate() (ipc.UpdateInfo, error) {
 	s.beginOp()
 	defer s.endOp()
@@ -28,10 +31,12 @@ func (s *Service) CheckUpdate() (ipc.UpdateInfo, error) {
 	if repo == "" {
 		repo = strings.TrimSpace(version.ReleaseRepo)
 	}
-	sources := make([]updateSource, 0, 1+len(cfg.UpdateMirrors)+len(cfg.UpdateManifests))
+	sources := make([]updateSource, 0, 2+len(cfg.UpdateMirrors)+len(cfg.UpdateManifests))
 	if repo != "" {
 		direct := "https://api.github.com/repos/" + repo + "/releases/latest"
 		sources = append(sources, updateSource{name: "GitHub", url: direct, kind: "github"})
+		atom := "https://github.com/" + repo + "/releases.atom"
+		sources = append(sources, updateSource{name: "GitHub Atom", url: atom, kind: "atom"})
 		for i, prefix := range cfg.UpdateMirrors {
 			prefix = strings.TrimSpace(prefix)
 			if prefix == "" {
@@ -91,9 +96,12 @@ func (s *Service) CheckUpdate() (ipc.UpdateInfo, error) {
 func (s *Service) checkUpdateSource(ctx context.Context, source updateSource) (ipc.UpdateInfo, error) {
 	var info ipc.UpdateInfo
 	var err error
-	if source.kind == "manifest" {
+	switch source.kind {
+	case "manifest":
 		info, err = s.checkManifestAt(ctx, source.url)
-	} else {
+	case "atom":
+		info, err = s.checkUpdateAtomAt(ctx, source.url)
+	default:
 		info, err = s.checkUpdateAt(ctx, source.url)
 	}
 	if err == nil {
@@ -217,6 +225,98 @@ func (s *Service) checkUpdateAt(ctx context.Context, url string) (ipc.UpdateInfo
 	info.PublishedAt = release.PublishedAt
 	info.HasUpdate = compareVersions(info.Latest, info.Current) > 0
 	return info, nil
+}
+
+// checkUpdateAtomAt 读取 GitHub Releases Atom 源。该接口不消耗 REST API 的匿名额度，
+// 用于 API 被限流或临时不可用时兜底。Atom 不提供资产列表，按发布约定构造 Windows 安装包地址。
+func (s *Service) checkUpdateAtomAt(ctx context.Context, feedURL string) (ipc.UpdateInfo, error) {
+	info := ipc.UpdateInfo{Current: version.AppVersion, CheckedAt: time.Now().UTC().Format(time.RFC3339)}
+	client := &http.Client{Timeout: 10 * time.Second}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, feedURL, nil)
+	if err != nil {
+		return info, ipc.Wrap(ipc.CodeInvalidArg, "创建更新请求失败", err)
+	}
+	req.Header.Set("Accept", "application/atom+xml")
+	req.Header.Set("User-Agent", "XinSkillVault/"+version.AppVersion)
+	resp, err := client.Do(req)
+	if err != nil {
+		return info, ipc.Wrap(ipc.CodeDownload, "检查更新失败", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return info, nil
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return info, ipc.NewError(ipc.CodeDownload, fmt.Sprintf("检查更新失败：HTTP %d", resp.StatusCode))
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return info, ipc.Wrap(ipc.CodeDownload, "读取更新信息失败", err)
+	}
+	tag, pageURL, published, err := parseAtomRelease(body, feedURL)
+	if err != nil {
+		return info, ipc.Wrap(ipc.CodeParse, "解析更新信息失败", err)
+	}
+	if tag == "" {
+		return info, nil
+	}
+	info.Latest = tag
+	info.URL = pageURL
+	info.PublishedAt = published
+	info.HasUpdate = compareVersions(tag, version.AppVersion) > 0
+	if info.HasUpdate {
+		assetVersion := strings.TrimPrefix(tag, "v")
+		info.AssetName = "xinskillvault-" + assetVersion + "-system-setup.exe"
+		repoBase := strings.TrimSuffix(feedURL, "/releases.atom")
+		info.DownloadURL = repoBase + "/releases/download/" + url.PathEscape(tag) + "/" + info.AssetName
+	}
+	return info, nil
+}
+
+type atomFeed struct {
+	Entries []atomEntry `xml:"entry"`
+}
+
+type atomEntry struct {
+	ID      string     `xml:"id"`
+	Title   string     `xml:"title"`
+	Updated string     `xml:"updated"`
+	Links   []atomLink `xml:"link"`
+}
+
+type atomLink struct {
+	Rel  string `xml:"rel,attr"`
+	Href string `xml:"href,attr"`
+}
+
+func parseAtomRelease(body []byte, feedURL string) (tag, pageURL, published string, err error) {
+	var feed atomFeed
+	if err := xml.Unmarshal(body, &feed); err != nil {
+		return "", "", "", err
+	}
+	if len(feed.Entries) == 0 {
+		return "", "", "", nil
+	}
+	entry := feed.Entries[0]
+	published = strings.TrimSpace(entry.Updated)
+	for _, link := range entry.Links {
+		if link.Rel != "alternate" || !strings.Contains(link.Href, "/releases/tag/") {
+			continue
+		}
+		pageURL = link.Href
+		if parsed, parseErr := url.Parse(link.Href); parseErr == nil {
+			tag = parsed.Path[strings.LastIndex(parsed.Path, "/")+1:]
+		}
+		break
+	}
+	if tag == "" && strings.Contains(entry.ID, "/releases/tag/") {
+		tag = entry.ID[strings.LastIndex(entry.ID, "/")+1:]
+	}
+	if pageURL == "" && tag != "" {
+		base := strings.TrimSuffix(feedURL, "/releases.atom")
+		pageURL = base + "/releases/tag/" + url.PathEscape(tag)
+	}
+	return tag, pageURL, published, nil
 }
 
 // chooseReleaseAsset 选择 Windows 安装包；优先 setup/installer，再退到任意 exe/msi。

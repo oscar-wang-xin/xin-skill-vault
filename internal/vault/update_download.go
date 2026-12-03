@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -20,14 +21,30 @@ import (
 
 const maxUpdateSize = 200 << 20
 
+func isUpdateURL(raw string) bool {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" || parsed.User != nil {
+		return false
+	}
+	switch strings.ToLower(parsed.Scheme) {
+	case "https":
+		return true
+	case "http":
+		host := strings.ToLower(parsed.Hostname())
+		return host == "localhost" || host == "127.0.0.1" || host == "::1"
+	default:
+		return false
+	}
+}
+
 // DownloadUpdate 把更新安装包下载到应用数据目录，调用方再决定是否运行。
 func (s *Service) DownloadUpdate(req ipc.DownloadUpdateRequest) (ipc.DownloadedUpdate, error) {
 	s.beginOp()
 	defer s.endOp()
 	var result ipc.DownloadedUpdate
 	raw := strings.TrimSpace(req.URL)
-	if !strings.HasPrefix(raw, "https://") && !strings.HasPrefix(raw, "http://") {
-		return result, ipc.NewError(ipc.CodeInvalidArg, "更新地址只允许 http/https")
+	if !isUpdateURL(raw) {
+		return result, ipc.NewError(ipc.CodeInvalidArg, "更新地址必须使用 HTTPS（本机测试地址除外）")
 	}
 	name := safeUpdateName(req.Name)
 	if name == "" {
@@ -48,13 +65,28 @@ func (s *Service) DownloadUpdate(req ipc.DownloadUpdateRequest) (ipc.DownloadedU
 		return result, ipc.Wrap(ipc.CodeInvalidArg, "创建下载请求失败", err)
 	}
 	request.Header.Set("User-Agent", "XinSkillVault/"+version.AppVersion)
-	response, err := http.DefaultClient.Do(request)
+	client := &http.Client{
+		Timeout: 60 * time.Second,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return fmt.Errorf("重定向次数过多")
+			}
+			if !isUpdateURL(req.URL.String()) {
+				return fmt.Errorf("重定向到了不安全的更新地址")
+			}
+			return nil
+		},
+	}
+	response, err := client.Do(request)
 	if err != nil {
 		return result, ipc.Wrap(ipc.CodeDownload, "下载更新失败", err)
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
 		return result, ipc.NewError(ipc.CodeDownload, fmt.Sprintf("下载更新失败：HTTP %d", response.StatusCode))
+	}
+	if response.ContentLength > maxUpdateSize {
+		return result, ipc.NewError(ipc.CodeDownload, "更新包超过 200 MB，已拒绝")
 	}
 
 	part, err := os.CreateTemp(dir, ".update-*.part")
