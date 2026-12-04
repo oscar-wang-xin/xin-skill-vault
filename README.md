@@ -69,6 +69,95 @@
 - 分发使用链接或复制，删除时只处理 Agent 侧内容，不改技能库源文件。
 - 支持修复失效链接，并保留 Agent 目录的实际状态。
 
+#### 可自动扫描的 Agent（共 81 个）
+
+下列目录是首次启动和「扫描本机」时检查的内置清单，定义在 `internal/agents/entries.go`。`~` 在 Windows 下展开为 `%USERPROFILE%`；Cherry Studio 如果修改过 userData，会从 `~/.cherrystudio/boot-config.json` 解析实际路径。可以在「设置 → Agent」中启用、停用或修改路径，也可以添加自定义 Agent。
+
+| Agent | 默认技能目录 |
+| --- | --- |
+| Claude Code (`claude-code`) | `~/.claude/skills` |
+| Codex CLI (`codex`) | `~/.codex/skills` |
+| OpenCode (`opencode`) | `~/.config/opencode/skills` |
+| Cursor (`cursor`) | `~/.cursor/skills` |
+| Windsurf (`windsurf`) | `~/.codeium/windsurf/skills` |
+| Gemini CLI (`gemini-cli`) | `~/.gemini/skills` |
+| GitHub Copilot (`copilot`) | `~/.copilot/skills` |
+| Cline (`cline`) | `~/.cline/skills` |
+| Roo Code (`roo-code`) | `~/.roo/skills` |
+| Continue (`continue`) | `~/.continue/skills` |
+| Aider (`aider`) | `~/.aider/skills` |
+| Zed (`zed`) | `~/.config/zed/skills` |
+| Amp (`amp`) | `~/.amp/skills` |
+| Goose (`goose`) | `~/.config/goose/skills` |
+| OpenHands (`openhands`) | `~/.openhands/skills` |
+| Qwen Code (`qwen`) | `~/.qwen/skills` |
+| Kimi CLI（月之暗面） (`kimi`) | `~/.kimi/skills` |
+| iFlow CLI (`iflow`) | `~/.iflow/skills` |
+| Crush (`crush`) | `~/.config/crush/skills` |
+| Factory Droid (`droid`) | `~/.factory/skills` |
+| Kiro (`kiro`) | `~/.kiro/skills` |
+| Trae (`trae`) | `~/.trae/skills` |
+| Augment Code (`augment`) | `~/.augment/skills` |
+| Sourcegraph Cody (`cody`) | `~/.cody/skills` |
+| Tabnine (`tabnine`) | `~/.tabnine/skills` |
+| JetBrains AI (`jetbrains-ai`) | `~/.jb-ai/skills` |
+| Neovim (`neovim`) | `~/.config/nvim/skills` |
+| Mistral Code (`mistral`) | `~/.mistral/skills` |
+| DeepSeek CLI (`deepseek`) | `~/.deepseek/skills` |
+| Ollama (`ollama`) | `~/.ollama/skills` |
+| LM Studio (`lmstudio`) | `~/.lmstudio/skills` |
+| Jan (`jan`) | `~/.jan/skills` |
+| Hugging Face CLI (`huggingface`) | `~/.huggingface/skills` |
+| Replit Agent (`replit`) | `~/.replit/skills` |
+| Void (`void`) | `~/.void/skills` |
+| PearAI (`pearai`) | `~/.pearai/skills` |
+| CodeGeeX (`codegeex`) | `~/.codegeex/skills` |
+| Tabby (`tabby`) | `~/.tabby/skills` |
+| Refact.ai (`refact`) | `~/.refact/skills` |
+| Codeium (legacy) (`codeium`) | `~/.codeium/skills` |
+| Magpie (`magpie`) | `~/.config/magpie/library` |
+| T3 Code (`t3code`) | `~/.t3code/skills` |
+| Orca (`orca`) | `~/.orca/skills` |
+| 通义灵码 Lingma (`lingma`) | `~/.lingma/skills` |
+| 文心快码 Comate (`comate`) | `~/.comate/skills` |
+| 讯飞星火 iFlyCode (`iflycode`) | `~/.iflycode/skills` |
+| 华为 CodeArts (`codearts`) | `~/.codearts/skills` |
+| Qoder (`qoder`) | `~/.qoder/skills` |
+| 豆包 MarsCode (`marscode`) | `~/.marscode/skills` |
+| 智谱 Z.ai GLM (`zai`) | `~/.zai/skills` |
+| MiniMax Agent (`minimax`) | `~/.minimax/skills` |
+| 阶跃 StepFun (`stepfun`) | `~/.stepfun/skills` |
+| 商汤 SenseNova (`sensenova`) | `~/.sensenova/skills` |
+| 零一万物 Yi (`yi`) | `~/.yi/skills` |
+| Grok Build (`grok`) | `~/.grok/skills` |
+| Warp (`warp`) | `~/.warp/skills` |
+| Kilo Code (`kilo`) | `~/.kilocode/skills` |
+| Mistral Vibe (`vibe`) | `~/.vibe/skills` |
+| Devin (`devin`) | `~/.config/devin/skills` |
+| Google Jules (`jules`) | `~/.jules/skills` |
+| Amazon Q Developer (`amazonq`) | `~/.aws/amazonq/skills` |
+| Plandex (`plandex`) | `~/.plandex/skills` |
+| Codebuff (`codebuff`) | `~/.codebuff/skills` |
+| Open Interpreter (`interpreter`) | `~/.open-interpreter/skills` |
+| SWE-agent (`sweagent`) | `~/.swe-agent/skills` |
+| JetBrains Junie (`junie`) | `~/.junie/skills` |
+| Helix (`helix`) | `~/.config/helix/skills` |
+| Emacs (gptel) (`emacs`) | `~/.emacs.d/skills` |
+| Firebase Studio (`firebase`) | `~/.idx/skills` |
+| Wave Terminal (`wave`) | `~/.waveterm/skills` |
+| Zencoder (`zencoder`) | `~/.zencoder/skills` |
+| Qodo (`qodo`) | `~/.qodo/skills` |
+| 百川智能 Baichuan (`baichuan`) | `~/.baichuan/skills` |
+| 面壁 MiniCPM (`minicpm`) | `~/.minicpm/skills` |
+| 腾讯云 AI 代码助手 (`tencent-ai`) | `~/.tencentai/skills` |
+| Alma (`alma`) | `~/.config/alma/skills` |
+| WorkBuddy (`workbuddy`) | `~/.workbuddy/skills` |
+| DeepSeek Harness (`dsh`) | `~/.dsh/skills` |
+| CodeBuddy (`codebuddy`) | `~/.codebuddy/skills` |
+| Cherry Studio (`cherry`) | `%APPDATA%/CherryStudio/Data/Skills` |
+| Universal (`agents`) | `~/.agents/skills` |
+
+
 ### 市场与网址安装
 
 - 安装、更新、卸载全部走真实后端，不提供演示成功状态。

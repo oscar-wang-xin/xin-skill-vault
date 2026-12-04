@@ -69,6 +69,95 @@ Screenshots come from the running desktop app; the data shown is illustrative.
 - Distribute with links or copies. Removing an agent copy never modifies the vault source.
 - Repair invalid links while preserving the actual state of each agent directory.
 
+#### Auto-detected agents (81)
+
+These are the built-in directories checked on first launch and by **Scan this machine**, defined in `internal/agents/entries.go`. On Windows, `~` expands to `%USERPROFILE%`. If Cherry Studio has a custom userData path, the actual directory is resolved from `~/.cherrystudio/boot-config.json`. Enable, disable, or edit a path in **Settings → Agents**, or add a custom agent.
+
+| Agent | Default skill directory |
+| --- | --- |
+| Claude Code (`claude-code`) | `~/.claude/skills` |
+| Codex CLI (`codex`) | `~/.codex/skills` |
+| OpenCode (`opencode`) | `~/.config/opencode/skills` |
+| Cursor (`cursor`) | `~/.cursor/skills` |
+| Windsurf (`windsurf`) | `~/.codeium/windsurf/skills` |
+| Gemini CLI (`gemini-cli`) | `~/.gemini/skills` |
+| GitHub Copilot (`copilot`) | `~/.copilot/skills` |
+| Cline (`cline`) | `~/.cline/skills` |
+| Roo Code (`roo-code`) | `~/.roo/skills` |
+| Continue (`continue`) | `~/.continue/skills` |
+| Aider (`aider`) | `~/.aider/skills` |
+| Zed (`zed`) | `~/.config/zed/skills` |
+| Amp (`amp`) | `~/.amp/skills` |
+| Goose (`goose`) | `~/.config/goose/skills` |
+| OpenHands (`openhands`) | `~/.openhands/skills` |
+| Qwen Code (`qwen`) | `~/.qwen/skills` |
+| Kimi CLI (Moonshot AI) (`kimi`) | `~/.kimi/skills` |
+| iFlow CLI (`iflow`) | `~/.iflow/skills` |
+| Crush (`crush`) | `~/.config/crush/skills` |
+| Factory Droid (`droid`) | `~/.factory/skills` |
+| Kiro (`kiro`) | `~/.kiro/skills` |
+| Trae (`trae`) | `~/.trae/skills` |
+| Augment Code (`augment`) | `~/.augment/skills` |
+| Sourcegraph Cody (`cody`) | `~/.cody/skills` |
+| Tabnine (`tabnine`) | `~/.tabnine/skills` |
+| JetBrains AI (`jetbrains-ai`) | `~/.jb-ai/skills` |
+| Neovim (`neovim`) | `~/.config/nvim/skills` |
+| Mistral Code (`mistral`) | `~/.mistral/skills` |
+| DeepSeek CLI (`deepseek`) | `~/.deepseek/skills` |
+| Ollama (`ollama`) | `~/.ollama/skills` |
+| LM Studio (`lmstudio`) | `~/.lmstudio/skills` |
+| Jan (`jan`) | `~/.jan/skills` |
+| Hugging Face CLI (`huggingface`) | `~/.huggingface/skills` |
+| Replit Agent (`replit`) | `~/.replit/skills` |
+| Void (`void`) | `~/.void/skills` |
+| PearAI (`pearai`) | `~/.pearai/skills` |
+| CodeGeeX (`codegeex`) | `~/.codegeex/skills` |
+| Tabby (`tabby`) | `~/.tabby/skills` |
+| Refact.ai (`refact`) | `~/.refact/skills` |
+| Codeium (legacy) (`codeium`) | `~/.codeium/skills` |
+| Magpie (`magpie`) | `~/.config/magpie/library` |
+| T3 Code (`t3code`) | `~/.t3code/skills` |
+| Orca (`orca`) | `~/.orca/skills` |
+| Lingma (`lingma`) | `~/.lingma/skills` |
+| Comate (`comate`) | `~/.comate/skills` |
+| iFlyCode (`iflycode`) | `~/.iflycode/skills` |
+| CodeArts (`codearts`) | `~/.codearts/skills` |
+| Qoder (`qoder`) | `~/.qoder/skills` |
+| MarsCode (`marscode`) | `~/.marscode/skills` |
+| Z.ai GLM (`zai`) | `~/.zai/skills` |
+| MiniMax Agent (`minimax`) | `~/.minimax/skills` |
+| StepFun (`stepfun`) | `~/.stepfun/skills` |
+| SenseNova (`sensenova`) | `~/.sensenova/skills` |
+| Yi (`yi`) | `~/.yi/skills` |
+| Grok Build (`grok`) | `~/.grok/skills` |
+| Warp (`warp`) | `~/.warp/skills` |
+| Kilo Code (`kilo`) | `~/.kilocode/skills` |
+| Mistral Vibe (`vibe`) | `~/.vibe/skills` |
+| Devin (`devin`) | `~/.config/devin/skills` |
+| Google Jules (`jules`) | `~/.jules/skills` |
+| Amazon Q Developer (`amazonq`) | `~/.aws/amazonq/skills` |
+| Plandex (`plandex`) | `~/.plandex/skills` |
+| Codebuff (`codebuff`) | `~/.codebuff/skills` |
+| Open Interpreter (`interpreter`) | `~/.open-interpreter/skills` |
+| SWE-agent (`sweagent`) | `~/.swe-agent/skills` |
+| JetBrains Junie (`junie`) | `~/.junie/skills` |
+| Helix (`helix`) | `~/.config/helix/skills` |
+| Emacs (gptel) (`emacs`) | `~/.emacs.d/skills` |
+| Firebase Studio (`firebase`) | `~/.idx/skills` |
+| Wave Terminal (`wave`) | `~/.waveterm/skills` |
+| Zencoder (`zencoder`) | `~/.zencoder/skills` |
+| Qodo (`qodo`) | `~/.qodo/skills` |
+| Baichuan (`baichuan`) | `~/.baichuan/skills` |
+| MiniCPM (`minicpm`) | `~/.minicpm/skills` |
+| Tencent Cloud AI Code Assistant (`tencent-ai`) | `~/.tencentai/skills` |
+| Alma (`alma`) | `~/.config/alma/skills` |
+| WorkBuddy (`workbuddy`) | `~/.workbuddy/skills` |
+| DeepSeek Harness (`dsh`) | `~/.dsh/skills` |
+| CodeBuddy (`codebuddy`) | `~/.codebuddy/skills` |
+| Cherry Studio (`cherry`) | `%APPDATA%/CherryStudio/Data/Skills` |
+| Universal (`agents`) | `~/.agents/skills` |
+
+
 ### Market and URL installs
 
 - Install, update, and uninstall operations use the real backend; there is no simulated success state.
