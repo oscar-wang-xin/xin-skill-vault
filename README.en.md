@@ -42,9 +42,9 @@
 
 ## Screenshots
 
-| Skill vault | Agents | Market |
+| Skill vault | Agents | Resources |
 |:---:|:---:|:---:|
-| ![Skill vault](docs/screenshots/library.png) | ![Agents](docs/screenshots/agent.png) | ![Market](docs/screenshots/market.png) |
+| ![Skill vault](docs/screenshots/library.png) | ![Agents](docs/screenshots/agent.png) | ![Resources](docs/screenshots/market.png) |
 
 Screenshots come from the running desktop app; the data shown is illustrative.
 
@@ -54,7 +54,7 @@ Screenshots come from the running desktop app; the data shown is illustrative.
 |:---|:---|
 | **Skill vault** | Scans local skill directories and reads `SKILL.md`, versions, tags, and content fingerprints; supports enable/disable, search, filtering, sorting, tags, groups, and batch actions. |
 | **Agent distribution** | Manages built-in and custom agent directories, distinguishes linked, copied, unmanaged, disconnected, and invalid links; supports importing, repairing, enabling/disabling, and removing agent copies. |
-| **Market** | Ships with `skills.sh` and supports custom static `index.json` sources; shows descriptions, installs, stars, and versions, with search, filtering, card/list views, and real installs. |
+| **Resources** | Two tabs: **Market** and **Recommended**. Market ships with `skills.sh` and supports custom static `index.json` sources, with descriptions, installs, stars, versions, search, filtering, card/list views, and real installs. Recommended reads a remote curated feed. |
 | **Prompts & projects** | Prompts support hierarchical categories, tags, version history, and Markdown preview; projects connect agents and skills with diffing, batch sync, backup, and trash. |
 
 ### Skill vault
@@ -63,6 +63,7 @@ Screenshots come from the running desktop app; the data shown is illustrative.
 - Disabled skills move to `.disabled/`; the trash supports restore and permanent removal.
 - Inspect SKILL.md, version history, notes, and source URLs.
 - Groups support tags, icons, and colors. Open a group card to inspect its skills, open a skill drawer, remove members, or add multiple skills from a picker.
+- Star any skill to add it to **Favorites**; click the star again to remove it from the list.
 
 ### Agent distribution
 
@@ -158,50 +159,43 @@ These are the built-in directories checked on first launch and by **Scan this ma
 | Universal (`agents`) | `~/.agents/skills` |
 
 
-### Market and URL installs
+### Resources: market and recommendations
 
 - Install, update, and uninstall operations use the real backend; there is no simulated success state.
 - Install from GitHub repositories, skill directories, `SKILL.md` files, or ZIP URLs.
 - The skill vault toolbar supports repeated URL installs. Closing the dialog does not cancel an install, and a failed install leaves a red dot on the button.
 - Background refresh keeps market lists and details current; the default interval is 30 minutes and can be changed in Settings.
+- The **Recommended** tab loads a remote recommendation feed and shows cards with title, summary, reason, tags, version, and update date. The feed is cached at `~/.xin-skill-vault/recommend.json`; see [recommendation feed](docs/recommend.md) for the format.
+- Sections are switched with pill tabs at the top, with market and recommendations each in their own panel. The market toolbar uses two rows, and its right-hand actions collapse into icons on narrow windows.
+- Skills can be starred as favorites and collected under the **Favorites** filter. The detail dialog accepts a note, and hovering a card or list row shows that note. Favorites and notes are stored locally per item.
+- Installed market skills are compared against the last commit that touched that skill's folder upstream. A difference marks the skill as updatable, and updating replaces the vault copy while the previous version moves to the trash.
+- When a skill with the same name but a different origin already exists, the app asks whether to overwrite or keep both. Keeping both stores the new one as `<skill>_<source>` so neither is affected.
 
 ### Update notices
 
 The skill vault checks enabled market sources on first open and on manual refresh. Skills with a newer version show a clickable **Update** badge that installs the new version directly.
 
+The app also checks for its own updates on startup. When one is available, a notice appears in the lower-right corner and a new-version badge appears beside the version on Overview. Windows can download, quit, and install after confirmation; macOS and Linux open the matching Release download page.
+
 ## Install
 
-v0.2.7 ships Windows, macOS, and Linux builds.
+v0.2.8 ships Windows x64 builds.
 
-Download the package for the target platform from [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases):
+Download the installer from [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases):
 
 | Platform | Package | Notes |
 |:---|:---|:---|
-| Windows x64 | `xinskillvault-0.2.7-system-setup.exe` | System-wide installation; administrator rights required |
-| Windows x64 | `xinskillvault-0.2.7-user-setup.exe` | Per-user installation; no administrator rights required |
-| macOS 12+ | `xinskillvault-0.2.7-macos-arm64.zip` | Apple Silicon |
-| macOS 12+ | `xinskillvault-0.2.7-macos-amd64.zip` | Intel |
-| Linux x64 | `xinskillvault-0.2.7-linux-amd64.deb` | Debian / Ubuntu |
-| Linux x64 | `xinskillvault-0.2.7-linux-amd64.tar.gz` | Portable archive |
+| Windows x64 | `xinskillvault-0.2.8-system-setup.exe` | System-wide installation; administrator rights required |
+| Windows x64 | `xinskillvault-0.2.8-user-setup.exe` | Per-user installation; no administrator rights required |
 
-On macOS, unzip the archive and move `Xin Skill Vault.app` to Applications. The build is unsigned and not notarized. If macOS blocks the first launch, run:
-
-```bash
-xattr -dr com.apple.quarantine "/Applications/Xin Skill Vault.app"
-```
-
-On Linux, install GTK4 and WebKitGTK 6.0. The `.deb` declares the dependencies; the `.tar.gz` requires the runtime libraries to be installed separately.
-
-> The packages are not code-signed. Windows SmartScreen may warn about an unknown publisher. Verify the download source and SHA-256 before running the installer.
-
-Requirements: Windows 10/11 x64, macOS 12+, or Linux x64 with GTK4 and WebKitGTK 6.0. On first launch the app creates its data directory, but it does not create or modify existing skills under `~/.xin/skills`.
+Requirements: Windows 10/11 x64. On first launch the app creates its data directory, but it does not create or modify existing skills under `~/.xin/skills`.
 
 ## Quick start
 
 1. Open **Settings → Agents** and confirm the agent directories to manage.
 2. Open **Skill Vault** and scan or add local skills.
 3. Open **Agents** and import or distribute skills to the target agent directories.
-4. Open **Market** to search for and install new skills; return to the vault to inspect them.
+4. Open **Resources → Market** to search for and install new skills; return to the vault to inspect them.
 5. Use **Settings → Data & Backup** for migration or backups.
 
 The interface supports Simplified Chinese and English. Switch languages in **Settings → General → Language**; the change applies immediately.
@@ -307,7 +301,7 @@ Most project documentation is currently written in Simplified Chinese.
 - [Static market format](docs/market-index.md)
 - [Update source format](docs/update-sources.md)
 - [Changelog](CHANGELOG.md)
-- [v0.2.7 release notes](docs/releases/v0.2.7.md)
+- [v0.2.8 release notes](docs/releases/v0.2.8.md)
 - [Older release notes](docs/releases/v0.2.5.md)
 - [Security policy](SECURITY.md)
 

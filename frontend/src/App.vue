@@ -6,26 +6,32 @@ import { useRoute, useRouter } from "vue-router";
 import { routes } from "@/router";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
-import { checkUpdate, getAppConfig, openPath, resolveClose, saveAppConfig } from "@/services/vault";
+import { getAppConfig, openPath, resolveClose, saveAppConfig } from "@/services/vault";
 import { marketSources } from "@/lib/market-sources";
 import { setLocale } from "@/lib/i18n";
 import { VAULT_ROOT } from "@/lib/paths";
 import { APP_META } from "@/lib/app-meta";
 import { onVaultChanged } from "@/lib/vault-events";
+import { installDialogGuard } from "@/lib/dialog-guard";
+import { useUpdateStore } from "@/stores/updates";
 import { brandTile, rocket } from "@/lib/icons";
 import AppIcon from "@/components/AppIcon.vue";
 import CommandPalette from "@/components/CommandPalette.vue";
 import DistributeModal from "@/components/DistributeModal.vue";
 import ToastStack from "@/components/ToastStack.vue";
-import ConfirmDialog from "@/components/ConfirmDialog.vue";
+import ConfirmDialog from "@/components/ConfirmDialog.vue"
+import ChoiceDialog from "@/components/ChoiceDialog.vue";
 import BatchProgressModal from "@/components/BatchProgressModal.vue";
 import PromptDialog from "@/components/PromptDialog.vue";
 import AppTooltip from "@/components/AppTooltip.vue";
+import UpdateModal from "@/components/UpdateModal.vue";
+import UpdateNotice from "@/components/UpdateNotice.vue";
 
 const route = useRoute();
 const router = useRouter();
 const ui = useUiStore();
 const vault = useVault();
+const updates = useUpdateStore();
 vault.seedSampleData();
 
 // 详情抽屉是全局选中态；切页后必须清掉，否则下一页会继续渲染上一个页面的技能。
@@ -337,7 +343,10 @@ const onKey = (e: KeyboardEvent) => {
   }
 };
 
+let removeDialogGuard = () => {};
 onMounted(() => {
+  updates.init();
+  removeDialogGuard = installDialogGuard();
   offCloseRequest = Events.On("app:close-request", () => {
     if (closeAskOpen.value) return;
     closeAskOpen.value = true;
@@ -355,10 +364,10 @@ onMounted(() => {
     if (cfg.density === "compact" || cfg.density === "cozy" || cfg.density === "roomy") ui.applyDensity(cfg.density);
     if (cfg.fontSize === 12 || cfg.fontSize === 13 || cfg.fontSize === 14) ui.applyFontSize(cfg.fontSize);
     ui.applyMotion(cfg.motion);
+    ui.applyDialogMode(cfg.dialogMode === "backdrop" ? "backdrop" : "modal");
     void vault.refreshPromptCount();
     if (!cfg.autoCheckUpdate || (!cfg.updateRepo && !cfg.updateMirrors?.length && !cfg.updateManifests?.length && !APP_META.releases)) return;
-    const info = await checkUpdate();
-    if (info?.hasUpdate) ui.toast(`发现新版本 ${info.latest}，可在设置 → 关于查看`, "info");
+    void updates.check();
   })();
 });
 let unsubscribeVault = () => {};
@@ -372,6 +381,8 @@ onBeforeUnmount(() => {
   window.removeEventListener("pointermove", onSidebarPointerMove);
   window.removeEventListener("pointerup", stopSidebarResize);
   clearEgg();
+  removeDialogGuard();
+  updates.dispose();
   unsubscribeVault();
 });
 </script>
@@ -504,7 +515,10 @@ onBeforeUnmount(() => {
     <AppTooltip />
     <DistributeModal />
     <ToastStack />
+    <UpdateNotice />
+    <UpdateModal />
     <ConfirmDialog />
+    <ChoiceDialog />
     <BatchProgressModal />
     <PromptDialog />
 

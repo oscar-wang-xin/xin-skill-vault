@@ -37,7 +37,7 @@ export const routes = [
     path: "/market",
     name: "market",
     component: () => import("@/views/MarketView.vue"),
-    meta: { title: "市场", icon: "market", group: "工作区", shortcut: "G M" },
+    meta: { title: "资源", icon: "market", group: "工作区", shortcut: "G M" },
   },
   {
     path: "/projects",

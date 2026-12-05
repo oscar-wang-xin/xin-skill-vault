@@ -12,9 +12,10 @@ import (
 
 // GetMarketSources 返回配置里的市场源副本。
 func (s *Service) GetMarketSources() []ipc.MarketSourceDTO {
+	cfg := s.configSnapshot()
 	s.cfgMu.Lock()
 	defer s.cfgMu.Unlock()
-	return marketSourcesDTO(s.cfg.MarketSources)
+	return marketSourcesDTO(cfg.MarketSources)
 }
 
 func marketSourcesDTO(sources []config.MarketSource) []ipc.MarketSourceDTO {
@@ -40,13 +41,15 @@ func (s *Service) SetMarketSources(sources []ipc.MarketSourceDTO) ([]ipc.MarketS
 		}
 	}()
 	defer s.endOp()
+	// 写入前在锁内取当前配置，避免读到别人的半成品。
+	cfg := s.cfg
 	if len(sources) > 20 {
 		return nil, ipc.NewError(ipc.CodeInvalidArg, "市场源最多 20 个")
 	}
 	seen := make(map[string]bool, len(sources))
-	previousByID := make(map[string]config.MarketSource, len(s.cfg.MarketSources))
-	previousByURL := make(map[string]config.MarketSource, len(s.cfg.MarketSources))
-	for _, src := range s.cfg.MarketSources {
+	previousByID := make(map[string]config.MarketSource, len(cfg.MarketSources))
+	previousByURL := make(map[string]config.MarketSource, len(cfg.MarketSources))
+	for _, src := range cfg.MarketSources {
 		previousByID[src.ID] = src
 		previousByURL[src.URL] = src
 	}
@@ -82,7 +85,6 @@ func (s *Service) SetMarketSources(sources []ipc.MarketSourceDTO) ([]ipc.MarketS
 			Enabled: src.Enabled, Priority: i + 1, LastSync: lastSync,
 		})
 	}
-	cfg := s.cfg
 	cfg.MarketSources = next
 	if err := config.Save(s.paths.ConfigFile, cfg); err != nil {
 		return nil, ipc.Wrap(ipc.CodeIO, "保存市场源失败", err)

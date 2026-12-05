@@ -207,6 +207,12 @@ export interface AppConfigDTO {
     "backupKeep"?: number;
     "logRetentionDays": number;
     "agentImportMode"?: string;
+
+    /**
+     * modal / backdrop
+     */
+    "dialogMode": string;
+    "recommendUrl"?: string;
     "updateRepo"?: string;
     "updateMirrors"?: string[] | null;
     "updateManifests"?: string[] | null;
@@ -222,6 +228,18 @@ export interface AuditDTO {
     "skillId"?: string;
     "agentId"?: string;
     "detail"?: string;
+}
+
+/**
+ * BackfillUpstreamResult 汇总一次上游信息回填。
+ */
+export interface BackfillUpstreamResult {
+    /**
+     * Total 是检查过的技能数，Updated 是补齐了的，Skipped 是推不出上游的。
+     */
+    "total": number;
+    "updated": number;
+    "skipped": string[] | null;
 }
 
 /**
@@ -459,6 +477,12 @@ export interface InstallArchiveRequest {
      */
     "source": string;
     "update": boolean;
+
+    /**
+     * Resolve 处理同名冲突的方式：overwrite 覆盖库里的同名技能（旧版进回收站），
+     * suffix 并存到带来源后缀的目录。留空表示遇到冲突就报错，由前端询问用户。
+     */
+    "resolve"?: string;
 }
 
 /**
@@ -484,6 +508,11 @@ export interface InstallURLRequest {
     "version": string;
     "sourceUrl": string;
     "update": boolean;
+
+    /**
+     * Resolve 同名冲突的处理方式，含义同 InstallArchiveRequest.Resolve。
+     */
+    "resolve"?: string;
 }
 
 /**
@@ -564,6 +593,11 @@ export interface MarketItemDTO {
     "downloadUrl"?: string;
     "homepage"?: string;
     "installs": number;
+
+    /**
+     * Stars 来自详情缓存；列表接口本身不返回该字段。
+     */
+    "stars"?: number;
     "official"?: boolean;
     "tags": string[] | null;
 }
@@ -601,6 +635,72 @@ export interface MarketSourceDTO {
     "enabled": boolean;
     "priority": number;
     "lastSync"?: string;
+}
+
+/**
+ * MarketUpdateDTO 是单个技能的检查结果。
+ */
+export interface MarketUpdateDTO {
+    "slug": string;
+    "repo": string;
+
+    /**
+     * Commit 是上游该目录当前的提交 SHA。
+     */
+    "commit"?: string;
+    "date"?: string;
+
+    /**
+     * Message 是这次提交说明的第一行。
+     */
+    "message"?: string;
+    "url"?: string;
+    "hasUpdate": boolean;
+
+    /**
+     * 仓库或目录查不到
+     */
+    "unavailable"?: boolean;
+}
+
+/**
+ * MarketUpdateRepo 是一条待检查的技能。
+ */
+export interface MarketUpdateRepo {
+    "slug": string;
+    "repo": string;
+
+    /**
+     * Path 是技能在仓库里的目录，GitHub 按它只查这一个目录的历史。
+     */
+    "path"?: string;
+
+    /**
+     * Ref 是分支或 tag，留空表示默认分支。
+     */
+    "ref"?: string;
+
+    /**
+     * Commit 是安装时记录的提交 SHA，与上游不同即为有更新。
+     */
+    "commit"?: string;
+}
+
+/**
+ * MarketUpdateRequest 询问哪些技能在上游有更新。
+ *
+ * 判定不用版本号：skills.sh 的列表与详情页都不带版本字段，
+ * 但 GitHub 能给出「最后一次改动这个目录的提交」。
+ */
+export interface MarketUpdateRequest {
+    "repos": MarketUpdateRepo[] | null;
+}
+
+/**
+ * MarketUpdateResult 汇总一次更新检查。
+ */
+export interface MarketUpdateResult {
+    "items": MarketUpdateDTO[] | null;
 }
 
 /**
@@ -742,6 +842,11 @@ export interface PromptDTO {
     "body": string;
     "tags": string[] | null;
     "version": number;
+
+    /**
+     * FilePath 是当前版本在磁盘上的位置；文件是唯一数据源。
+     */
+    "filePath"?: string;
     "createdAt": string;
     "updatedAt": string;
     "versions": PromptVersionDTO[] | null;
@@ -775,6 +880,40 @@ export interface PurgeTrashRequest {
 export interface PurgeTrashResult {
     "removed": number;
     "failed": string[] | null;
+}
+
+/**
+ * RecommendFeedDTO 是推荐清单及其缓存状态。
+ */
+export interface RecommendFeedDTO {
+    "schemaVersion": number;
+    "version": string;
+    "updatedAt": string;
+    "title"?: string;
+    "description"?: string;
+    "skills": RecommendSkillDTO[] | null;
+    "fetchedAt"?: string;
+    "fromCache": boolean;
+    "stale": boolean;
+    "error"?: string;
+}
+
+/**
+ * RecommendSkillDTO 是推荐列表里的一条精选技能。
+ */
+export interface RecommendSkillDTO {
+    "id": string;
+    "name": string;
+    "title"?: string;
+    "summary"?: string;
+    "reason"?: string;
+    "tags": string[] | null;
+    "url"?: string;
+    "homepage"?: string;
+    "version"?: string;
+    "author"?: string;
+    "updatedAt"?: string;
+    "installedId"?: string;
 }
 
 /**
@@ -896,6 +1035,14 @@ export interface SetSkillEnabledRequest {
 }
 
 /**
+ * SetSkillFavoriteRequest 收藏或取消收藏一个技能。
+ */
+export interface SetSkillFavoriteRequest {
+    "skillId": string;
+    "favorite": boolean;
+}
+
+/**
  * SetSkillTagsRequest 替换单个技能的全部标签。
  */
 export interface SetSkillTagsRequest {
@@ -925,6 +1072,11 @@ export interface SetTagColorRequest {
 export interface SiteSkillInstallRequest {
     "url": string;
     "update": boolean;
+
+    /**
+     * Resolve 同名冲突的处理方式，含义同 InstallArchiveRequest.Resolve。
+     */
+    "resolve"?: string;
 }
 
 /**
@@ -957,10 +1109,18 @@ export interface SkillDTO {
      * 是否存在非空备注
      */
     "note": boolean;
+    "favorite": boolean;
     "path": string;
     "sizeBytes": number;
     "fileCount": number;
     "contentHash"?: string;
+
+    /**
+     * 上游定位信息：仓库、目录与安装时的提交，用于判断是否有更新。
+     */
+    "sourceRepo"?: string;
+    "sourcePath"?: string;
+    "sourceCommit"?: string;
     "agents": string[] | null;
     "tags": string[] | null;
     "createdAt"?: string;
@@ -1026,6 +1186,11 @@ export interface SkillsShInstallRequest {
     "name": string;
     "version": string;
     "update": boolean;
+
+    /**
+     * Resolve 同名冲突的处理方式，含义同 InstallArchiveRequest.Resolve。
+     */
+    "resolve"?: string;
 }
 
 /**
@@ -1092,6 +1257,7 @@ export interface UpdateInfo {
     "downloadUrl"?: string;
     "assetName"?: string;
     "assetSize"?: number;
+    "canInstall": boolean;
     "notes"?: string;
     "publishedAt"?: string;
     "checkedAt": string;

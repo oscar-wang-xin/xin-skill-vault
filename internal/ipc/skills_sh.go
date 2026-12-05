@@ -7,4 +7,6 @@ type SkillsShInstallRequest struct {
 	Name    string `json:"name"`
 	Version string `json:"version"`
 	Update  bool   `json:"update"`
+	// Resolve 同名冲突的处理方式，含义同 InstallArchiveRequest.Resolve。
+	Resolve string `json:"resolve,omitempty"`
 }

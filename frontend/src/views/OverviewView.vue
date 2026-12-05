@@ -1,19 +1,21 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { confirmAction } from "@/lib/confirm";
 import { useRouter } from "vue-router";
 
 import AppIcon from "@/components/AppIcon.vue";
 import FlowStage from "@/components/FlowStage.vue";
 import { APP_META } from "@/lib/app-meta";
 import { loadMarketUpdates, type MarketUpdate } from "@/lib/market-updates";
+import { serviceErrorText } from "@/services/vault";
 import type { Skill } from "@/lib/types";
-import { checkUpdate, downloadUpdate as downloadUpdateBackend, openExternalURL, runUpdate as runUpdateBackend, serviceErrorText, type UpdateInfo } from "@/services/vault";
 import { useUiStore } from "@/stores/ui";
+import { useUpdateStore } from "@/stores/updates";
 import { useVault } from "@/stores/vault";
 
 const ui = useUiStore();
 const vault = useVault();
+const updateStore = useUpdateStore();
+const latestVersion = computed(() => (updateStore.info?.latest || "").replace(/^v/i, ""));
 const router = useRouter();
 
 const goLibrary = () => {
@@ -40,9 +42,6 @@ const volumeMB = computed(() => {
 const updates = ref<MarketUpdate[]>([]);
 const updatesLoading = ref(false);
 const updating = ref("");
-const updateInfo = ref<UpdateInfo | null>(null);
-const checkingVersion = ref(false);
-const applyingUpdate = ref(false);
 
 const updateCount = computed(() => updates.value.length);
 const releaseNotes = APP_META.releaseNotes;
@@ -74,17 +73,7 @@ const refreshUpdates = async () => {
 };
 
 const checkVersionUpdate = async () => {
-  if (checkingVersion.value) return;
-  checkingVersion.value = true;
-  const info = await checkUpdate();
-  checkingVersion.value = false;
-  if (!info) {
-    ui.toast(`检查更新失败：${serviceErrorText("请稍后重试")}`, "warn");
-    return;
-  }
-  updateInfo.value = info;
-  if (info.hasUpdate) ui.toast(`发现新版本 ${info.latest}`, "info");
-  else ui.toast(`已经最新版`, "ok");
+  await updateStore.check(true);
 };
 
 const applyUpdate = async (entry: MarketUpdate) => {
@@ -98,38 +87,6 @@ const applyUpdate = async (entry: MarketUpdate) => {
   }
   ui.toast(`已更新 ${entry.skill.name}`, "ok");
   await refreshUpdates();
-};
-
-const applyVersionUpdate = async () => {
-  const info = updateInfo.value;
-  if (!info?.hasUpdate || applyingUpdate.value) return;
-  if (!info.downloadUrl) {
-    if (info.url) {
-      const opened = await openExternalURL(info.url);
-      ui.toast(opened ? "当前更新源没有直接安装包，已打开下载页" : `无法打开更新页面：${serviceErrorText("请检查系统浏览器")}`, opened ? "info" : "warn");
-    } else {
-      ui.toast("当前更新源没有提供下载地址", "warn");
-    }
-    return;
-  }
-  if (!(await confirmAction(`下载并安装 v${info.latest}？安装完成后应用会重启。`, {
-    title: "安装更新",
-    confirmText: "下载并安装",
-  }))) return;
-  applyingUpdate.value = true;
-  const pkg = await downloadUpdateBackend({ url: info.downloadUrl, name: info.assetName });
-  if (!pkg) {
-    applyingUpdate.value = false;
-    ui.toast(`下载更新失败：${serviceErrorText("请稍后重试")}`, "warn");
-    return;
-  }
-  const started = await runUpdateBackend(pkg.path);
-  applyingUpdate.value = false;
-  if (!started) {
-    ui.toast(`启动安装程序失败：${serviceErrorText("请手动运行更新包")}`, "warn");
-    return;
-  }
-  ui.toast("安装程序已启动，应用即将重启", "ok");
 };
 
 const loadOverview = () => {
@@ -170,13 +127,13 @@ const scanAgents = async () => {
           <button class="btn" type="button" data-tip="扫描本机所有 Agent 的技能目录" @click="scanAgents">
             <AppIcon name="scan" :size="14" /> 扫描本机
           </button>
-          <button class="btn" type="button" :disabled="checkingVersion" data-tip="手动检查软件版本更新" @click="checkVersionUpdate">
-            <span :class="checkingVersion ? 'spin' : ''"><AppIcon name="refresh" :size="14" /></span>
-            {{ checkingVersion ? "检查中…" : "检查更新" }}
+          <button class="btn" type="button" :disabled="updateStore.checking" data-tip="手动检查软件版本更新" @click="checkVersionUpdate">
+            <span :class="updateStore.checking ? 'spin' : ''"><AppIcon name="refresh" :size="14" /></span>
+            {{ updateStore.checking ? "检查中…" : "检查更新" }}
           </button>
           <span class="hero-version">v{{ APP_META.version }}</span>
-          <button v-if="updateInfo?.hasUpdate" class="btn version-update" type="button" :disabled="applyingUpdate" data-tip="下载并安装新版本，完成后重启应用" @click="applyVersionUpdate">
-            {{ applyingUpdate ? "更新中…" : "立即更新" }}
+          <button v-if="updateStore.hasUpdate" class="btn version-update" type="button" :disabled="updateStore.busy" data-tip="查看新版本并更新" @click="updateStore.openModal">
+            新版本 v{{ latestVersion }}
           </button>
         </div>
       </div>

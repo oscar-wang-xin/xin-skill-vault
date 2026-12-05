@@ -103,7 +103,8 @@ const show = (el: HTMLElement, loose = false) => {
   if (requested === "left" && r.left < 180) requested = "bottom";
   if (requested === "right" && window.innerWidth - r.right < 180) requested = "bottom";
   place.value = requested ?? (r.top > 46 ? "top" : "bottom");
-  wrap.value = false;
+  // data-tip-wrap 强制折行：备注这类多行文本不靠宽度猜，始终按段落显示。
+  wrap.value = el.hasAttribute("data-tip-wrap");
   if (place.value === "left" || place.value === "right") {
     x.value = Math.round(place.value === "left" ? r.left - OFFSET : r.right + OFFSET);
     y.value = Math.round(r.top + r.height / 2);

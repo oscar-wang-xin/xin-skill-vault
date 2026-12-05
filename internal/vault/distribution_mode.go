@@ -39,6 +39,7 @@ FROM skill_agents WHERE agent_id = ? ORDER BY skill_id`, agentID)
 
 // SetDistributionMode 真正把目标重建为 link/copy，再更新关系表。
 func (s *Service) SetDistributionMode(req ipc.SetDistributionModeRequest) (ipc.DistributionModeDTO, error) {
+	cfg := s.configSnapshot()
 	s.beginOp()
 	defer s.endOp()
 	result := ipc.DistributionModeDTO{SkillID: req.SkillID, AgentID: req.AgentID, Mode: req.Mode}
@@ -96,7 +97,7 @@ WHERE sa.skill_id = ? AND sa.agent_id = ?`, req.SkillID, req.AgentID).
 		}
 	}
 
-	linkMode := s.cfg.LinkMode
+	linkMode := cfg.LinkMode
 	if linkMode != "symlink" {
 		linkMode = "junction"
 	}

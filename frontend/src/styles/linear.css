@@ -221,7 +221,8 @@ html[data-neumorph="off"] .bulkbar .btn svg,
 .xtip--wrap {
   width: max-content;   /* 先按一行算宽，再被 max-width 截住折行 */
   max-width: min(420px, calc(100vw - 16px));
-  white-space: normal;
+  /* pre-wrap：超宽自动折行，同时保留备注里用户敲的换行 */
+  white-space: pre-wrap;
   line-height: 1.5;
   text-align: left;
 }

@@ -122,6 +122,14 @@ const fragmentRules: Array<[RegExp, string]> = [
   [/^前天$/u, "Two days ago"],
   [/^(\d+)\s*周前$/u, "$1 weeks ago"],
   [/^(\d+)\s*个月前$/u, "$1 months ago"],
+  [/^发现新版本 v(.+)$/u, "New version v$1"],
+  [/^当前 v(.+) · 点击查看更新内容$/u, "Current v$1 · Click to view release notes"],
+  [/^新版本 v(.+)$/u, "New version v$1"],
+  [/^收藏 (.+)$/u, "Favorite $1"],
+  [/^取消收藏 (.+)$/u, "Remove $1 from favorites"],
+  [/^只看全部的技能（(\d+) 个）$/u, "View only all skills ($1)"],
+  [/^只看已收藏的技能（(\d+) 个）$/u, "View only favorited skills ($1)"],
+  [/^只显示已收藏的技能 · (\d+)$/u, "Showing favorited skills only · $1"],
 ];
 
 const textOriginals = new WeakMap<Text, string>();

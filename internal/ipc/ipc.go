@@ -83,23 +83,34 @@ type ListSkillsRequest struct {
 
 // SkillDTO 是给前端的技能视图。
 type SkillDTO struct {
-	ID          string   `json:"id"`
-	Slug        string   `json:"slug"`
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Version     string   `json:"version"`
-	Source      string   `json:"source"`
-	SourceURL   string   `json:"sourceUrl,omitempty"`
-	Enabled     bool     `json:"enabled"`
-	Note        bool     `json:"note"` // 是否存在非空备注
-	Path        string   `json:"path"`
-	SizeBytes   int64    `json:"sizeBytes"`
-	FileCount   int      `json:"fileCount"`
-	ContentHash string   `json:"contentHash,omitempty"`
-	Agents      []string `json:"agents"`
-	Tags        []string `json:"tags"`
-	CreatedAt   string   `json:"createdAt,omitempty"`
-	UpdatedAt   string   `json:"updatedAt,omitempty"`
+	ID          string `json:"id"`
+	Slug        string `json:"slug"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Version     string `json:"version"`
+	Source      string `json:"source"`
+	SourceURL   string `json:"sourceUrl,omitempty"`
+	Enabled     bool   `json:"enabled"`
+	Note        bool   `json:"note"` // 是否存在非空备注
+	Favorite    bool   `json:"favorite"`
+	Path        string `json:"path"`
+	SizeBytes   int64  `json:"sizeBytes"`
+	FileCount   int    `json:"fileCount"`
+	ContentHash string `json:"contentHash,omitempty"`
+	// 上游定位信息：仓库、目录与安装时的提交，用于判断是否有更新。
+	SourceRepo   string   `json:"sourceRepo,omitempty"`
+	SourcePath   string   `json:"sourcePath,omitempty"`
+	SourceCommit string   `json:"sourceCommit,omitempty"`
+	Agents       []string `json:"agents"`
+	Tags         []string `json:"tags"`
+	CreatedAt    string   `json:"createdAt,omitempty"`
+	UpdatedAt    string   `json:"updatedAt,omitempty"`
+}
+
+// SetSkillFavoriteRequest 收藏或取消收藏一个技能。
+type SetSkillFavoriteRequest struct {
+	SkillID  string `json:"skillId"`
+	Favorite bool   `json:"favorite"`
 }
 
 // ScanError 是单个技能目录的扫描错误；扫描继续处理其余目录。
@@ -186,6 +197,8 @@ type AppConfigDTO struct {
 	BackupKeep           int      `json:"backupKeep,omitempty"`
 	LogRetentionDays     int      `json:"logRetentionDays"`
 	AgentImportMode      string   `json:"agentImportMode,omitempty"`
+	DialogMode           string   `json:"dialogMode"` // modal / backdrop
+	RecommendURL         string   `json:"recommendUrl,omitempty"`
 	UpdateRepo           string   `json:"updateRepo,omitempty"`
 	UpdateMirrors        []string `json:"updateMirrors,omitempty"`
 	UpdateManifests      []string `json:"updateManifests,omitempty"`
@@ -230,21 +243,23 @@ type MarketListRequest struct {
 
 // MarketItemDTO 是市场列表的一行。
 type MarketItemDTO struct {
-	ID          string   `json:"id"`
-	Slug        string   `json:"slug"`
-	Name        string   `json:"name"`
-	Description string   `json:"description"`
-	Version     string   `json:"version"`
-	Author      string   `json:"author"`
-	Source      string   `json:"source"`
-	Repo        string   `json:"repo,omitempty"`
-	Site        bool     `json:"site,omitempty"`
-	Icon        string   `json:"icon"`
-	DownloadURL string   `json:"downloadUrl,omitempty"`
-	Homepage    string   `json:"homepage,omitempty"`
-	Installs    int      `json:"installs"`
-	Official    bool     `json:"official,omitempty"`
-	Tags        []string `json:"tags"`
+	ID          string `json:"id"`
+	Slug        string `json:"slug"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Version     string `json:"version"`
+	Author      string `json:"author"`
+	Source      string `json:"source"`
+	Repo        string `json:"repo,omitempty"`
+	Site        bool   `json:"site,omitempty"`
+	Icon        string `json:"icon"`
+	DownloadURL string `json:"downloadUrl,omitempty"`
+	Homepage    string `json:"homepage,omitempty"`
+	Installs    int    `json:"installs"`
+	// Stars 来自详情缓存；列表接口本身不返回该字段。
+	Stars    int      `json:"stars,omitempty"`
+	Official bool     `json:"official,omitempty"`
+	Tags     []string `json:"tags"`
 }
 
 // MarketDetailRequest 批量读取 skills.sh 技能详情。
@@ -263,6 +278,53 @@ type MarketDetailDTO struct {
 // MarketDetailResult 汇总一次详情读取。
 type MarketDetailResult struct {
 	Items []MarketDetailDTO `json:"items"`
+}
+
+// MarketUpdateRequest 询问哪些技能在上游有更新。
+//
+// 判定不用版本号：skills.sh 的列表与详情页都不带版本字段，
+// 但 GitHub 能给出「最后一次改动这个目录的提交」。
+type MarketUpdateRequest struct {
+	Repos []MarketUpdateRepo `json:"repos"`
+}
+
+// MarketUpdateRepo 是一条待检查的技能。
+type MarketUpdateRepo struct {
+	Slug string `json:"slug"`
+	Repo string `json:"repo"`
+	// Path 是技能在仓库里的目录，GitHub 按它只查这一个目录的历史。
+	Path string `json:"path,omitempty"`
+	// Ref 是分支或 tag，留空表示默认分支。
+	Ref string `json:"ref,omitempty"`
+	// Commit 是安装时记录的提交 SHA，与上游不同即为有更新。
+	Commit string `json:"commit,omitempty"`
+}
+
+// MarketUpdateDTO 是单个技能的检查结果。
+type MarketUpdateDTO struct {
+	Slug string `json:"slug"`
+	Repo string `json:"repo"`
+	// Commit 是上游该目录当前的提交 SHA。
+	Commit string `json:"commit,omitempty"`
+	Date   string `json:"date,omitempty"`
+	// Message 是这次提交说明的第一行。
+	Message     string `json:"message,omitempty"`
+	URL         string `json:"url,omitempty"`
+	HasUpdate   bool   `json:"hasUpdate"`
+	Unavailable bool   `json:"unavailable,omitempty"` // 仓库或目录查不到
+}
+
+// MarketUpdateResult 汇总一次更新检查。
+type MarketUpdateResult struct {
+	Items []MarketUpdateDTO `json:"items"`
+}
+
+// BackfillUpstreamResult 汇总一次上游信息回填。
+type BackfillUpstreamResult struct {
+	// Total 是检查过的技能数，Updated 是补齐了的，Skipped 是推不出上游的。
+	Total   int      `json:"total"`
+	Updated int      `json:"updated"`
+	Skipped []string `json:"skipped"`
 }
 
 // MarketListResult 汇总一次市场拉取。
@@ -284,6 +346,9 @@ type InstallArchiveRequest struct {
 	SourceURL   string `json:"sourceUrl"`
 	Source      string `json:"source"` // market / import / manual
 	Update      bool   `json:"update"`
+	// Resolve 处理同名冲突的方式：overwrite 覆盖库里的同名技能（旧版进回收站），
+	// suffix 并存到带来源后缀的目录。留空表示遇到冲突就报错，由前端询问用户。
+	Resolve string `json:"resolve,omitempty"`
 }
 
 // InstallURLRequest 从 HTTP(S) 下载 ZIP 并安装；市场源最终都走这里。
@@ -294,6 +359,8 @@ type InstallURLRequest struct {
 	Version   string `json:"version"`
 	SourceURL string `json:"sourceUrl"`
 	Update    bool   `json:"update"`
+	// Resolve 同名冲突的处理方式，含义同 InstallArchiveRequest.Resolve。
+	Resolve string `json:"resolve,omitempty"`
 }
 
 // InstallResult 汇总一次安装。
@@ -390,12 +457,14 @@ type PromptVersionDTO struct {
 
 // PromptDTO 是提示词页需要的完整记录。
 type PromptDTO struct {
-	ID        string             `json:"id"`
-	Title     string             `json:"title"`
-	Category  string             `json:"category"`
-	Body      string             `json:"body"`
-	Tags      []string           `json:"tags"`
-	Version   int                `json:"version"`
+	ID       string   `json:"id"`
+	Title    string   `json:"title"`
+	Category string   `json:"category"`
+	Body     string   `json:"body"`
+	Tags     []string `json:"tags"`
+	Version  int      `json:"version"`
+	// FilePath 是当前版本在磁盘上的位置；文件是唯一数据源。
+	FilePath  string             `json:"filePath,omitempty"`
 	CreatedAt string             `json:"createdAt"`
 	UpdatedAt string             `json:"updatedAt"`
 	Versions  []PromptVersionDTO `json:"versions"`
@@ -441,6 +510,7 @@ type UpdateInfo struct {
 	DownloadURL string `json:"downloadUrl,omitempty"`
 	AssetName   string `json:"assetName,omitempty"`
 	AssetSize   int64  `json:"assetSize,omitempty"`
+	CanInstall  bool   `json:"canInstall"`
 	Notes       string `json:"notes,omitempty"`
 	PublishedAt string `json:"publishedAt,omitempty"`
 	CheckedAt   string `json:"checkedAt"`
@@ -452,11 +522,50 @@ type DownloadUpdateRequest struct {
 	Name string `json:"name,omitempty"`
 }
 
+// UpdateProgress 是更新下载进度，通过 update:progress 事件推送。
+type UpdateProgress struct {
+	Phase      string  `json:"phase"`
+	Downloaded int64   `json:"downloaded"`
+	Total      int64   `json:"total"`
+	Percent    float64 `json:"percent"`
+	Speed      int64   `json:"speed"`
+}
+
 // DownloadedUpdate 是下载完成的本地安装包。
 type DownloadedUpdate struct {
 	Path string `json:"path"`
 	Name string `json:"name"`
 	Size int64  `json:"size"`
+}
+
+// RecommendSkillDTO 是推荐列表里的一条精选技能。
+type RecommendSkillDTO struct {
+	ID          string   `json:"id"`
+	Name        string   `json:"name"`
+	Title       string   `json:"title,omitempty"`
+	Summary     string   `json:"summary,omitempty"`
+	Reason      string   `json:"reason,omitempty"`
+	Tags        []string `json:"tags"`
+	URL         string   `json:"url,omitempty"`
+	Homepage    string   `json:"homepage,omitempty"`
+	Version     string   `json:"version,omitempty"`
+	Author      string   `json:"author,omitempty"`
+	UpdatedAt   string   `json:"updatedAt,omitempty"`
+	InstalledID string   `json:"installedId,omitempty"`
+}
+
+// RecommendFeedDTO 是推荐清单及其缓存状态。
+type RecommendFeedDTO struct {
+	SchemaVersion int                 `json:"schemaVersion"`
+	Version       string              `json:"version"`
+	UpdatedAt     string              `json:"updatedAt"`
+	Title         string              `json:"title,omitempty"`
+	Description   string              `json:"description,omitempty"`
+	Skills        []RecommendSkillDTO `json:"skills"`
+	FetchedAt     string              `json:"fetchedAt,omitempty"`
+	FromCache     bool                `json:"fromCache"`
+	Stale         bool                `json:"stale"`
+	Error         string              `json:"error,omitempty"`
 }
 
 // 事件名：写操作成功后发，前端按 scope 失效缓存。

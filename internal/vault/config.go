@@ -36,7 +36,7 @@ func configDTO(c config.Config) ipc.AppConfigDTO {
 		DistributeMode: c.DistributeMode, ConflictBehavior: c.ConflictBehavior,
 		DriftBehavior: c.DriftBehavior, IgnoreRules: c.IgnoreRules, BatchAbort: c.BatchAbort,
 		MarketAutoRefresh: c.MarketAutoRefresh, MarketRefreshMinutes: c.MarketRefreshMinutes,
-		BackupDir: c.BackupDir, BackupKeep: c.BackupKeep, LogRetentionDays: c.LogRetentionDays, AgentImportMode: c.AgentImportMode, UpdateRepo: c.UpdateRepo,
+		BackupDir: c.BackupDir, BackupKeep: c.BackupKeep, LogRetentionDays: c.LogRetentionDays, AgentImportMode: c.AgentImportMode, DialogMode: c.DialogMode, RecommendURL: c.RecommendURL, UpdateRepo: c.UpdateRepo,
 		UpdateMirrors: append([]string{}, c.UpdateMirrors...), UpdateManifests: append([]string{}, c.UpdateManifests...),
 	}
 }
@@ -125,6 +125,16 @@ func (s *Service) SaveConfig(req ipc.AppConfigDTO) (ipc.AppConfigDTO, error) {
 	}
 	if req.AgentImportMode == "keep" || req.AgentImportMode == "link" || req.AgentImportMode == "ask" {
 		cfg.AgentImportMode = req.AgentImportMode
+	}
+	if req.DialogMode == "modal" || req.DialogMode == "backdrop" {
+		cfg.DialogMode = req.DialogMode
+	}
+	if value := strings.TrimSpace(req.RecommendURL); value == "" {
+		cfg.RecommendURL = ""
+	} else if strings.HasPrefix(value, "https://") || strings.HasPrefix(value, "http://") {
+		cfg.RecommendURL = value
+	} else {
+		return ipc.AppConfigDTO{}, ipc.NewError(ipc.CodeInvalidArg, "推荐清单地址必须是 HTTP(S)")
 	}
 	if value := strings.TrimSpace(req.UpdateRepo); value == "" || validUpdateRepo(value) {
 		cfg.UpdateRepo = value

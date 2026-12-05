@@ -23,12 +23,35 @@ export function AdoptAgentSkill(req: ipc$0.AgentSkillRequest): $CancellablePromi
 }
 
 /**
+ * BackfillUpstream 为已安装的市场技能补齐上游定位与提交。
+ *
+ * 这次检查之前装的技能没有 source_commit，只能靠 source_url 反推。
+ * 反推不出目录的（站点技能、整仓库安装、手工放进去的）跳过并说明原因，
+ * 不猜路径——猜错了会把别的目录的提交当成这个技能的版本。
+ */
+export function BackfillUpstream(): $CancellablePromise<ipc$0.BackfillUpstreamResult> {
+    return $Call.ByID(1685585792);
+}
+
+/**
  * CheckDrift 检查每个分发目标是否仍与技能库一致。
  * - link：目标必须仍指向源目录
  * - copy：SKILL.md / 文件指纹必须与源一致
  */
 export function CheckDrift(): $CancellablePromise<ipc$0.DriftResult> {
     return $Call.ByID(2939615540);
+}
+
+/**
+ * CheckMarketUpdates 判断已安装技能在上游仓库是否有新提交。
+ *
+ * 判定方式和版本号无关：skills.sh 的索引与详情页都不提供版本字段，
+ * 但 GitHub 能给出「最后一次改动这个目录的提交」。安装时把该提交记进
+ * skills.source_commit，之后只查同一个目录的提交，SHA 不同即为有更新。
+ * 这样仓库里改别的技能不会误报。
+ */
+export function CheckMarketUpdates(req: ipc$0.MarketUpdateRequest): $CancellablePromise<ipc$0.MarketUpdateResult> {
+    return $Call.ByID(4246443913, req);
 }
 
 /**
@@ -88,7 +111,7 @@ export function CreateProject(req: ipc$0.CreateProjectRequest): $CancellableProm
 }
 
 /**
- * CreatePrompt 新建提示词并写入 v1。
+ * CreatePrompt 新建提示词：先落文件，再写索引。
  */
 export function CreatePrompt(req: ipc$0.CreatePromptRequest): $CancellablePromise<ipc$0.PromptDTO> {
     return $Call.ByID(150804993, req);
@@ -120,7 +143,7 @@ export function DeleteProject(id: string): $CancellablePromise<void> {
 }
 
 /**
- * DeletePrompt 删除提示词、全部版本文件与记录。
+ * DeletePrompt 删除提示词及其全部版本文件。
  */
 export function DeletePrompt(id: string): $CancellablePromise<void> {
     return $Call.ByID(518754246, id);
@@ -134,7 +157,7 @@ export function DeletePromptCategory(name: string): $CancellablePromise<ipc$0.Pr
 }
 
 /**
- * DeletePromptVersion 删除一个历史版本；若删的是当前版本，自动回退到上一版。
+ * DeletePromptVersion 删掉一个历史版本；当前版本不能删，删了就没数据源了。
  */
 export function DeletePromptVersion(req: ipc$0.DeletePromptVersionRequest): $CancellablePromise<ipc$0.PromptDTO> {
     return $Call.ByID(3644621162, req);
@@ -270,6 +293,14 @@ export function GetMarketSources(): $CancellablePromise<ipc$0.MarketSourceDTO[] 
 }
 
 /**
+ * GetRecommendations 返回推荐清单：优先本地缓存，过期或强制刷新时下载。
+ * 下载失败时退回缓存并带上错误说明，页面仍可展示上次内容。
+ */
+export function GetRecommendations(req: ipc$0.MarketListRequest): $CancellablePromise<ipc$0.RecommendFeedDTO> {
+    return $Call.ByID(1455568127, req);
+}
+
+/**
  * GetSkillContent 读取技能库中的真实 SKILL.md。
  */
 export function GetSkillContent(skillID: string): $CancellablePromise<ipc$0.SkillContent> {
@@ -376,7 +407,7 @@ export function ListPromptCategories(): $CancellablePromise<ipc$0.PromptCategory
 }
 
 /**
- * ListPrompts 返回提示词及全部版本。
+ * ListPrompts 以文件为准返回提示词；顺带把变化同步进索引。
  */
 export function ListPrompts(): $CancellablePromise<ipc$0.PromptDTO[] | null> {
     return $Call.ByID(2211838494);
@@ -657,6 +688,13 @@ export function SetSkillEnabled(req: ipc$0.SetSkillEnabledRequest): $Cancellable
 }
 
 /**
+ * SetSkillFavorite 收藏或取消收藏一个技能；收藏只是索引数据，不碰技能目录。
+ */
+export function SetSkillFavorite(req: ipc$0.SetSkillFavoriteRequest): $CancellablePromise<void> {
+    return $Call.ByID(1437075046, req);
+}
+
+/**
  * SetSkillTags 替换技能标签；标签会去重并做长度/数量限制。
  */
 export function SetSkillTags(req: ipc$0.SetSkillTagsRequest): $CancellablePromise<void> {
@@ -708,7 +746,7 @@ export function UpdateProject(req: ipc$0.UpdateProjectRequest): $CancellableProm
 }
 
 /**
- * UpdatePrompt 追加新版本并更新当前记录。
+ * UpdatePrompt 追加新版本并更新索引；旧版本文件保留作历史。
  */
 export function UpdatePrompt(req: ipc$0.UpdatePromptRequest): $CancellablePromise<ipc$0.PromptDTO> {
     return $Call.ByID(3010446176, req);

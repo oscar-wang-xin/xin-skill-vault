@@ -14,6 +14,7 @@ import (
 // ImportAgentSkill 把 Agent 目录中的一个技能复制回技能库。
 // Update=true 时替换技能库中的旧副本，旧副本会先进入回收站。
 func (s *Service) ImportAgentSkill(req ipc.AgentSkillRequest) (ipc.AgentSkillResult, error) {
+	cfg := s.configSnapshot()
 	s.beginOp()
 	defer s.endOp()
 	result := ipc.AgentSkillResult{}
@@ -118,7 +119,7 @@ func (s *Service) ImportAgentSkill(req ipc.AgentSkillRequest) (ipc.AgentSkillRes
 	}
 
 	if mode == "link" && !fsx.IsLinkTo(source, dest) {
-		if err := replaceWithLibraryLink(source, dest, s.cfg.LinkMode); err != nil {
+		if err := replaceWithLibraryLink(source, dest, cfg.LinkMode); err != nil {
 			return result, ipc.Wrap(ipc.CodeIO, "技能已复制，但替换为链接失败", err)
 		}
 	}

@@ -9,6 +9,11 @@ const props = defineProps<{
   version: string;
   updatable: boolean;
   busy?: boolean;
+  favorite?: boolean;
+  /** 上游更新的说明，用于 tooltip */
+  updateHint?: string;
+  /** 本地备注；有内容时悬停整条显示 */
+  note?: string;
 }>();
 
 const starText = computed(() => {
@@ -29,21 +34,44 @@ const emit = defineEmits<{
   (e: "install"): void;
   (e: "update"): void;
   (e: "open"): void;
+  (e: "favorite"): void;
+  (e: "uninstall"): void;
 }>();
 </script>
 
 <template>
-  <div class="mk-row" :class="{ busy, installed }" @click="activate">
+  <div
+    class="mk-row"
+    :class="{ busy, installed }"
+    :data-tip="note ? `备注：${note}` : null"
+    :data-tip-wrap="note ? '' : null"
+    data-tip-side="left"
+    @click="activate"
+  >
     <span class="mk-ico">{{ item.icon }}</span>
 
     <div class="mk-main">
       <div class="mk-name">
         <span class="mk-title">{{ item.name }}</span>
+        <button
+          class="mk-fav"
+          :class="{ on: favorite }"
+          type="button"
+          :aria-pressed="!!favorite"
+          :data-tip="favorite ? '取消收藏' : '收藏'"
+          :aria-label="favorite ? '取消收藏' : '收藏'"
+          @click.stop="emit('favorite')"
+        >
+          <AppIcon name="star" :size="11" />
+        </button>
         <span v-if="item.official" class="mk-official" data-tip="官方">
           <AppIcon name="check" :size="9" />
         </span>
+      </div>
+      <div class="mk-sub">
         <span class="mk-source">{{ sourceLabel }}</span>
         <span v-if="version && version !== '—'" class="mk-version">v{{ version }}</span>
+        <span v-if="updatable" class="mk-update-tag" :data-tip="updateHint || '上游有新内容'">有新版本</span>
       </div>
       <div class="mk-desc" :class="{ wait: !item.desc }">{{ item.desc || "正在获取简介…" }}</div>
     </div>
@@ -65,15 +93,20 @@ const emit = defineEmits<{
       >{{ busy ? "安装中…" : "安装" }}</button>
       <button
         v-else-if="updatable"
-        class="btn sm primary mk-action"
+        class="btn sm primary mk-action mk-action-update"
         type="button"
-        data-tip="更新已安装的技能"
+        :data-tip="updateHint || '上游有新内容，更新会替换技能库里的副本'"
         :disabled="busy"
         @click.stop="emit('update')"
-      >{{ busy ? "更新中…" : "更新" }}</button>
-      <span v-else class="mk-have" data-tip="已在技能库中">
-        <AppIcon name="check" :size="11" /> 已添加
-      </span>
+      >{{ busy ? "更新中…" : "可更新" }}</button>
+      <button
+        v-else
+        class="btn sm primary mk-action mk-action-uninstall"
+        type="button"
+        data-tip="从技能库卸载（会删除库内副本）"
+        :disabled="busy"
+        @click.stop="emit('uninstall')"
+      >{{ busy ? "卸载中…" : "卸载" }}</button>
     </div>
   </div>
 </template>
@@ -147,6 +180,55 @@ const emit = defineEmits<{
   background: var(--accent-soft);
 }
 
+/* 收藏星标：紧跟标题之后，未收藏时淡显、悬停才明显 */
+.mk-fav {
+  display: inline-grid;
+  width: 16px;
+  height: 16px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-4);
+  opacity: 0.55;
+  cursor: pointer;
+  transition: all var(--dur) var(--ease);
+}
+
+.mk-row:hover .mk-fav,
+.mk-fav:focus-visible {
+  opacity: 1;
+}
+
+.mk-fav.on {
+  opacity: 1;
+  color: var(--accent);
+}
+
+.mk-fav.on :deep(svg) {
+  fill: currentColor;
+}
+
+.mk-fav:hover {
+  background: var(--panel-2);
+  color: var(--text-2);
+}
+
+.mk-fav.on:hover {
+  color: var(--accent);
+}
+
+/* 库名与版本另起一行，排在标题下方 */
+.mk-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-top: 1px;
+}
+
 .mk-source {
   min-width: 0;
   overflow: hidden;
@@ -163,6 +245,19 @@ const emit = defineEmits<{
   font-size: 10px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
+}
+
+/* 有新版提示：淡底小标签，和卡片的形态保持一致 */
+/* 有新版：浅绿底 + 深绿字，与「可更新」按钮同一色系 */
+.mk-update-tag {
+  flex: none;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: 9.5px;
+  line-height: 14px;
+  white-space: nowrap;
 }
 
 .mk-desc {
@@ -214,13 +309,44 @@ const emit = defineEmits<{
   min-width: 52px;
 }
 
-.mk-have {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  height: 24px;
-  color: var(--text-4);
-  font-size: 10.5px;
-  white-space: nowrap;
+/* 与卡片一致：更新是维护动作，用浅绿区分于「安装」 */
+.btn.mk-action-update,
+html[data-neumorph="off"] .btn.mk-action-update {
+  background: color-mix(in oklab, var(--success) 12%, var(--panel));
+  border-color: color-mix(in oklab, var(--success) 30%, transparent);
+  color: var(--success);
+  box-shadow: none;
+}
+
+.btn.mk-action-update:hover,
+html[data-neumorph="off"] .btn.mk-action-update:hover {
+  background: color-mix(in oklab, var(--success) 20%, var(--panel));
+  border-color: color-mix(in oklab, var(--success) 44%, transparent);
+}
+
+/* 三个按钮同一形态，只靠底色深浅区分状态：
+   可更新最深、安装居中、卸载最浅。 */
+.btn.mk-action-update,
+html[data-neumorph="off"] .btn.mk-action-update {
+  background: color-mix(in oklab, var(--accent) 82%, #000);
+  border-color: transparent;
+  color: var(--accent-fg);
+}
+
+.btn.mk-action-update:hover,
+html[data-neumorph="off"] .btn.mk-action-update:hover {
+  background: color-mix(in oklab, var(--accent) 66%, #000);
+}
+
+.btn.mk-action-uninstall,
+html[data-neumorph="off"] .btn.mk-action-uninstall {
+  background: color-mix(in oklab, var(--accent) 62%, #fff);
+  border-color: transparent;
+  color: var(--accent-fg);
+}
+
+.btn.mk-action-uninstall:hover,
+html[data-neumorph="off"] .btn.mk-action-uninstall:hover {
+  background: color-mix(in oklab, var(--accent) 48%, #fff);
 }
 </style>

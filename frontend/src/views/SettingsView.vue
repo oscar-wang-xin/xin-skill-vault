@@ -19,7 +19,7 @@ import { APP_META } from "@/lib/app-meta";
 import { brandTile } from "@/lib/icons";
 import donateQr from "@/assets/donate-wechat.jpg";
 import { APP_DIR_WIN, DB_FILE_WIN, VAULT_ROOT_WIN } from "@/lib/paths";
-import { useUiStore, type Density, type FontSize } from "@/stores/ui";
+import { useUiStore, type Density, type DialogMode, type FontSize } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
 import { loadMarketSources, marketSources, persistMarketSources } from "@/lib/market-sources";
 import { checkUpdate as checkUpdateBackend, downloadUpdate as downloadUpdateBackend, exportBackup as exportBackupBackend, exportDiagnostics as exportDiagnosticsBackend, getAppConfig, importBackup as importBackupBackend, listTrashPage, openExternalURL, openPath, restoreTrash, runUpdate as runUpdateBackend, saveAppConfig, serviceErrorText, type AppConfigDTO, type DownloadedUpdate, type TrashItemDTO, type UpdateInfo } from "@/services/vault";
@@ -60,6 +60,7 @@ const save = async (text = "已保存") => {
     fontSize: ui.fontSize,
     density: ui.density,
     motion: ui.motion,
+    dialogMode: ui.dialogMode,
     linkMode: vault.linkMode,
     distributeMode: settings.mode,
     conflictBehavior: settings.conflict,
@@ -73,6 +74,7 @@ const save = async (text = "已保存") => {
     marketAutoRefresh: toggles.marketRefresh,
     marketRefreshMinutes: settings.marketRefreshMinutes,
     logRetentionDays: settings.logRetentionDays,
+    recommendUrl: settings.recommendUrl,
   };
   const saved = await saveAppConfig(cfg);
   if (saved) {
@@ -130,6 +132,7 @@ const settings = reactive({
   updateManifests: "",
   marketRefreshMinutes: 30,
   logRetentionDays: 3,
+  recommendUrl: "",
 });
 
 const pickLinkMode = async (mode: "junction" | "symlink") => {
@@ -161,6 +164,8 @@ const loadConfig = async () => {
     toggles.marketRefresh = cfg.marketAutoRefresh;
     settings.marketRefreshMinutes = cfg.marketRefreshMinutes || 30;
     settings.logRetentionDays = cfg.logRetentionDays || 3;
+    settings.recommendUrl = cfg.recommendUrl || "";
+    ui.applyDialogMode(cfg.dialogMode === "backdrop" ? "backdrop" : "modal");
     vault.linkMode = cfg.linkMode === "symlink" ? "symlink" : "junction";
     loaded = true;
   } finally {
@@ -194,6 +199,18 @@ const onFontSize = (e: Event) => {
 const onMotion = () => {
   ui.applyMotion(!ui.motion);
   save(`已保存 · 界面动效：${ui.motion ? "开" : "关"}`);
+};
+
+/** 弹窗模式：modal 必须显式关闭；backdrop 允许点空白关闭。 */
+const dialogModeOptions = [
+  { id: "modal" as DialogMode, label: "模态窗口", hint: "点击空白不关闭，必须先关掉弹窗" },
+  { id: "backdrop" as DialogMode, label: "非模态窗口", hint: "点击窗口外空白即关闭弹窗" },
+];
+
+const pickDialogMode = (mode: DialogMode) => {
+  if (ui.dialogMode === mode) return;
+  ui.applyDialogMode(mode);
+  save(`已保存 · 弹窗模式：${dialogModeOptions.find((o) => o.id === mode)?.label ?? mode}`);
 };
 
 const openDonate = () => { donateOpen.value = true; };
@@ -427,6 +444,7 @@ const restoreTrashItem = async (item: TrashItemDTO) => {
 provide("settingsCtx", {
   ui, settings, toggles, vault, marketSources,
   densityOptions, fontOptions, pickTheme, pickDensity, onFontSize, onMotion,
+  dialogModeOptions, pickDialogMode,
   sourceKindLabel, toggleSource,
   pickLinkMode, flip,
   repoPath, appDir, dbFile, trashStats, formatBytes, openDir,

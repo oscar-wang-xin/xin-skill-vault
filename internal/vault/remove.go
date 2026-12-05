@@ -15,6 +15,7 @@ import (
 // RemoveDistribution 从 Agent 目录移除技能链接或副本，并删除关系。
 // 只删除记录在案的目标路径；链接只删链接本身，不跟随到技能源目录。
 func (s *Service) RemoveDistribution(req ipc.RemoveDistributionRequest) (ipc.RemoveDistributionResult, error) {
+	cfg := s.configSnapshot()
 	s.beginOp()
 	defer s.endOp()
 	result := ipc.RemoveDistributionResult{Errors: []ipc.ScanError{}}
@@ -97,7 +98,7 @@ WHERE sa.skill_id IN (%s) AND sa.agent_id = ?`, strings.Join(placeholders, ","))
 		target := filepath.Clean(item.target)
 		if err := validateRemovalTarget(agentRoot, s.paths.Skills, s.paths.AppDir, target, item.slug); err != nil {
 			result.Errors = append(result.Errors, ipc.ScanError{Path: target, Message: err.Error()})
-			if s.cfg.BatchAbort {
+			if cfg.BatchAbort {
 				break
 			}
 			continue
@@ -115,14 +116,14 @@ WHERE sa.skill_id IN (%s) AND sa.agent_id = ?`, strings.Join(placeholders, ","))
 				}
 			} else {
 				result.Errors = append(result.Errors, ipc.ScanError{Path: target, Message: "目标不是指向技能库的链接，已跳过"})
-				if s.cfg.BatchAbort {
+				if cfg.BatchAbort {
 					break
 				}
 				continue
 			}
 		} else if !os.IsNotExist(err) {
 			result.Errors = append(result.Errors, ipc.ScanError{Path: target, Message: err.Error()})
-			if s.cfg.BatchAbort {
+			if cfg.BatchAbort {
 				break
 			}
 			continue
@@ -130,7 +131,7 @@ WHERE sa.skill_id IN (%s) AND sa.agent_id = ?`, strings.Join(placeholders, ","))
 
 		if _, err := s.conn.Exec("DELETE FROM skill_agents WHERE skill_id = ? AND agent_id = ?", item.skillID, req.AgentID); err != nil {
 			result.Errors = append(result.Errors, ipc.ScanError{Path: target, Message: err.Error()})
-			if s.cfg.BatchAbort {
+			if cfg.BatchAbort {
 				break
 			}
 			continue

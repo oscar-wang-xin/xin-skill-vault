@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
@@ -37,8 +38,9 @@ type Service struct {
 	lifecycleWG sync.WaitGroup
 	cfgMu       sync.Mutex
 
-	marketMu    sync.Mutex
-	marketAbout map[string]marketAboutCacheEntry
+	marketMu       sync.Mutex
+	marketAbout    map[string]marketAboutCacheEntry
+	marketUpstream map[string]upstreamCommit
 
 	marketBgAllowed bool
 	marketBgMu      sync.Mutex
@@ -114,7 +116,42 @@ func (s *Service) startupAt(paths appdir.Paths) error {
 	s.seedBootstrapCache()
 	ok = true
 	slog.Info("vault ready", "skills", paths.Skills, "appDir", paths.AppDir, "schema", schema)
+	s.startUpstreamBackfill()
 	return nil
+}
+
+// upstreamBackfillWait 让回填等首屏稳定后再开始，且不与扫描抢网络。
+var upstreamBackfillWait = 5 * time.Second
+
+// startUpstreamBackfill 后台补齐已装技能的上游定位。
+//
+// 只处理缺 source_commit 的记录：升级到这个版本之前装的技能没有提交号，
+// 不补的话它们在市场页永远显示「无法判断」。整个过程不阻塞启动。
+func (s *Service) startUpstreamBackfill() {
+	s.lifecycleWG.Add(1)
+	go func() {
+		defer s.lifecycleWG.Done()
+		// 分片等待，关停时能立刻退出而不是先睡满整个延时。
+		deadline := time.Now().Add(upstreamBackfillWait)
+		for time.Now().Before(deadline) {
+			if s.quitting.Load() {
+				return
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+		if s.quitting.Load() {
+			return
+		}
+		var missing int
+		if err := s.conn.QueryRow(
+			"SELECT COUNT(*) FROM skills WHERE COALESCE(source_url,'') <> '' AND COALESCE(source_commit,'') = ''",
+		).Scan(&missing); err != nil || missing == 0 {
+			return
+		}
+		if _, err := s.BackfillUpstream(); err != nil {
+			slog.Warn("backfill upstream failed", "err", err)
+		}
+	}()
 }
 
 // ServiceShutdown 关闭数据库。
@@ -201,6 +238,8 @@ func (s *Service) ListSkills(req ipc.ListSkillsRequest) ([]ipc.SkillDTO, error) 
 		where = append(where, "EXISTS (SELECT 1 FROM skill_agents sa WHERE sa.skill_id = s.id)")
 	case "none":
 		where = append(where, "NOT EXISTS (SELECT 1 FROM skill_agents sa WHERE sa.skill_id = s.id)")
+	case "favorite":
+		where = append(where, "EXISTS (SELECT 1 FROM skill_favorites sf WHERE sf.skill_id = s.id)")
 	default:
 		return nil, ipc.NewError(ipc.CodeInvalidArg, "未知的状态筛选："+req.Status)
 	}
@@ -242,7 +281,9 @@ func (s *Service) ListSkills(req ipc.ListSkillsRequest) ([]ipc.SkillDTO, error) 
 SELECT s.id, s.slug, s.name, COALESCE(s.description,''), COALESCE(s.version,''),
        s.source, COALESCE(s.source_url,''), s.enabled, s.path, s.size_bytes, s.file_count,
        COALESCE(s.content_hash,''), COALESCE(s.created_at,''), COALESCE(s.updated_at,''),
+       COALESCE(s.source_repo,''), COALESCE(s.source_path,''), COALESCE(s.source_commit,''),
        EXISTS(SELECT 1 FROM skill_notes sn WHERE sn.skill_id = s.id AND TRIM(sn.body) <> '') AS has_note,
+       EXISTS(SELECT 1 FROM skill_favorites sf WHERE sf.skill_id = s.id) AS favorite,
        COALESCE(GROUP_CONCAT(DISTINCT st.tag), '') AS tags,
        COALESCE(GROUP_CONCAT(DISTINCT sa.agent_id), '') AS agents,
        COUNT(DISTINCT sa.agent_id) AS agent_count
@@ -266,18 +307,22 @@ LEFT JOIN skill_agents sa ON sa.skill_id = s.id`
 		var item ipc.SkillDTO
 		var enabled int
 		var hasNote int
+		var favorite int
 		var tags string
 		var agents string
 		var agentCount int
 		if err := rows.Scan(
 			&item.ID, &item.Slug, &item.Name, &item.Description, &item.Version,
 			&item.Source, &item.SourceURL, &enabled, &item.Path, &item.SizeBytes, &item.FileCount,
-			&item.ContentHash, &item.CreatedAt, &item.UpdatedAt, &hasNote, &tags, &agents, &agentCount,
+			&item.ContentHash, &item.CreatedAt, &item.UpdatedAt,
+			&item.SourceRepo, &item.SourcePath, &item.SourceCommit,
+			&hasNote, &favorite, &tags, &agents, &agentCount,
 		); err != nil {
 			return nil, ipc.Wrap(ipc.CodeDB, "解析技能行失败", err)
 		}
 		item.Enabled = enabled == 1
 		item.Note = hasNote == 1
+		item.Favorite = favorite == 1
 		if agents != "" {
 			item.Agents = strings.Split(agents, ",")
 		} else {

@@ -47,6 +47,7 @@ import {
   deleteAgentSkill as deleteAgentSkillBackend,
   setSkillsEnabled as setSkillsEnabledBackend,
   setSkillTags as setSkillTagsBackend,
+  setSkillFavorite as setSkillFavoriteBackend,
   deleteSkills as deleteSkillsBackend,
   setTagColor as setTagColorBackend,
   scanAgentDirs as scanAgentDirsBackend,
@@ -272,6 +273,7 @@ const toSkill = (m: MarketItem, sourceLabel: string): Skill => ({
   agents: [],
   group: "未分组",
   note: false,
+  favorite: false,
 });
 
 /** 后端 DTO → 前端视图模型；后端没有的展示字段先给中性默认值。 */
@@ -291,6 +293,11 @@ const fromBackend = (dto: SkillDTO): Skill => ({
   updatedAt: dto.updatedAt
     ? Math.max(0, Math.floor((Date.now() - Date.parse(dto.updatedAt)) / 3_600_000))
     : undefined,
+  /** 原始 RFC3339 时间 */
+  updatedStamp: dto.updatedAt || undefined,
+  sourceRepo: dto.sourceRepo || undefined,
+  sourcePath: dto.sourcePath || undefined,
+  sourceCommit: dto.sourceCommit || undefined,
   size: formatBytes(dto.sizeBytes),
   files: dto.fileCount,
   hash: dto.contentHash || "",
@@ -298,6 +305,7 @@ const fromBackend = (dto: SkillDTO): Skill => ({
   agents: [...(dto.agents ?? [])],
   group: "未分组",
   note: dto.note,
+  favorite: dto.favorite,
 });
 
 const fromProjectDTO = (dto: ProjectDTO): Project => ({
@@ -1347,6 +1355,24 @@ export const useVault = defineStore("vault", {
         }
       }
       return ok;
+    },
+
+    /** 收藏或取消收藏；先改本地状态，失败时回滚（浏览器预览只改本地）。 */
+    async setSkillFavorite(id: string, favorite: boolean): Promise<boolean> {
+      const skill = this.skills.find((s) => s.id === id);
+      const previous = skill?.favorite ?? false;
+      if (skill) skill.favorite = favorite;
+      const ok = await setSkillFavoriteBackend({ skillId: id, favorite });
+      if (!ok) {
+        if (import.meta.env.DEV) {
+          notifyVaultChanged("skills");
+          return true;
+        }
+        if (skill) skill.favorite = previous;
+        return false;
+      }
+      notifyVaultChanged("skills");
+      return true;
     },
 
     setEnabled(id: string, enabled: boolean) {

@@ -110,6 +110,7 @@ FROM project_distributions pd JOIN skills s ON s.id = pd.skill_id WHERE pd.skill
 }
 
 func (s *Service) restoreDistributionUndo(items []*distributionUndo) error {
+	cfg := s.configSnapshot()
 	var firstErr error
 	for i := len(items) - 1; i >= 0; i-- {
 		item := items[i]
@@ -118,7 +119,7 @@ func (s *Service) restoreDistributionUndo(items []*distributionUndo) error {
 		}
 		var err error
 		if item.isLink {
-			_, err = createDistribution(item.source, item.target, "link", s.cfg.LinkMode)
+			_, err = createDistribution(item.source, item.target, "link", cfg.LinkMode)
 		} else if item.quarantine != "" {
 			err = moveDir(item.quarantine, item.target)
 		}

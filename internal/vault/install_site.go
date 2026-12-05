@@ -95,6 +95,7 @@ func (s *Service) InstallSiteSkill(req ipc.SiteSkillInstallRequest) (ipc.Install
 		SourceURL:   ref.URL,
 		Source:      "market",
 		Update:      req.Update,
+		Resolve:     req.Resolve,
 	})
 }
 

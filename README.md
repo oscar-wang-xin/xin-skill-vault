@@ -42,9 +42,9 @@
 
 ## 界面
 
-| 技能库 | Agent | 市场 |
+| 技能库 | Agent | 资源 |
 |:---:|:---:|:---:|
-| ![技能库](docs/screenshots/library.png) | ![Agent](docs/screenshots/agent.png) | ![市场](docs/screenshots/market.png) |
+| ![技能库](docs/screenshots/library.png) | ![Agent](docs/screenshots/agent.png) | ![资源](docs/screenshots/market.png) |
 
 截图来自本机实际运行，界面数据仅作示例。
 
@@ -54,7 +54,7 @@
 |:---|:---|
 | **技能库** | 扫描本地技能目录，读取 `SKILL.md`、版本、标签和文件指纹；支持启用、停用、搜索、筛选、排序、标签、组合与批量操作。 |
 | **Agent 分发** | 管理内置与自定义 Agent 目录，区分已链接、复制、未入库、未连接和无效链接；支持导入、修复、启停和删除 Agent 副本。 |
-| **市场** | 内置 `skills.sh`，也支持自定义静态 `index.json`；展示简介、安装量、Stars 和版本，支持搜索、筛选、卡片/列表视图与真实安装。 |
+| **资源** | 分「市场」与「推荐」两个页签。市场内置 `skills.sh`，也支持自定义静态 `index.json`，展示简介、安装量、Stars 和版本，支持搜索、筛选、卡片/列表视图与真实安装；推荐读取远程精选清单。 |
 | **提示词与项目** | 提示词支持层级分类、标签、版本历史和 Markdown 预览；项目可关联 Agent 与技能，支持差异对比、批量同步、备份和回收站。 |
 
 ### 技能库
@@ -63,6 +63,7 @@
 - 已停用技能集中在 `.disabled/`，回收站可恢复或永久清除。
 - 支持查看 SKILL.md、历史版本、备注和来源地址。
 - 组合支持标签、图标和颜色；点击组合卡片可查看技能、打开技能详情、移出成员或多选添加技能。
+- 技能可加星标收藏；「收藏」页签只显示已收藏技能，再次点击星标即可取消。
 
 ### Agent 分发
 
@@ -158,50 +159,43 @@
 | Universal (`agents`) | `~/.agents/skills` |
 
 
-### 市场与网址安装
+### 资源：市场与推荐
 
 - 安装、更新、卸载全部走真实后端，不提供演示成功状态。
 - 支持 GitHub 仓库、技能目录、`SKILL.md` 或 ZIP 网址安装。
 - 技能库工具栏支持连续网址安装：安装中关闭窗口不会中断，失败会在按钮上保留红点。
 - 后台定时刷新市场列表和详情，默认 30 分钟，可在设置中调整。
+- 「推荐」页签读取远程推荐清单，以卡片展示标题、简介、推荐理由、标签、版本与更新日期；清单缓存在 `~/.xin-skill-vault/recommend.json`，格式见 [推荐清单](docs/recommend.md)。
+- 分类用顶部胶囊页签切换，市场与推荐各自独立成面板；市场工具栏分两行，窄窗时右侧动作自动收成图标。
+- 技能可加星标收藏，收藏条目集中显示在「收藏」筛选下；详情弹窗可写备注，保存后鼠标悬停卡片或列表行即显示备注内容。收藏与备注按条目保存在本地。
+- 已安装的市场技能会比对上游仓库中该技能目录的最后一次提交，不同即标为「可更新」，点击直接替换技能库副本，旧版进入回收站。
+- 安装时若技能库里已有同名但不同源的技能，会弹窗让用户选择「覆盖」或「并存」；并存会以「技能名_来源」命名，两者互不影响。
 
 ### 更新提示
 
 技能库首次打开和手动刷新时会检查已启用市场源中的新版本。有更新的技能显示可点击的「有更新」标签，点击即可安装新版本。
 
+应用启动时也会检查自身新版本；发现后右下角出现提示，总览页版本旁显示新版本徽标。Windows 可直接下载并在确认后退出安装，macOS / Linux 会跳转到对应 Release 下载页。
+
 ## 安装
 
-本次 v0.2.7 提供 Windows、macOS 和 Linux 构建。
+本次 v0.2.8 提供 Windows x64 构建。
 
-从 [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases) 下载对应平台的安装包：
+从 [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases) 下载安装包：
 
 | 平台 | 安装包 | 说明 |
 |:---|:---|:---|
-| Windows x64 | `xinskillvault-0.2.7-system-setup.exe` | 系统级安装，需要管理员权限 |
-| Windows x64 | `xinskillvault-0.2.7-user-setup.exe` | 当前用户安装，无需管理员权限 |
-| macOS 12+ | `xinskillvault-0.2.7-macos-arm64.zip` | Apple Silicon |
-| macOS 12+ | `xinskillvault-0.2.7-macos-amd64.zip` | Intel |
-| Linux x64 | `xinskillvault-0.2.7-linux-amd64.deb` | Debian / Ubuntu |
-| Linux x64 | `xinskillvault-0.2.7-linux-amd64.tar.gz` | 通用压缩包 |
+| Windows x64 | `xinskillvault-0.2.8-system-setup.exe` | 系统级安装，需要管理员权限 |
+| Windows x64 | `xinskillvault-0.2.8-user-setup.exe` | 当前用户安装，无需管理员权限 |
 
-macOS 解压后把 `Xin Skill Vault.app` 拖入「应用程序」。当前 macOS 包未签名、未公证，首次打开如被拦截，可执行：
-
-```bash
-xattr -dr com.apple.quarantine "/Applications/Xin Skill Vault.app"
-```
-
-Linux 需要 GTK4 与 WebKitGTK 6.0；`.deb` 会自动声明依赖，`tar.gz` 需要手动安装运行时库。
-
-> 当前安装包未做代码签名，Windows SmartScreen 可能提示未知发布者。请核对下载来源与 SHA-256。
-
-系统要求：Windows 10/11 x64、macOS 12+、或带 GTK4/WebKitGTK 6.0 的 Linux x64。首次启动会创建应用数据目录，但不会创建或改写 `~/.xin/skills` 里已有的技能。
+系统要求：Windows 10/11 x64。首次启动会创建应用数据目录，但不会创建或改写 `~/.xin/skills` 里已有的技能。
 
 ## 快速开始
 
 1. 打开「设置 → Agent」，确认需要管理的 Agent 目录。
 2. 进入「技能库」，扫描或添加本地技能。
 3. 进入「Agent」，把技能导入或分发到目标 Agent 目录。
-4. 在「市场」搜索并安装新技能；安装后回到技能库查看。
+4. 在「资源 → 市场」搜索并安装新技能；安装后回到技能库查看。
 5. 需要迁移或备份时，使用「设置 → 数据与备份」。
 
 界面语言可在「设置 → 通用 → 语言」中切换为简体中文或 English，切换后立即生效。
@@ -305,7 +299,7 @@ docs/                    架构、开发与发布文档
 - [静态市场格式](docs/market-index.md)
 - [更新源格式](docs/update-sources.md)
 - [变更记录](CHANGELOG.md)
-- [v0.2.7 发布说明](docs/releases/v0.2.7.md)
+- [v0.2.8 发布说明](docs/releases/v0.2.8.md)
 - [历史版本发布说明](docs/releases/v0.2.5.md)
 - [安全策略](SECURITY.md)
 

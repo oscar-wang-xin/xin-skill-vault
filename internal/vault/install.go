@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -25,6 +26,73 @@ func (s *Service) PickArchive() (string, error) {
 		return "", ipc.Wrap(ipc.CodeIO, "无法打开文件选择器", err)
 	}
 	return path, nil
+}
+
+// sameUpstreamSkill 判断库里这个 slug 的技能是否和即将安装的同源。
+//
+// 同源的含义是仓库一致：同一仓库重复安装要报「已在库中」，
+// 不同仓库（或用户手写的本地技能）才走加后缀的分支。
+func sameUpstreamSkill(conn *sql.DB, slug, incomingURL string) bool {
+	if conn == nil {
+		return false
+	}
+	var repo, source string
+	if err := conn.QueryRow(
+		"SELECT COALESCE(source_repo,''), COALESCE(source,'') FROM skills WHERE slug = ?", slug,
+	).Scan(&repo, &source); err != nil {
+		return false
+	}
+	incoming := parseUpstreamURL(incomingURL)
+
+	// 两条都有仓库信息时才比仓库。
+	if strings.TrimSpace(repo) != "" && !incoming.Site && incoming.Repo != "" {
+		return strings.EqualFold(repo, incoming.Repo)
+	}
+	// 缺少上游信息时退回 source 标记：库里也是市场装的，就当同源重复安装。
+	return source == "market"
+}
+
+// withSourceSuffix 给撞名的市场技能加来源后缀，如 research 与 research_skills.sh。
+//
+// 只认得出处的来源才加后缀：skills.sh 用固定标记，GitHub 用 owner-repo。
+// 推不出来源时返回空串，调用方保持原名并照常报冲突——宁可不装，
+// 也不要凭空造一个看不出出处的名字。
+func withSourceSuffix(slug, sourceURL string) string {
+	value := strings.TrimSpace(sourceURL)
+	if value == "" {
+		return ""
+	}
+	u, err := url.Parse(value)
+	if err != nil {
+		return ""
+	}
+	suffix := ""
+	switch strings.ToLower(u.Hostname()) {
+	case "skills.sh", "www.skills.sh":
+		suffix = "skills.sh"
+	case "github.com":
+		parts := strings.Split(strings.Trim(u.Path, "/"), "/")
+		if len(parts) >= 1 && parts[0] != "" {
+			suffix = parts[0]
+		}
+	default:
+		return ""
+	}
+	if suffix == "" {
+		return ""
+	}
+	// 目录名只用安全字符，避免把奇怪的 host 片段带进路径。
+	suffix = strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+			return r
+		case r == '.' || r == '-' || r == '_':
+			return r
+		default:
+			return '-'
+		}
+	}, suffix)
+	return slug + "_" + suffix
 }
 
 // InstallArchive 从本地 ZIP 安装技能。安装只写技能库，不写任何 Agent / 项目。
@@ -70,16 +138,45 @@ func (s *Service) InstallArchive(req ipc.InstallArchiveRequest) (ipc.InstallResu
 	}
 
 	target := filepath.Join(s.paths.Skills, slug)
+	if _, err := os.Lstat(target); err == nil && !req.Update {
+		// 同名但不同源的技能：由用户决定覆盖还是并存，不自作主张。
+		// 同源重复安装仍是纯粹的重复，直接拒掉。
+		if req.Source == "market" && !sameUpstreamSkill(s.conn, slug, req.SourceURL) {
+			suffixed := withSourceSuffix(slug, req.SourceURL)
+			switch req.Resolve {
+			case "suffix":
+				if suffixed == "" {
+					return result, ipc.NewError(ipc.CodeInvalidArg, "无法从来源推导后缀名")
+				}
+				if _, err := os.Lstat(filepath.Join(s.paths.Skills, suffixed)); err == nil {
+					return result, ipc.NewError(ipc.CodeConflict, "技能已在库中："+suffixed)
+				}
+				slug = suffixed
+				target = filepath.Join(s.paths.Skills, slug)
+			case "overwrite":
+				// 继续走下面的备份 + 覆盖流程
+			default:
+				conflict := ipc.NewError(ipc.CodeConflict, "技能库中已有同名技能："+slug)
+				// Detail 带出建议的并存名字，前端直接用它做按钮文案。
+				conflict.Detail = suffixed
+				return result, conflict
+			}
+		}
+	}
 	if _, err := os.Lstat(target); err == nil {
-		if !req.Update {
+		// 用户明确选了「覆盖」，就不必再问一遍来源；否则按原规则只更新市场技能。
+		overwriteByChoice := req.Resolve == "overwrite" && req.Source == "market"
+		if !req.Update && !overwriteByChoice {
 			return result, ipc.NewError(ipc.CodeConflict, "技能已在库中："+slug)
 		}
-		var existingSource string
-		if err := s.conn.QueryRow("SELECT source FROM skills WHERE slug = ?", slug).Scan(&existingSource); err != nil {
-			return result, ipc.Wrap(ipc.CodeDB, "读取已安装技能失败", err)
-		}
-		if existingSource != "market" {
-			return result, ipc.NewError(ipc.CodePermission, "只能更新市场安装的技能")
+		if !overwriteByChoice {
+			var existingSource string
+			if err := s.conn.QueryRow("SELECT source FROM skills WHERE slug = ?", slug).Scan(&existingSource); err != nil {
+				return result, ipc.Wrap(ipc.CodeDB, "读取已安装技能失败", err)
+			}
+			if existingSource != "market" {
+				return result, ipc.NewError(ipc.CodePermission, "只能更新市场安装的技能")
+			}
 		}
 		backup, err := s.moveSkillToTrash(target, slug)
 		if err != nil {

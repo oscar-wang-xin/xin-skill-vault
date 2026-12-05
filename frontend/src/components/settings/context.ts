@@ -22,6 +22,7 @@ export interface SettingsForm {
   updateManifests: string;
   marketRefreshMinutes: number;
   logRetentionDays: number;
+  recommendUrl: string;
 }
 
 export interface SettingsToggleState {
@@ -52,6 +53,8 @@ export interface SettingsContext {
   pickDensity: (id: Density) => void;
   onFontSize: (event: Event) => void;
   onMotion: () => void;
+  dialogModeOptions: { id: "modal" | "backdrop"; label: string; hint: string }[];
+  pickDialogMode: (mode: "modal" | "backdrop") => void;
   pickLinkMode: (mode: "junction" | "symlink") => Promise<void>;
   flip: (key: keyof SettingsToggleState, label: string) => void;
   save: (text?: string) => Promise<void>;

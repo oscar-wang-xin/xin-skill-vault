@@ -53,6 +53,26 @@ const { marketSources, sourceKindLabel, toggleSource, settings, toggles, flip, s
           </div>
 
           <div class="set-group">
+            <h3>推荐清单</h3>
+            <div class="set-row">
+              <div class="sr-text">
+                <b>推荐清单地址</b>
+                <span>市场「推荐」页签从这里下载 JSON，缓存在应用数据目录；留空则关闭推荐。</span>
+              </div>
+              <div class="sr-ctl sr-ctl-textarea">
+                <input
+                  v-model="settings.recommendUrl"
+                  class="input mono update-lines"
+                  type="text"
+                  placeholder="https://example.com/recommend.json"
+                  aria-label="推荐清单地址"
+                  @change="save('已保存 · 推荐清单地址')"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div class="set-group">
             <h3>来源</h3>
             <div v-for="source in marketSources" :key="source.id" class="set-row">
               <div class="sr-text">

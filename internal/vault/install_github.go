@@ -175,6 +175,7 @@ func (s *Service) installGitHubURL(req ipc.InstallURLRequest, ref githubSkillRef
 		SourceURL:   sourceURL,
 		Source:      "market",
 		Update:      req.Update,
+		Resolve:     req.Resolve,
 	})
 }
 

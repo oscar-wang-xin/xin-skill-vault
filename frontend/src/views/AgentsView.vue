@@ -67,9 +67,13 @@ const moreRef = ref<HTMLElement | null>(null);
 const agentMainEl = ref<HTMLElement | null>(null);
 const skillListW = ref(0);
 let skillRo: ResizeObserver | null = null;
-const compactListMode = computed(() => (skillListW.value || window.innerWidth) < 900);
-const compactToolbar = computed(() => (skillListW.value || window.innerWidth) < 960);
-const compactHeader = computed(() => (skillListW.value || window.innerWidth) < 900);
+/**
+ * 未测量到宽度时按「窄」处理：宁可先给紧凑布局，也不要因为
+ * window.innerWidth 偏大而闪一下宽版再跳回紧凑版。
+ */
+const compactListMode = computed(() => skillListW.value < 900);
+const compactToolbar = computed(() => skillListW.value < 960);
+const compactHeader = computed(() => skillListW.value < 900);
 
 const rowKey = (agent: string, skill: string) => `${skill}:${agent}`;
 
@@ -1040,8 +1044,9 @@ watch(agentMainEl, (el) => {
   skillRo = null;
   if (!el) return;
   skillListW.value = el.clientWidth;
-  skillRo = new ResizeObserver((entries) => {
-    const width = entries[0]?.contentRect.width ?? 0;
+  // 与初始值保持同一测量基准：contentRect 已扣掉内边距，会偏小。
+  skillRo = new ResizeObserver(() => {
+    const width = el.clientWidth;
     if (width > 0) skillListW.value = width;
   });
   skillRo.observe(el);

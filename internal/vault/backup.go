@@ -47,6 +47,7 @@ func (s *Service) ExportBackup() (ipc.ExportResult, error) {
 
 // ExportBackupToFolder 直接把备份写到已配置的外部目录，不弹保存框。
 func (s *Service) ExportBackupToFolder(dir string) (ipc.ExportResult, error) {
+	cfg := s.configSnapshot()
 	s.beginOp()
 	defer s.endOp()
 	raw := strings.TrimSpace(dir)
@@ -67,7 +68,7 @@ func (s *Service) ExportBackupToFolder(dir string) (ipc.ExportResult, error) {
 	if err := s.writeBackup(dest); err != nil {
 		return ipc.ExportResult{}, err
 	}
-	s.pruneBackups(dir, s.cfg.BackupKeep)
+	s.pruneBackups(dir, cfg.BackupKeep)
 	return ipc.ExportResult{Path: dest}, nil
 }
 
@@ -110,16 +111,17 @@ func (s *Service) pruneBackups(dir string, keep int) int {
 
 // CleanupBackups 立即按保留份数清理外部备份目录。
 func (s *Service) CleanupBackups() (int, error) {
+	cfg := s.configSnapshot()
 	s.beginOp()
 	defer s.endOp()
-	dir := s.paths.ExpandPath(strings.TrimSpace(s.cfg.BackupDir))
+	dir := s.paths.ExpandPath(strings.TrimSpace(cfg.BackupDir))
 	if dir == "" {
 		return 0, ipc.NewError(ipc.CodeInvalidArg, "先设置外部备份目录")
 	}
 	if within(s.paths.AppDir, dir) || within(s.paths.Skills, dir) {
 		return 0, ipc.NewError(ipc.CodePermission, "外部备份目录不能放在应用数据或技能库内")
 	}
-	return s.pruneBackups(dir, s.cfg.BackupKeep), nil
+	return s.pruneBackups(dir, cfg.BackupKeep), nil
 }
 
 // ExportDiagnostics 让用户选择保存位置，并导出日志、环境与脱敏配置。

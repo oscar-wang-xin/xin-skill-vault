@@ -40,6 +40,7 @@ func (s *Service) DetectAgents(paths []string) []ipc.PathStatus {
 // Distribute 把技能以链接或复制方式写入 Agent 目录，并记录关系。
 // 已存在且指向同一来源的链接会跳过；冲突目标不会覆盖。
 func (s *Service) Distribute(req ipc.DistributeRequest) (ipc.DistributeResult, error) {
+	cfg := s.configSnapshot()
 	s.beginOp()
 	defer s.endOp()
 	result := ipc.DistributeResult{Errors: []ipc.ScanError{}}
@@ -55,7 +56,7 @@ func (s *Service) Distribute(req ipc.DistributeRequest) (ipc.DistributeResult, e
 	}
 	linkMode := req.LinkMode
 	if linkMode == "" {
-		linkMode = s.cfg.LinkMode
+		linkMode = cfg.LinkMode
 	}
 	if linkMode != "symlink" {
 		linkMode = "junction"
@@ -68,7 +69,7 @@ outer:
 		err := s.conn.QueryRow("SELECT path, slug, name, enabled FROM skills WHERE id = ?", skillID).Scan(&source, &slug, &name, &enabled)
 		if errors.Is(err, sql.ErrNoRows) {
 			result.Errors = append(result.Errors, ipc.ScanError{Path: skillID, Message: "技能不在技能库"})
-			if s.cfg.BatchAbort {
+			if cfg.BatchAbort {
 				break outer
 			}
 			continue
@@ -78,7 +79,7 @@ outer:
 		}
 		if enabled == 0 {
 			result.Errors = append(result.Errors, ipc.ScanError{Path: skillID, Message: "技能已停用，先启用再分发"})
-			if s.cfg.BatchAbort {
+			if cfg.BatchAbort {
 				break outer
 			}
 			continue
@@ -92,7 +93,7 @@ outer:
 		for _, target := range req.Targets {
 			if target.ID == "" {
 				result.Errors = append(result.Errors, ipc.ScanError{Path: target.Name, Message: "目标缺少 id"})
-				if s.cfg.BatchAbort {
+				if cfg.BatchAbort {
 					break outer
 				}
 				continue
@@ -100,7 +101,7 @@ outer:
 			dir := s.paths.ExpandPath(target.Path)
 			if dir == "" {
 				result.Errors = append(result.Errors, ipc.ScanError{Path: target.ID, Message: "目标目录为空"})
-				if s.cfg.BatchAbort {
+				if cfg.BatchAbort {
 					break outer
 				}
 				continue
@@ -108,21 +109,21 @@ outer:
 			dir = filepath.Clean(dir)
 			if filepath.Dir(dir) == dir || isSystemPath(dir) || samePath(dir, s.paths.Home) {
 				result.Errors = append(result.Errors, ipc.ScanError{Path: dir, Message: "不能分发到系统目录、主目录或磁盘根目录"})
-				if s.cfg.BatchAbort {
+				if cfg.BatchAbort {
 					break outer
 				}
 				continue
 			}
 			if within(s.paths.Skills, dir) || within(dir, s.paths.Skills) {
 				result.Errors = append(result.Errors, ipc.ScanError{Path: dir, Message: "不能分发到技能库自身"})
-				if s.cfg.BatchAbort {
+				if cfg.BatchAbort {
 					break outer
 				}
 				continue
 			}
 			if within(s.paths.AppDir, dir) || within(dir, s.paths.AppDir) {
 				result.Errors = append(result.Errors, ipc.ScanError{Path: dir, Message: "不能分发到应用数据目录"})
-				if s.cfg.BatchAbort {
+				if cfg.BatchAbort {
 					break outer
 				}
 				continue
@@ -132,7 +133,7 @@ outer:
 			created, actualMode, err := s.distributeOne(skillID, target, source, dest, mode, linkMode, req.Overwrite)
 			if err != nil {
 				result.Errors = append(result.Errors, ipc.ScanError{Path: dest, Message: err.Error()})
-				if s.cfg.BatchAbort {
+				if cfg.BatchAbort {
 					break outer
 				}
 				continue
@@ -152,6 +153,7 @@ outer:
 }
 
 func (s *Service) distributeOne(skillID string, target ipc.DistributeTarget, source, dest, mode, linkMode string, overwrite bool) (bool, string, error) {
+	cfg := s.configSnapshot()
 	exists := false
 	if _, err := os.Lstat(dest); err == nil {
 		exists = true
@@ -167,7 +169,7 @@ func (s *Service) distributeOne(skillID string, target ipc.DistributeTarget, sou
 			}
 			return false, "link", nil
 		}
-		switch s.cfg.ConflictBehavior {
+		switch cfg.ConflictBehavior {
 		case "skip":
 			return false, mode, nil
 		case "overwrite":

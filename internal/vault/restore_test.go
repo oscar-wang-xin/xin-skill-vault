@@ -83,7 +83,7 @@ func TestApplyPendingRestore(t *testing.T) {
 	}
 	defer conn.Close()
 	version, err := db.SchemaVersion(conn)
-	if err != nil || version != 12 {
+	if err != nil || version != 15 {
 		t.Fatalf("schema = %d, err = %v", version, err)
 	}
 }

@@ -645,7 +645,6 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
               <span class="pcat-name">
                 <span v-if="c.depth" class="pcat-branch">└</span>{{ c.name }}
               </span>
-              <span class="pcat-path">{{ c.path }}</span>
             </div>
             <i>{{ counts[c.name] || 0 }}</i>
             <button

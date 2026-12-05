@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"xinskillvault/internal/fsx"
 	"xinskillvault/internal/ipc"
 )
 
@@ -18,20 +19,15 @@ func (s *Service) ListPromptCategories() ([]ipc.PromptCategoryDTO, error) {
 	}
 	root := s.promptRoot()
 	out := []ipc.PromptCategoryDTO{}
-	counts := map[string]int{}
-	rows, err := s.conn.Query("SELECT COALESCE(category,'') FROM prompts")
+	// 计数以磁盘上的文件为准：ListPrompts 会先扫文件、顺带刷新索引。
+	prompts, err := s.ListPrompts()
 	if err != nil {
-		return nil, ipc.Wrap(ipc.CodeDB, "读取提示词分类失败", err)
+		return nil, err
 	}
-	for rows.Next() {
-		var category string
-		if err := rows.Scan(&category); err != nil {
-			rows.Close()
-			return nil, ipc.Wrap(ipc.CodeDB, "解析提示词分类失败", err)
-		}
-		counts[category]++
+	counts := map[string]int{}
+	for _, p := range prompts {
+		counts[p.Category]++
 	}
-	rows.Close()
 	seen := map[string]bool{}
 	if info, err := os.Stat(root); err == nil && info.IsDir() {
 		err = filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
@@ -124,6 +120,11 @@ func (s *Service) RenamePromptCategory(req ipc.PromptCategoryRequest) ([]ipc.Pro
 	if err := os.Rename(oldDir, newDir); err != nil {
 		return nil, ipc.Wrap(ipc.CodeIO, "重命名分类目录失败", err)
 	}
+	// 文件是数据源，frontmatter 里的 category 也要跟着改，否则下次扫描会读回旧分类。
+	if err := rewritePromptCategory(newDir, oldName, newName); err != nil {
+		_ = os.Rename(newDir, oldDir)
+		return nil, ipc.Wrap(ipc.CodeIO, "更新提示词文件分类失败", err)
+	}
 	tx, err := s.conn.Begin()
 	if err != nil {
 		_ = os.Rename(newDir, oldDir)
@@ -171,4 +172,52 @@ func (s *Service) DeletePromptCategory(name string) ([]ipc.PromptCategoryDTO, er
 		return nil, ipc.Wrap(ipc.CodeIO, "删除分类目录失败", err)
 	}
 	return s.ListPromptCategories()
+}
+
+// rewritePromptCategory 把目录下所有 .md 的 category 字段改成新名字。
+//
+// 只改 frontmatter 里那几行，正文原样保留——这里不该碰用户的内容。
+func rewritePromptCategory(dir, oldName, newName string) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".md") {
+			continue
+		}
+		path := filepath.Join(dir, entry.Name())
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		text := strings.ReplaceAll(string(raw), "\r\n", "\n")
+		if !strings.HasPrefix(text, "---\n") {
+			continue
+		}
+		end := strings.Index(text[4:], "\n---\n")
+		if end < 0 {
+			continue
+		}
+		meta := text[4 : 4+end]
+		body := text[4+end+5:]
+
+		lines := strings.Split(meta, "\n")
+		replaced := false
+		for i, line := range lines {
+			if strings.HasPrefix(line, "category:") {
+				lines[i] = "category: " + newName
+				replaced = true
+			}
+		}
+		if !replaced {
+			continue
+		}
+		content := "---\n" + strings.Join(lines, "\n") + "\n---\n\n" + body
+		if err := fsx.WriteFileAtomic(path, []byte(content), 0o600); err != nil {
+			return err
+		}
+	}
+	_ = oldName // 保留参数以便将来按旧名精确匹配
+	return nil
 }

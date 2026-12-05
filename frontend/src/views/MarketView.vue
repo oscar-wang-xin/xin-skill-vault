@@ -7,11 +7,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import { RouterLink } from "vue-router";
 import { confirmAction } from "@/lib/confirm";
 import { promptAction } from "@/lib/prompt";
+import { choiceAction } from "@/lib/choice";
 
 import type { MarketItem } from "@/lib/types";
-import { tagOf } from "@/lib/tags";
-import { getMarketDetails, listMarket, serviceErrorText, type MarketItemDTO } from "@/services/vault";
+import { checkMarketUpdates, getMarketDetails, lastServiceError, listMarket, serviceErrorText, type MarketItemDTO } from "@/services/vault";
 import { loadMarketSources, marketSources, persistMarketSources } from "@/lib/market-sources";
+import { marketFavoriteIds, marketNote, setMarketFavorite } from "@/lib/market-favorites";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
 import AppIcon from "@/components/AppIcon.vue";
@@ -21,6 +22,7 @@ import MarketSources, { type MarketSource } from "@/components/MarketSources.vue
 import MarketItemCard from "@/components/market/MarketItemCard.vue";
 import MarketItemRow from "@/components/market/MarketItemRow.vue";
 import MarketDetailModal from "@/components/market/MarketDetailModal.vue";
+import MarketRecommend from "@/components/market/MarketRecommend.vue";
 
 const ui = useUiStore();
 const vault = useVault();
@@ -61,12 +63,6 @@ const writeMarketCache = (next: MarketItem[], syncedAt: string) => {
   }
 };
 
-type Source = "all" | string;
-const source = ref<Source>("all");
-const sourceLabel = (id: Source) =>
-  id === "all" ? "全部来源" : marketSources.value.find((s) => s.name === id)?.name || id;
-/** 页签：全部 + 已启用的源 */
-const sourceTabs = computed<Source[]>(() => ["all", ...marketSources.value.filter((s) => s.enabled).map((s) => s.name)]);
 
 /** 市场条目只来自真实静态源；没有配置源时显示空状态。 */
 const items = ref<MarketItem[]>(cachedMarket?.items ?? []);
@@ -89,21 +85,71 @@ const fromMarketDTO = (dto: MarketItemDTO, sourceName: string): MarketItem => ({
   repo: dto.repo,
   site: dto.site,
   homepage: dto.homepage,
+  // 列表已带上详情缓存里的星标与下载量，不必再等一轮详情请求。
+  stars: dto.stars || undefined,
 });
 
-/** 市场条目的安装状态来自唯一数据源，不再各页存一份 */
-const installedSkill = (m: MarketItem) => vault.skills.find((s) => s.slug === (m.slug || m.name));
+/**
+ * 这条市场条目对应的库内技能。
+ *
+ * 只认同源的技能：slug 相同但上游对不上的，是用户自己写的同名技能
+ * （安装时会自动加来源后缀避开），不能当成"已安装"去谈更新。
+ */
+const sameUpstream = (skill: { sourceRepo?: string }, m: MarketItem) => {
+  if (!skill.sourceRepo || !m.repo) return false;
+  return skill.sourceRepo.toLowerCase() === m.repo.toLowerCase();
+};
+const installedSkill = (m: MarketItem) => {
+  const slug = m.slug || m.name;
+  const hit = vault.skills.find((s) => s.slug === slug);
+  if (!hit) return undefined;
+  // 市场技能，或上游指向同一个仓库，才算这条条目的安装副本。
+  if (hit.source === "market" || sameUpstream(hit, m)) return hit;
+  return undefined;
+};
 const isInstalled = (m: MarketItem) => !!installedSkill(m);
+
+/**
+ * 备注快照：市场备注存在 localStorage 里，本身没有响应性。
+ * 这里按 id 存一份镜像，弹窗保存后调 refreshNotes 让列表跟着更新。
+ */
+const noteMap = ref<Record<string, string>>({});
+const refreshNotes = () => {
+  const next: Record<string, string> = {};
+  for (const m of items.value) {
+    const text = marketNote(m.id);
+    if (text) next[m.id] = text;
+  }
+  noteMap.value = next;
+};
+const noteOf = (id: string) => noteMap.value[id] || "";
+
+/**
+ * 上游仓库有新提交的技能 slug。
+ *
+ * skills.sh 的索引和详情页都不带版本号，所以版本比对这条路走不通；
+ * 真正可用的是仓库最后推送时间与本地技能目录的修改时间之差。
+ */
+const upstreamUpdates = ref<Set<string>>(new Set());
+/** 上游更新的细节：提交说明、时间与 compare 链接，用于 tooltip。 */
+const upstreamHints = ref<Map<string, { message: string; date: string; url: string }>>(new Map());
+const updateHint = (m: MarketItem) => {
+  const skill = installedSkill(m);
+  if (!skill) return "";
+  const hint = upstreamHints.value.get(skill.slug);
+  if (!hint) return "上游有新内容";
+  const when = hint.date ? `（${hint.date.slice(0, 10)}）` : "";
+  return hint.message ? `上游新提交${when}：${hint.message}` : `上游有新提交${when}`;
+};
 const hasUpdate = (m: MarketItem) => {
   const skill = installedSkill(m);
   if (!skill) return false;
+  if (upstreamUpdates.value.has(skill.slug)) return true;
   const marketVersion = m.version && m.version !== "—" ? m.version : "";
-  return (!!marketVersion && skill.version !== marketVersion)
-    || (!!skill.latest && skill.latest !== skill.version);
+  return !!marketVersion && skill.version !== marketVersion;
 };
 
 const query = ref("");
-const category = ref("all");
 const sortBy = ref<SortBy>("installs");
 /** 排序方向：1 升序，-1 降序；默认安装量降序 */
 const sortDir = ref<1 | -1>(-1);
@@ -139,36 +185,21 @@ const listNarrow = ref(false);
 const listTiny = ref(false);
 let bodyRo: ResizeObserver | null = null;
 
-const menu = ref<"source" | "category" | "sort" | null>(null);
-const searchOpen = ref(false);
+const menu = ref<"sort" | null>(null);
 const searchInput = ref<HTMLInputElement | null>(null);
 
-const toggleMenu = (key: "source" | "category" | "sort") => {
+const toggleMenu = (key: "sort") => {
   menu.value = menu.value === key ? null : key;
-  searchOpen.value = false;
 };
-const pickSource = (s: Source) => {
-  source.value = s;
+/** 选排序字段；字段不变时翻转方向，和点表头的行为一致。 */
+const pickSort = (key: SortBy) => {
   menu.value = null;
+  setSort(key);
 };
-const pickCategory = (c: string) => {
-  category.value = c;
+/** 只翻转方向，不换字段。 */
+const flipSortDir = () => {
   menu.value = null;
-};
-/** bodyEl 在 v-else 里，首屏加载完才存在，需要重新挂观察 */
-const observeBody = () => {
-  if (!bodyEl.value || !bodyRo) return;
-  bodyRo.disconnect();
-  bodyRo.observe(bodyEl.value);
-  listNarrow.value = bodyEl.value.clientWidth < 860;
-  listTiny.value = bodyEl.value.clientWidth < 700;
-};
-
-const openSearch = async () => {
-  searchOpen.value = true;
-  menu.value = null;
-  await nextTick();
-  searchInput.value?.focus();
+  sortDir.value = sortDir.value === 1 ? -1 : 1;
 };
 const onDocClick = (e: MouseEvent) => {
   const target = e.target as Node | null;
@@ -182,7 +213,6 @@ const onKeydown = (e: KeyboardEvent) => {
     return;
   }
   menu.value = null;
-  searchOpen.value = false;
 };
 
 const uninstalling = ref<MarketItem | null>(null);
@@ -195,25 +225,36 @@ const installsOf = (value: string) => {
   return String(value).includes("k") ? num * 1000 : num;
 };
 
-const categories = computed(() => {
-  const set = new Set<string>();
-  for (const m of items.value) for (const t of m.tags || []) set.add(t);
-  return [...set].sort((a, b) => a.localeCompare(b, "zh-CN"));
-});
-
-const countOf = (s: Source) =>
-  s === "all" ? items.value.length : items.value.filter((m) => m.source === s).length;
-
 const installedCount = computed(() => items.value.filter((m) => isInstalled(m)).length);
 const updatableCount = computed(() => items.value.filter((m) => hasUpdate(m)).length);
 
-type InstallFilter = "all" | "installed" | "updatable" | "uninstalled";
+type InstallFilter = "all" | "installed" | "updatable" | "uninstalled" | "favorite";
 const installFilter = ref<InstallFilter>("all");
+
+/** 收藏条目 ID 集合；市场条目未入库，收藏存在本地。 */
+const favoriteIds = ref<Set<string>>(new Set(marketFavoriteIds()));
+const favoriteCount = computed(() => items.value.filter((m) => favoriteIds.value.has(m.id)).length);
+const isFavorite = (item: MarketItem) => favoriteIds.value.has(item.id);
+/** 切换收藏：先写本地再刷新集合，卡片星标即时响应。 */
+const toggleFavorite = (item: MarketItem) => {
+  setMarketFavorite(item.id, !isFavorite(item));
+  favoriteIds.value = new Set(marketFavoriteIds());
+};
+/** 资源页的两个顶级页签：市场（来源列表）与推荐（远程清单）。 */
+type ResourceTab = "market" | "recommend";
+const resourceTab = ref<ResourceTab>("market");
+/** 推荐面板实例：页头的「刷新清单」复用它内部的重载逻辑。 */
+const recommendRef = ref<{ load: (refresh?: boolean) => Promise<void>; loading: boolean } | null>(null);
+const recommendLoading = computed(() => !!recommendRef.value?.loading);
+const refreshRecommend = () => {
+  void recommendRef.value?.load(true);
+};
 const installTabs = computed(() => [
   { id: "all" as const, label: "全部", count: items.value.length },
   { id: "installed" as const, label: "已安装", count: installedCount.value },
   { id: "updatable" as const, label: "可更新", count: updatableCount.value },
   { id: "uninstalled" as const, label: "未安装", count: Math.max(0, items.value.length - installedCount.value) },
+  { id: "favorite" as const, label: "收藏", count: favoriteCount.value },
 ]);
 
 const PAGE_SIZE = 100;
@@ -263,28 +304,87 @@ const applyDetail = (m: MarketItem, detail: DetailCacheEntry) => {
   if (detail.installs > 0) m.installs = compactCount(detail.installs);
   if (detail.stars > 0) m.stars = detail.stars;
 };
-const prefetchMarketDetails = async () => {
-  const candidates = items.value.filter((m) => {
-    if (!isSkillsShItem(m)) return false;
-    const url = m.homepage as string;
-    return !m.desc || m.stars === undefined || !detailRevalidated.has(url);
-  });
-  if (!candidates.length) return;
+/** 每批请求的详情条数；后端并发 6，一批 40 条约几十秒抓完。 */
+const DETAIL_BATCH = 40;
+/** 单次预取最多处理的地址数，避免打开页面就朝来源打几百个请求。 */
+const DETAIL_PREFETCH_MAX = 120;
 
-  const urls: string[] = [];
-  for (const m of candidates) {
+/** 只有缺简介才算真正需要详情；星标缺失不阻塞列表展示。 */
+const needsDetail = (m: MarketItem) => isSkillsShItem(m) && !m.desc;
+
+/**
+ * 检查已安装技能在上游仓库是否有新提交。
+ *
+ * 用「目录最后一次提交的 SHA」判定，而不是整个仓库的推送时间：
+ * 一个仓库常有多个技能，别处的改动不该让这里全部标成可更新。
+ * 只查已安装的条目——未安装的技能没有本地副本，谈不上更新。
+ */
+const checkUpstream = async (list: MarketItem[]) => {
+  const repos: { slug: string; repo: string; path?: string; ref?: string; commit?: string }[] = [];
+  for (const m of list) {
+    if (!m.repo) continue;
+    const skill = installedSkill(m);
+    if (!skill) continue;
+    repos.push({
+      slug: skill.slug,
+      repo: skill.sourceRepo || m.repo,
+      path: skill.sourcePath,
+      commit: skill.sourceCommit,
+    });
+  }
+  if (!repos.length) {
+    upstreamUpdates.value = new Set();
+    return;
+  }
+  const items = await checkMarketUpdates(repos);
+  if (!items) return;
+  const next = new Set<string>();
+  upstreamHints.value = new Map();
+  for (const item of items) {
+    if (!item.hasUpdate) continue;
+    next.add(item.slug);
+    upstreamHints.value.set(item.slug, {
+      message: item.message || "",
+      date: item.date || "",
+      url: item.url || "",
+    });
+  }
+  upstreamUpdates.value = next;
+};
+
+/**
+ * 补齐技能简介与下载量。
+ *
+ * skills.sh 的列表接口只给名称和安装量，简介要逐个详情页抓。列表一次返回几百条，
+ * 全量抓会让首屏长时间停在「正在获取简介」，所以：
+ *   1. 先吃本地详情缓存，命中的立即渲染；
+ *   2. 只对缺信息的条目发请求，优先当前可见的一屏；
+ *   3. 单次预取有上限，滚动或翻页时再补下一批。
+ */
+const prefetchMarketDetails = async (targets?: MarketItem[]) => {
+  const list = targets?.length ? targets : displayedItems.value;
+  const pending: string[] = [];
+  for (const m of list) {
+    if (!needsDetail(m)) continue;
     const url = m.homepage as string;
     const cached = detailCache[url];
-    if (cached) applyDetail(m, cached);
-    if (!detailLoading.has(url) && !detailRevalidated.has(url)) urls.push(url);
+    if (cached) {
+      applyDetail(m, cached);
+      continue;
+    }
+    if (detailLoading.has(url) || detailRevalidated.has(url)) continue;
+    if (!pending.includes(url)) pending.push(url);
   }
-  const unique = [...new Set(urls)];
-  if (!unique.length) return;
-  unique.forEach((url) => detailLoading.add(url));
+  const queue = pending.slice(0, DETAIL_PREFETCH_MAX);
+  if (!queue.length) {
+    writeMarketCache(items.value, lastSync.value);
+    return;
+  }
+
+  queue.forEach((url) => detailLoading.add(url));
   try {
-    // 列表加载后主动补齐全部详情，不依赖滚动；仍按 60 个一批，避免一次压垮来源。
-    for (let offset = 0; offset < unique.length; offset += 60) {
-      const chunk = unique.slice(offset, offset + 60);
+    for (let offset = 0; offset < queue.length; offset += DETAIL_BATCH) {
+      const chunk = queue.slice(offset, offset + DETAIL_BATCH);
       const details = await getMarketDetails(chunk);
       if (!details) continue;
       const byURL = new Map(details.map((item) => [item.url, item]));
@@ -303,10 +403,10 @@ const prefetchMarketDetails = async () => {
         }
       }
       saveDetailCache();
+      writeMarketCache(items.value, lastSync.value);
     }
-    writeMarketCache(items.value, lastSync.value);
   } finally {
-    unique.forEach((url) => {
+    queue.forEach((url) => {
       detailLoading.delete(url);
       detailRevalidated.add(url);
     });
@@ -323,11 +423,10 @@ const onMarketScroll = (e: Event) => {
 const visibleItems = computed(() => {
   const q = query.value.trim().toLowerCase();
   const list = items.value.filter((m) => {
-    if (source.value !== "all" && m.source !== source.value) return false;
     if (installFilter.value === "installed" && !isInstalled(m)) return false;
     if (installFilter.value === "updatable" && !hasUpdate(m)) return false;
     if (installFilter.value === "uninstalled" && isInstalled(m)) return false;
-    if (category.value !== "all" && !(m.tags || []).includes(category.value)) return false;
+    if (installFilter.value === "favorite" && !favoriteIds.value.has(m.id)) return false;
     if (!q) return true;
     return [m.name, m.author, m.desc, m.source, ...(m.tags || [])]
       .join(" ")
@@ -342,9 +441,23 @@ const visibleItems = computed(() => {
   return sorted;
 });
 
+/** 列表内容变化时补齐详情，并把本地备注同步进快照（悬停显示用）。 */
 watch(
-  () => items.value.map((m) => m.homepage || m.id).join("|"),
-  () => { void prefetchMarketDetails(); },
+  () => displayedItems.value.map((m) => m.id).join("|"),
+  () => {
+    refreshNotes();
+    void prefetchMarketDetails();
+  },
+  { flush: "post", immediate: true },
+);
+
+/** 列表或技能库变化时重新判断上游是否有更新；后端有 6 小时缓存，重复调用不会打网络。 */
+watch(
+  [
+    () => items.value.map((m) => m.id).join("|"),
+    () => vault.skills.map((s) => `${s.slug}@${s.updatedStamp || ""}`).join("|"),
+  ],
+  () => { void checkUpstream(items.value); },
   { flush: "post", immediate: true },
 );
 
@@ -389,12 +502,10 @@ watch(query, (value) => {
   searchTimer = window.setTimeout(() => void searchSkillsSh(q, seq), 320);
 });
 
-watch([query, category, source, sortBy, sortDir, view, installFilter], () => { pageLimit.value = PAGE_SIZE; });
+watch([query, sortBy, sortDir, view, installFilter], () => { pageLimit.value = PAGE_SIZE; });
 
 const resetFilters = () => {
-  source.value = "all";
   query.value = "";
-  category.value = "all";
   installFilter.value = "all";
   sortBy.value = "installs";
   sortDir.value = -1;
@@ -403,6 +514,12 @@ const resetFilters = () => {
 
 /* ---------- 页头动作 ---------- */
 const lastSync = ref(cachedMarket?.lastSync || "刚刚");
+/** 工具栏宽度 → 折叠档位：2 宽 / 1 中 / 0 窄。 */
+const syncToolbarTier = (width: number) => {
+  if (width <= 0) return;
+  toolbarTier.value = width >= 760 ? 2 : width >= 520 ? 1 : 0;
+};
+
 /** 有本地快照时先渲染，网络刷新在后台进行。 */
 const loading = ref(!cachedMarket);
 onMounted(() => {
@@ -415,31 +532,47 @@ onMounted(() => {
       loading.value = false;
     }
     await nextTick();
-    observeBody();
-    const w = toolbarEl.value?.clientWidth ?? 0;
-    toolbarTier.value = w >= 820 ? 2 : w >= 560 ? 1 : 0;
+    syncToolbarTier(toolbarEl.value?.clientWidth ?? 0);
   })();
-
-  toolbarRo = new ResizeObserver(([entry]) => {
-    const w = entry.contentRect.width;
-    toolbarTier.value = w >= 820 ? 2 : w >= 560 ? 1 : 0;
-  });
-  if (toolbarEl.value) toolbarRo.observe(toolbarEl.value);
-
-  bodyRo = new ResizeObserver(([entry]) => {
-    const w = entry.contentRect.width;
-    listNarrow.value = w < 860;
-    listTiny.value = w < 700;
-  });
-  observeBody();
 
   document.addEventListener("click", onDocClick);
   document.addEventListener("keydown", onKeydown);
 });
 
+/**
+ * 观察器必须跟随元素重建：切到「推荐」页签时市场面板会被 v-if 卸载，
+ * 回来时是全新的 DOM 节点，观察旧节点会让档位永远停在最后一次的窄状态。
+ */
+watch(toolbarEl, (el) => {
+  toolbarRo?.disconnect();
+  toolbarRo = null;
+  if (!el) return;
+  syncToolbarTier(el.clientWidth);
+  // 统一用 clientWidth 判定：contentRect 已扣掉左右内边距，会和初始值差 40px。
+  toolbarRo = new ResizeObserver(() => syncToolbarTier(el.clientWidth));
+  toolbarRo.observe(el);
+});
+
+watch(bodyEl, (el) => {
+  bodyRo?.disconnect();
+  bodyRo = null;
+  if (!el) return;
+  const apply = (width: number) => {
+    listNarrow.value = width < 860;
+    listTiny.value = width < 700;
+  };
+  apply(el.clientWidth);
+  bodyRo = new ResizeObserver(() => apply(el.clientWidth));
+  bodyRo.observe(el);
+});
+
+/** 列表出现/消失、切换视图时父容器会重建，交给上面的 watch(bodyEl) 处理。 */
 watch([loading, view], async () => {
   await nextTick();
-  observeBody();
+  if (bodyEl.value) {
+    listNarrow.value = bodyEl.value.clientWidth < 860;
+    listTiny.value = bodyEl.value.clientWidth < 700;
+  }
 });
 
 onBeforeUnmount(() => {
@@ -536,7 +669,6 @@ const installByURL = async () => {
 const onSourcesChange = async (next: MarketSource[]) => {
   await persistMarketSources(next);
   // 删掉当前正在筛的源，回到全部
-  if (source.value !== "all" && !next.some((s) => s.enabled && s.name === source.value)) source.value = "all";
 };
 
 /* ---------- 安装 / 更新 / 卸载 ---------- */
@@ -627,46 +759,91 @@ const install = async (m: MarketItem) => {
   }
 };
 
-const finishInstall = async (m: MarketItem) => {
+/** 同名冲突时问用户：覆盖库里的那份，还是并存到带来源后缀的目录。 */
+const askCollision = async (m: MarketItem, suggested: string) => {
+  const choice = await choiceAction(
+    `技能库里已经有一个叫「${m.slug || m.name}」的技能，但不是从这条来源装的。\n要覆盖它，还是并存成另一个名字？`,
+    [
+      {
+        value: "suffix",
+        label: `并存为 ${suggested || `${m.slug || m.name}_来源后缀`}`,
+        hint: "保留原有技能，市场版本另存一份",
+      },
+      {
+        value: "overwrite",
+        label: `覆盖 ${m.slug || m.name}`,
+        hint: "原技能会先进回收站，可随时还原",
+        tone: "danger",
+      },
+    ],
+    { title: "技能同名" },
+  );
+  return choice as "suffix" | "overwrite" | null;
+};
+
+/** 装一次；遇到同名冲突返回 null，由调用方决定下一步。 */
+const installOnce = async (m: MarketItem, resolve?: "suffix" | "overwrite") => {
   if (m.site) {
-    const result = await vault.installSiteSkill({ url: m.homepage || `https://skills.sh/site/${m.id}`, update: false });
-    if (result) {
-      ui.toast(`已安装站点技能 ${m.name} · v${result.version}（未分发）`, "ok");
-      return;
-    }
-    ui.toast(`站点技能安装失败：${serviceErrorText(`${m.name} 的 well-known 索引不可用`)}`, "warn");
-    return;
+    return vault.installSiteSkill({
+      url: m.homepage || `https://skills.sh/site/${m.id}`,
+      update: false,
+      resolve,
+    });
   }
   if (m.repo) {
-    const result = await vault.installSkillsSh({
+    return vault.installSkillsSh({
       source: m.repo,
       skillId: m.slug || m.name,
       name: m.name,
       version: m.version === "—" ? "" : m.version,
       update: false,
+      resolve,
     });
-    if (result) {
-      ui.toast(`已安装 ${m.name} · v${result.version}（来自 skills.sh，未分发）`, "ok");
-      return;
-    }
-    ui.toast(`skills.sh 安装失败：${serviceErrorText(`仓库里找不到 ${m.slug || m.name} 或网络错误`)}`, "warn");
-    return;
   }
   if (m.downloadUrl) {
-    const result = await vault.installMarket({
+    return vault.installMarket({
       url: m.downloadUrl,
       slug: m.slug || m.name,
       name: m.name,
       version: m.version,
       sourceUrl: m.homepage || m.source,
       update: false,
+      resolve,
     });
-    if (result) {
-      ui.toast(`已安装 ${m.name} · v${result.version}（未分发，需要时去技能库手动分发）`, "ok");
+  }
+  return null;
+};
+
+const finishInstall = async (m: MarketItem) => {
+  let result = await installOnce(m);
+  let resolved = "";
+
+  // 冲突时后端把建议的后缀名放在 detail 里，拿来当按钮文案。
+  if (!result && lastServiceError.value?.code === "E_CONFLICT") {
+    const suggested = lastServiceError.value.detail || "";
+    const choice = await askCollision(m, suggested);
+    if (!choice) {
+      ui.toast("已取消安装", "info");
       return;
     }
+    resolved = choice === "suffix" ? "并存安装" : "覆盖安装";
+    result = await installOnce(m, choice);
   }
-  ui.toast(`${m.name} 安装失败：没有可用的市场下载地址`, "warn");
+
+  if (result) {
+    const how = resolved ? `（${resolved}）` : "";
+    ui.toast(`已安装 ${result.name || m.name} · v${result.version}${how}，未分发`, "ok");
+    return;
+  }
+  if (m.site) {
+    ui.toast(`站点技能安装失败：${serviceErrorText(`${m.name} 的 well-known 索引不可用`)}`, "warn");
+    return;
+  }
+  if (m.repo) {
+    ui.toast(`skills.sh 安装失败：${serviceErrorText(`仓库里找不到 ${m.slug || m.name} 或网络错误`)}`, "warn");
+    return;
+  }
+  ui.toast(`${m.name} 安装失败：${serviceErrorText("没有可用的市场下载地址")}`, "warn");
 };
 
 const askUninstall = (m: MarketItem) => {
@@ -731,178 +908,171 @@ const uninstallFromDetail = () => {
 
 <template>
   <div class="view">
-    <ViewHead>
-      {{ marketSources.filter((s) => s.enabled).length }} 个源
-      <span v-if="offline" class="offline-chip">离线 · 显示上次缓存</span>
-      <span v-else-if="syncing"> · 正在同步…</span>
-      <span v-else> · 上次同步 {{ lastSync }} · 启动优先本地缓存</span>
-      <template #actions>
-        <button v-if="updatableCount" class="btn" type="button" data-tip="更新所有已安装且有新版本的技能" @click="updateAll">
-          <AppIcon name="download" :size="15" /> 全部更新 {{ updatableCount }}
-        </button>
-        <div v-if="urlInstallSuccess" class="mk-install-ok" role="status">
-          <AppIcon name="check" :size="12" />
-          <span>安装成功</span>
-          <RouterLink
-            class="mk-install-link"
-            :to="{ path: '/library', query: { q: urlInstallSuccess.slug } }"
-          >打开技能库查看</RouterLink>
-        </div>
+    <!-- 资源页顶级分类：市场 / 推荐，固定在页面最顶部 -->
+    <div class="res-tabbar">
+      <div class="res-tabs" role="tablist" aria-label="资源分类">
         <button
-          class="btn"
+          class="res-tab"
+          :class="{ active: resourceTab === 'market' }"
           type="button"
-          data-tip="从 GitHub 仓库、技能目录或 ZIP 网址安装 Skill"
-          :disabled="urlInstalling"
-          @click="installByURL"
+          role="tab"
+          :aria-selected="resourceTab === 'market'"
+          @click="resourceTab = 'market'"
         >
-          <AppIcon name="link" :size="15" /> {{ urlInstalling ? "安装中…" : "网址安装" }}
+          <AppIcon name="market" :size="13" /> 市场
         </button>
-        <button class="btn" type="button" data-tip="检查各市场源是否可用，并刷新缓存" @click="checkRepos(true)">
-          <AppIcon name="refresh" :size="15" /> 检查仓库
+        <button
+          class="res-tab"
+          :class="{ active: resourceTab === 'recommend' }"
+          type="button"
+          role="tab"
+          :aria-selected="resourceTab === 'recommend'"
+          @click="resourceTab = 'recommend'"
+        >
+          <AppIcon name="sparkles" :size="13" /> 推荐
         </button>
-        <button class="btn" type="button" data-tip="管理市场源与预置来源" @click="manageRepos">
-          <AppIcon name="settings" :size="15" /> 管理市场
-        </button>
-      </template>
-    </ViewHead>
-
-    <div class="mk-tabs" role="tablist" aria-label="市场分类">
-      <button
-        v-for="tab in installTabs"
-        :key="tab.id"
-        class="mk-tab"
-        :class="{ active: installFilter === tab.id }"
-        type="button"
-        role="tab"
-        :aria-selected="installFilter === tab.id"
-        @click="installFilter = tab.id"
-      >
-        {{ tab.label }}<span class="mk-tab-count">{{ tab.count }}</span>
-      </button>
+      </div>
     </div>
 
-    <div
-      ref="toolbarEl"
-      class="toolbar toolbar-tight mk-toolbar"
-      :class="[`mk-t${toolbarTier}`, { searching: searchOpen }]"
-    >
-      <!-- 来源 -->
-      <div class="mk-sel">
-        <button
-          class="btn sm mk-sel-btn"
-          type="button"
-          :aria-expanded="menu === 'source'"
-          data-tip="按市场源筛选"
-          @click.stop="toggleMenu('source')"
-        >
-          <AppIcon name="market" :size="13" />
-          <span class="mk-sel-text">{{ sourceLabel(source) }}</span>
-          <span class="chip-count">{{ countOf(source) }}</span>
-          <AppIcon name="chevronDown" :size="12" />
-        </button>
-        <div v-if="menu === 'source'" class="mk-menu" role="menu">
-          <button
-            v-for="s in sourceTabs"
-            :key="s"
-            class="mk-menu-item"
-            :class="{ on: source === s }"
-            type="button"
-            role="menuitem"
-            @click="pickSource(s)"
-          >
-            <span>{{ sourceLabel(s) }}</span>
-            <span class="muted">{{ countOf(s) }}</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- 分类 -->
-      <div class="mk-sel">
-        <button
-          class="btn sm mk-sel-btn"
-          type="button"
-          :aria-expanded="menu === 'category'"
-          data-tip="按标签筛选"
-          @click.stop="toggleMenu('category')"
-        >
-          <AppIcon name="tag" :size="13" />
-          <span class="mk-sel-text">{{ category === "all" ? "全部标签" : tagOf(category).name }}</span>
-          <AppIcon name="chevronDown" :size="12" />
-        </button>
-        <div v-if="menu === 'category'" class="mk-menu" role="menu">
-          <button class="mk-menu-item" :class="{ on: category === 'all' }" type="button" @click="pickCategory('all')">
-            <span>全部标签</span>
-          </button>
-          <button
-            v-for="c in categories"
-            :key="c"
-            class="mk-menu-item"
-            :class="{ on: category === c }"
-            type="button"
-            @click="pickCategory(c)"
-          >
-            <span>{{ tagOf(c).name }}</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- 搜索：窄了收成图标，点开浮层输入 -->
+    <!-- 市场：来源列表、筛选与安装 -->
+    <div v-if="resourceTab === 'market'" class="res-panel" role="tabpanel" aria-label="市场">
+    <!-- 第一行：搜索（左）+ 网址安装等动作（右） -->
+    <div ref="toolbarEl" class="mk-bar mk-bar-1" :class="`mk-t${toolbarTier}`">
       <div class="mk-search-wrap">
-        <div v-show="toolbarTier > 0 || searchOpen" class="input-wrap mk-search">
+        <div class="input-wrap mk-search">
           <AppIcon name="search" :size="14" />
           <input
             ref="searchInput"
             v-model="query"
             class="input"
-            placeholder="搜索市场…"
+            :placeholder="toolbarTier === 0 ? '搜索…' : '搜索市场…'"
+            aria-label="搜索市场"
             @keydown.esc="query = ''"
           />
         </div>
+      </div>
+
+      <div v-if="urlInstallSuccess" class="mk-install-ok" role="status">
+        <AppIcon name="check" :size="12" />
+        <span v-if="toolbarTier > 0">安装成功</span>
+        <RouterLink
+          class="mk-install-link"
+          :to="{ path: '/library', query: { q: urlInstallSuccess.slug } }"
+        >{{ toolbarTier > 0 ? "打开技能库查看" : "查看" }}</RouterLink>
+      </div>
+
+      <div class="grow"></div>
+
+      <button
+        v-if="updatableCount"
+        class="btn"
+        type="button"
+        :class="{ 'icon-only': toolbarTier === 0 }"
+        :data-tip="`更新所有已安装且有新版本的技能（${updatableCount}）`"
+        :aria-label="`全部更新 ${updatableCount}`"
+        @click="updateAll"
+      >
+        <AppIcon name="download" :size="15" /><span v-if="toolbarTier > 0">全部更新 {{ updatableCount }}</span>
+      </button>
+      <button
+        class="btn"
+        type="button"
+        :class="{ 'icon-only': toolbarTier === 0 }"
+        data-tip="从 GitHub 仓库、技能目录或 ZIP 网址安装 Skill"
+        aria-label="网址安装"
+        :disabled="urlInstalling"
+        @click="installByURL"
+      >
+        <AppIcon name="link" :size="15" /><span v-if="toolbarTier > 0">{{ urlInstalling ? "安装中…" : "网址安装" }}</span>
+      </button>
+      <button
+        class="btn"
+        type="button"
+        :class="{ 'icon-only': toolbarTier === 0 }"
+        data-tip="检查各市场源是否可用，并刷新缓存"
+        aria-label="检查仓库"
+        @click="checkRepos(true)"
+      >
+        <AppIcon name="refresh" :size="15" /><span v-if="toolbarTier > 0">检查仓库</span>
+      </button>
+      <button
+        class="btn"
+        type="button"
+        :class="{ 'icon-only': toolbarTier === 0 }"
+        data-tip="管理市场源与预置来源"
+        aria-label="管理市场"
+        @click="manageRepos"
+      >
+        <AppIcon name="settings" :size="15" /><span v-if="toolbarTier > 0">管理市场</span>
+      </button>
+    </div>
+
+    <!-- 第二行：安装状态（左）+ 排序、视图（右） -->
+    <div class="mk-bar mk-bar-2" :class="`mk-t${toolbarTier}`">
+      <div class="mk-subtabs" role="tablist" aria-label="安装状态">
         <button
-          v-if="toolbarTier === 0 && !searchOpen"
-          class="btn sm mk-icon-btn"
+          v-for="tab in installTabs"
+          :key="tab.id"
+          class="mk-subtab"
+          :class="{ active: installFilter === tab.id }"
           type="button"
-          data-tip="搜索市场"
-          aria-label="搜索市场"
-          @click.stop="openSearch"
+          role="tab"
+          :aria-selected="installFilter === tab.id"
+          @click="installFilter = tab.id"
         >
-          <AppIcon name="search" :size="14" />
+          {{ tab.label }}<span class="mk-subtab-count">{{ tab.count }}</span>
         </button>
       </div>
 
+      <div class="grow"></div>
+
+      <!-- 右侧控件成组：排序 + 视图，统一贴右边界 -->
+      <div class="mk-bar-right">
       <!-- 排序：字段 + 方向 -->
       <div class="mk-sel">
         <button
           class="btn sm mk-sel-btn"
           type="button"
           :aria-expanded="menu === 'sort'"
-          :data-tip="`排序：${sortLabel} · ${sortDir === 1 ? '升序' : '降序'}`"
+          data-tip="排序字段与方向"
+          aria-label="排序"
           @click.stop="toggleMenu('sort')"
         >
-          <span class="mk-sel-text">{{ sortLabel }}</span>
-          <span class="mk-dir">{{ sortDir === 1 ? "↑" : "↓" }}</span>
+          <AppIcon name="filter" :size="13" />
+          <span v-if="toolbarTier > 0" class="mk-sel-text">{{ sortLabel }}</span>
+          <AppIcon
+            v-if="toolbarTier > 0"
+            name="chevronDown"
+            :size="11"
+            :class="{ 'mk-sort-desc': sortDir === -1 }"
+          />
         </button>
-        <div v-if="menu === 'sort'" class="mk-menu" role="menu">
+        <div v-if="menu === 'sort'" class="mk-menu mk-menu-right" role="menu">
           <button
             v-for="opt in sortOptions"
             :key="opt.key"
             class="mk-menu-item"
             :class="{ on: sortBy === opt.key }"
             type="button"
-            @click="setSort(opt.key)"
+            role="menuitem"
+            @click.stop="pickSort(opt.key)"
           >
             <span>{{ opt.label }}</span>
-            <span class="muted">{{ sortBy === opt.key ? (sortDir === 1 ? "↑" : "↓") : "" }}</span>
+            <AppIcon
+              v-if="sortBy === opt.key"
+              name="chevronDown"
+              :size="11"
+              :class="{ 'mk-sort-desc': sortDir === -1 }"
+            />
           </button>
           <div class="mk-menu-sep"></div>
-          <button class="mk-menu-item" type="button" @click="sortDir = sortDir === 1 ? -1 : 1">
-            <span>方向</span>
-            <span class="muted">{{ sortDir === 1 ? "升序 ↑" : "降序 ↓" }}</span>
+          <button class="mk-menu-item" type="button" role="menuitem" @click.stop="flipSortDir">
+            <span>{{ sortDir === -1 ? "改为正序" : "改为倒序" }}</span>
           </button>
         </div>
       </div>
 
-      <!-- 列表 / 卡片 -->
+      <!-- 视图：列表 / 卡片 -->
       <div class="mk-view" role="group" aria-label="显示方式">
         <button
           class="icon-btn sm"
@@ -925,13 +1095,15 @@ const uninstallFromDetail = () => {
           <AppIcon name="overview" :size="14" />
         </button>
       </div>
-
-      <div class="grow"></div>
-      <span v-if="toolbarTier >= 2" class="muted mk-count">已安装 {{ installedCount }} / {{ items.length }}</span>
+      </div>
     </div>
 
     <div class="cache-note">
-      来自 {{ sourceLabel(source) }} 的技能 · 启动优先本地缓存 · 检查仓库时更新 · 安装只写入「技能库」，不会自动分发
+      <span v-if="offline" class="offline-chip">离线 · 显示上次缓存</span>
+      <span v-else-if="syncing">正在同步…</span>
+      <span v-else>{{ marketSources.filter((s) => s.enabled).length }} 个源 · 上次同步 {{ lastSync }}</span>
+      <span class="cache-note-sep">·</span>
+      启动优先本地缓存 · 检查仓库时更新 · 安装只写入「技能库」，不会自动分发
     </div>
 
     <div v-if="offline" class="offline-bar">
@@ -988,9 +1160,14 @@ const uninstallFromDetail = () => {
           :version="installedSkill(m)?.version || m.version"
           :updatable="hasUpdate(m)"
           :busy="busyMarketId === m.id"
+          :favorite="isFavorite(m)"
+          :update-hint="updateHint(m)"
+          :note="noteOf(m.id)"
           @install="install(m)"
           @update="update(m)"
           @open="openInstalled(m)"
+          @favorite="toggleFavorite(m)"
+          @uninstall="askUninstall(m)"
         />
         <div v-if="remainingItems" class="mk-load-hint">继续滚动加载 · 剩余 {{ remainingItems }} 个</div>
       </div>
@@ -1005,9 +1182,14 @@ const uninstallFromDetail = () => {
           :version="installedSkill(m)?.version || m.version"
           :updatable="hasUpdate(m)"
           :busy="busyMarketId === m.id"
+          :favorite="isFavorite(m)"
+          :update-hint="updateHint(m)"
+          :note="noteOf(m.id)"
           @install="install(m)"
           @update="update(m)"
           @open="openInstalled(m)"
+          @favorite="toggleFavorite(m)"
+          @uninstall="askUninstall(m)"
         />
         <div v-if="remainingItems" class="mk-load-hint">继续滚动加载 · 剩余 {{ remainingItems }} 个</div>
       </div>
@@ -1018,11 +1200,14 @@ const uninstallFromDetail = () => {
       :installed="isInstalled(detailItem)"
       :version="installedSkill(detailItem)?.version || detailItem.version"
       :updatable="hasUpdate(detailItem)"
+      :favorite="isFavorite(detailItem)"
       :busy="busyMarketId === detailItem.id"
       @close="closeMarketDetail"
       @install="install(detailItem)"
       @update="update(detailItem)"
       @uninstall="uninstallFromDetail"
+      @favorite="toggleFavorite(detailItem)"
+      @note-change="refreshNotes"
       @open-library="openLibraryFromDetail"
     />
     <MarketSources
@@ -1031,6 +1216,21 @@ const uninstallFromDetail = () => {
       @close="sourcesOpen = false"
       @change="onSourcesChange"
     />
+    </div>
+
+    <!-- 推荐：远程精选清单 -->
+    <div v-else class="res-panel" role="tabpanel" aria-label="推荐">
+      <ViewHead>
+        编辑精选的技能清单 · 缓存到本地，可离线查看
+        <template #actions>
+          <button class="btn" type="button" data-tip="重新下载推荐清单" :disabled="recommendLoading" @click="refreshRecommend">
+            <span :class="recommendLoading ? 'spin' : ''"><AppIcon name="refresh" :size="15" /></span>
+            {{ recommendLoading ? "刷新中…" : "刷新清单" }}
+          </button>
+        </template>
+      </ViewHead>
+      <MarketRecommend ref="recommendRef" />
+    </div>
   </div>
 </template>
 
@@ -1132,10 +1332,6 @@ const uninstallFromDetail = () => {
   font-size: 10.5px;
 }
 
-.mk-search {
-  width: 240px;
-}
-
 /* 骨架屏两条占位线的宽度 */
 .sk-bar-sm {
   width: 38%;
@@ -1189,11 +1385,57 @@ const uninstallFromDetail = () => {
   font-size: 10.5px;
 }
 
-/* ---------- 顶部工具条：单行，窄了收成图标 ---------- */
-.mk-toolbar {
-  flex-wrap: nowrap;
+/* ---------- 两行工具条：第一行搜索/动作，第二行状态/排序/视图 ---------- */
+.mk-bar {
+  display: flex;
+  align-items: center;
   gap: 8px;
-  overflow: visible;
+  min-width: 0;
+  flex: none;
+}
+
+.mk-bar-1 {
+  padding: 8px 20px 4px;
+}
+
+.mk-bar-2 {
+  padding: 2px 20px 6px;
+}
+
+.mk-bar > .btn,
+.mk-bar > .icon-btn {
+  flex: none;
+}
+
+/* 两行共用同一条右边界：`.grow` 吃掉剩余宽度，右侧控件始终贴齐 */
+.mk-bar > .grow {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 第二行右侧控件成组：排序与视图作为一个整体贴右边界 */
+.mk-bar-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+/* 窄窗把右侧动作收成方图标，只留 tooltip */
+.mk-bar .icon-only {
+  width: 30px;
+  padding: 0;
+  gap: 0;
+  justify-content: center;
+}
+
+.mk-sort-desc {
+  transform: rotate(180deg);
+}
+
+.mk-menu-right {
+  left: auto;
+  right: 0;
 }
 
 .mk-sel {
@@ -1263,9 +1505,11 @@ const uninstallFromDetail = () => {
   margin: 4px 2px;
 }
 
+/* 搜索靠左、最宽 340px；变窄时先压自己的宽度，不动右侧按钮 */
 .mk-search-wrap {
-  flex: 1 1 200px;
-  min-width: 0;
+  flex: 1 1 180px;
+  max-width: 340px;
+  min-width: 120px;
   display: flex;
 }
 
@@ -1274,18 +1518,13 @@ const uninstallFromDetail = () => {
   min-width: 0;
 }
 
+.mk-t1 .mk-search-wrap {
+  max-width: 240px;
+}
+
 .mk-t0 .mk-search-wrap {
-  flex: 0 0 auto;
-}
-
-.mk-t0.searching .mk-search-wrap {
-  flex: 1 1 150px;
-}
-
-.mk-icon-btn {
-  width: 28px;
-  padding: 0;
-  justify-content: center;
+  flex: 1 1 120px;
+  max-width: none;
 }
 
 .mk-view {
@@ -1407,45 +1646,135 @@ const uninstallFromDetail = () => {
 }
 .mk-cards .mk-load-hint { grid-column: 1 / -1; }
 
-.mk-tabs {
-  display: flex;
-  flex-wrap: wrap;
+/* 资源页顶级分类：胶囊轨道固定在页面最顶部 */
+.res-tabbar {
+  flex: none;
+  padding: 10px 20px 0;
+}
+
+.res-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--panel-3);
+  box-shadow: inset 0 1px 2px rgba(16, 18, 22, 0.05);
+}
+
+.res-tab {
+  display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 8px 20px 2px;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+
+.res-tab :deep(svg) {
+  opacity: 0.62;
   flex: none;
 }
 
-.mk-tab {
+.res-tab:hover:not(.active) {
+  color: var(--text-2);
+  background: color-mix(in oklab, var(--panel) 58%, transparent);
+}
+
+.res-tab.active {
+  color: var(--text);
+  border-color: var(--border-soft);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--panel) 88%, #fff), var(--panel));
+  box-shadow:
+    0 2px 5px -3px rgba(16, 18, 22, 0.35),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.res-tab.active :deep(svg) {
+  opacity: 1;
+  color: var(--accent);
+}
+
+/* 每个页签的内容独立成区，占满剩余高度 */
+.res-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+@media (max-width: 640px) {
+  .res-tabbar {
+    padding: 8px 12px 0;
+  }
+
+  .res-tab {
+    padding: 0 11px;
+    font-size: 11px;
+  }
+}
+
+/* 市场页签内的安装状态筛选：次级胶囊，弱于顶级页签 */
+.mk-subtabs {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+}
+
+/* 窄档收紧标签内边距，保证四个标签单行放下 */
+.mk-t0 .mk-subtab {
+  padding: 0 6px;
+  gap: 3px;
+}
+
+.mk-t0 .mk-subtab-count {
+  padding: 0 3px;
+}
+
+.mk-subtab {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: 30px;
-  padding: 0 11px;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
   color: var(--text-3);
-  font-size: 11.5px;
+  font-size: 11px;
+  /* 标签一律单行：窄窗时压缩计数与内边距，不折行 */
+  white-space: nowrap;
+  flex: none;
   transition: all var(--dur) var(--ease);
 }
 
-.mk-tab:hover {
+.mk-subtab:hover {
   color: var(--text);
   background: var(--panel-2);
 }
 
-.mk-tab.active {
+.mk-subtab.active {
   border-color: var(--border);
   background: var(--panel);
   color: var(--text);
   box-shadow: var(--shadow-sm);
 }
 
-.mk-tab-count {
+.mk-subtab-count {
   display: inline-grid;
-  min-width: 17px;
-  height: 16px;
+  min-width: 16px;
+  height: 15px;
   place-items: center;
   padding: 0 4px;
   border-radius: 99px;
@@ -1455,7 +1784,7 @@ const uninstallFromDetail = () => {
   font-variant-numeric: tabular-nums;
 }
 
-.mk-tab.active .mk-tab-count {
+.mk-subtab.active .mk-subtab-count {
   background: var(--accent-soft);
   color: var(--accent);
 }

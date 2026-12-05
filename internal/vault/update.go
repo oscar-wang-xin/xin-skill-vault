@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"runtime"
 	"strings"
 	"time"
 
@@ -106,6 +107,13 @@ func (s *Service) checkUpdateSource(ctx context.Context, source updateSource) (i
 	}
 	if err == nil {
 		info.Source = source.name
+		info.CanInstall = runtime.GOOS == "windows" && info.DownloadURL != ""
+		// 非 Windows 平台只提示版本并提供发布页，不尝试运行 exe。
+		if !info.CanInstall {
+			info.DownloadURL = ""
+			info.AssetName = ""
+			info.AssetSize = 0
+		}
 	}
 	return info, err
 }

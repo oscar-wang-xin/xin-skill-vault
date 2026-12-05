@@ -58,7 +58,7 @@ func (s *Service) DownloadUpdate(req ipc.DownloadUpdateRequest) (ipc.DownloadedU
 		return result, ipc.Wrap(ipc.CodeIO, "创建更新目录失败", err)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
 	if err != nil {
@@ -66,7 +66,7 @@ func (s *Service) DownloadUpdate(req ipc.DownloadUpdateRequest) (ipc.DownloadedU
 	}
 	request.Header.Set("User-Agent", "XinSkillVault/"+version.AppVersion)
 	client := &http.Client{
-		Timeout: 60 * time.Second,
+		Timeout: 5 * time.Minute,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
 				return fmt.Errorf("重定向次数过多")
@@ -95,7 +95,15 @@ func (s *Service) DownloadUpdate(req ipc.DownloadUpdateRequest) (ipc.DownloadedU
 	}
 	partName := part.Name()
 	defer os.Remove(partName)
-	size, copyErr := io.Copy(part, io.LimitReader(response.Body, maxUpdateSize+1))
+	emitUpdateProgress("downloading", 0, response.ContentLength)
+	writer := &updateProgressWriter{
+		writer: part,
+		total:  response.ContentLength,
+		onUpdate: func(done, total int64) {
+			emitUpdateProgress("downloading", done, total)
+		},
+	}
+	size, copyErr := io.Copy(writer, io.LimitReader(response.Body, maxUpdateSize+1))
 	closeErr := part.Close()
 	if copyErr != nil {
 		return result, ipc.Wrap(ipc.CodeDownload, "写入更新文件失败", copyErr)
@@ -112,6 +120,7 @@ func (s *Service) DownloadUpdate(req ipc.DownloadUpdateRequest) (ipc.DownloadedU
 		return result, ipc.Wrap(ipc.CodeIO, "保存更新包失败", err)
 	}
 	result = ipc.DownloadedUpdate{Path: dest, Name: name, Size: size}
+	emitUpdateProgress("ready", size, size)
 	return result, nil
 }
 
@@ -148,6 +157,43 @@ func (s *Service) RunUpdate(path string) error {
 		go app.Quit()
 	}
 	return nil
+}
+
+type updateProgressWriter struct {
+	writer   io.Writer
+	total    int64
+	done     int64
+	lastSent time.Time
+	onUpdate func(done, total int64)
+}
+
+func (w *updateProgressWriter) Write(p []byte) (int, error) {
+	n, err := w.writer.Write(p)
+	w.done += int64(n)
+	now := time.Now()
+	if now.Sub(w.lastSent) >= 120*time.Millisecond {
+		w.lastSent = now
+		w.onUpdate(w.done, w.total)
+	}
+	return n, err
+}
+
+func emitUpdateProgress(phase string, done, total int64) {
+	app := application.Get()
+	if app == nil {
+		return
+	}
+	percent := 0.0
+	if total > 0 {
+		percent = float64(done) * 100 / float64(total)
+	}
+	app.Event.Emit("update:progress", ipc.UpdateProgress{
+		Phase:      phase,
+		Downloaded: done,
+		Total:      total,
+		Percent:    percent,
+		Speed:      0,
+	})
 }
 
 // writeUpdateScript 生成一个等待安装完成后重启当前应用的批处理脚本。

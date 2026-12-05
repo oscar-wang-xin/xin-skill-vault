@@ -20,7 +20,50 @@ import (
 
 const maxSkillsShArchiveBytes = 200 << 20
 
-var skillsShRepoPattern = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)
+// 仓库地址必须是 owner/repo，两段都不许以点开头（挡掉 ../x 与 .hidden）、
+// 也不许以点结尾（挡掉 Windows 上会被截断的 "a." 这类名字）。
+var skillsShRepoPattern = regexp.MustCompile(`^[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*$`)
+
+// safeSkillDirName 判断技能 ID 能否安全地当作技能库下的目录名。
+//
+// 规则：非空、不含路径分隔符、不是 "." 或 ".."、不以点开头（隐藏目录），
+// 且不含 Windows 不允许出现在文件名里的字符。
+func safeSkillDirName(name string) bool {
+	if name == "" || name == "." || name == ".." {
+		return false
+	}
+	if strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".") {
+		return false
+	}
+	if strings.ContainsAny(name, `/\:<>"|?*`) {
+		return false
+	}
+	for _, r := range name {
+		if r < 0x20 {
+			return false
+		}
+	}
+	return true
+}
+
+// zipWrapperName 是 codeload 归档的顶层包装目录名。
+//
+// 按分支下载时是 <repo>-<branch>（如 skills-main），按提交下载时是
+// <repo>-<sha>。这里按仓库名与分支拼出来判断，比猜目录名可靠：
+// 仓库里恰好有个叫 skills 的目录时不会被误当成包装层。
+func zipWrapperName(repo, branch string) string {
+	repo = strings.TrimSpace(repo)
+	if idx := strings.LastIndexByte(repo, '/'); idx >= 0 {
+		repo = repo[idx+1:]
+	}
+	if strings.TrimSpace(repo) == "" {
+		return ""
+	}
+	if branch = strings.TrimSpace(branch); branch == "" {
+		return ""
+	}
+	return repo + "-" + branch
+}
 
 // InstallSkillsSh 从 skills.sh 的 source（owner/repo）下载仓库归档，找到 skillID 对应的目录后安装。
 func (s *Service) InstallSkillsSh(req ipc.SkillsShInstallRequest) (ipc.InstallResult, error) {
@@ -31,7 +74,9 @@ func (s *Service) InstallSkillsSh(req ipc.SkillsShInstallRequest) (ipc.InstallRe
 	}
 	source := strings.TrimSpace(req.Source)
 	skillID := strings.TrimSpace(req.SkillID)
-	if !skillsShRepoPattern.MatchString(source) || skillID == "" || strings.ContainsAny(skillID, `/\`) {
+	// skillID 会成为技能库里的目录名：除了分隔符，还要挡掉 "." 与 ".."，
+	// 以及以点开头的隐藏名，否则会写到库外或生成看不见的目录。
+	if !skillsShRepoPattern.MatchString(source) || !safeSkillDirName(skillID) {
 		return ipc.InstallResult{}, ipc.NewError(ipc.CodeInvalidArg, "skills.sh 来源或技能 ID 不合法")
 	}
 	branch, err := githubDefaultBranch(source)
@@ -49,9 +94,11 @@ func (s *Service) InstallSkillsSh(req ipc.SkillsShInstallRequest) (ipc.InstallRe
 		branches = append(branches, "master")
 	}
 	var downloadErr error
+	usedBranch := branches[0]
 	for _, name := range branches {
 		if err := downloadFile(githubCodeloadBase+source+"/zip/refs/heads/"+url.PathEscape(name), archivePath); err == nil {
 			downloadErr = nil
+			usedBranch = name
 			break
 		} else {
 			downloadErr = err
@@ -73,7 +120,7 @@ func (s *Service) InstallSkillsSh(req ipc.SkillsShInstallRequest) (ipc.InstallRe
 		return ipc.InstallResult{}, ipc.Wrap(ipc.CodeIO, "打包技能目录失败", err)
 	}
 	homepage := "https://skills.sh/" + source + "/" + skillID
-	return s.InstallArchive(ipc.InstallArchiveRequest{
+	result, err := s.InstallArchive(ipc.InstallArchiveRequest{
 		ArchivePath: bundle,
 		Slug:        skillID,
 		Name:        strings.TrimSpace(req.Name),
@@ -81,7 +128,50 @@ func (s *Service) InstallSkillsSh(req ipc.SkillsShInstallRequest) (ipc.InstallRe
 		SourceURL:   homepage,
 		Source:      "market",
 		Update:      req.Update,
+		Resolve:     req.Resolve,
 	})
+	if err != nil {
+		return result, err
+	}
+	// 记下技能在仓库里的目录和当前提交，之后判断更新时只查这一个目录。
+	wrapper := zipWrapperName(source, usedBranch)
+	s.recordUpstream(result.SkillID, source, repoRelativePath(extractDir, skillDir, wrapper), usedBranch)
+	return result, nil
+}
+
+// repoRelativePath 把解压后的目录转成仓库里的相对路径（GitHub commits API 的 path 参数）。
+//
+// codeload 打出的 zip 顶层多一层包装目录，名字由仓库名与分支拼成。
+// 只有顶层与预期名字一致时才剥掉，否则保持原样——仓库里真有个同名目录时不会误伤。
+func repoRelativePath(root, dir, wrapper string) string {
+	rel, err := filepath.Rel(root, dir)
+	if err != nil {
+		return ""
+	}
+	rel = filepath.ToSlash(rel)
+	if rel == "." {
+		return ""
+	}
+	parts := strings.Split(rel, "/")
+	if wrapper != "" && len(parts) > 1 && parts[0] == wrapper {
+		parts = parts[1:]
+	}
+	return strings.Join(parts, "/")
+}
+
+// recordUpstream 把上游定位写回技能记录；查不到提交时只存仓库与目录。
+func (s *Service) recordUpstream(skillID, repo, path, ref string) {
+	if s.conn == nil || strings.TrimSpace(skillID) == "" {
+		return
+	}
+	commit := probeUpstreamCommit(repo, path, ref)
+	_, err := s.conn.Exec(
+		"UPDATE skills SET source_repo = ?, source_path = ?, source_commit = ? WHERE id = ?",
+		normalizeRepo(repo), strings.Trim(path, "/"), commit, skillID,
+	)
+	if err != nil {
+		s.audit("market", skillID, "", "记录上游提交失败: "+err.Error())
+	}
 }
 
 func githubDefaultBranch(source string) (string, error) {

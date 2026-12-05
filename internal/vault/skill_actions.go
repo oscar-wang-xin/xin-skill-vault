@@ -176,6 +176,7 @@ func boolInt(value bool) int {
 
 // SetSkillsEnabled 批量启停；单条失败时保留错误并继续（BatchAbort 开启时中断）。
 func (s *Service) SetSkillsEnabled(req ipc.SetSkillsEnabledRequest) (ipc.UninstallResult, error) {
+	cfg := s.configSnapshot()
 	s.beginOp()
 	defer s.endOp()
 	result := ipc.UninstallResult{Errors: []ipc.ScanError{}}
@@ -185,7 +186,7 @@ func (s *Service) SetSkillsEnabled(req ipc.SetSkillsEnabledRequest) (ipc.Uninsta
 	for _, id := range req.SkillIDs {
 		if err := s.SetSkillEnabled(ipc.SetSkillEnabledRequest{SkillID: id, Enabled: req.Enabled}); err != nil {
 			result.Errors = append(result.Errors, ipc.ScanError{Path: id, Message: err.Error()})
-			if s.cfg.BatchAbort {
+			if cfg.BatchAbort {
 				break
 			}
 			continue
@@ -197,6 +198,7 @@ func (s *Service) SetSkillsEnabled(req ipc.SetSkillsEnabledRequest) (ipc.Uninsta
 
 // DeleteSkills 批量删除；单条失败时保留错误并继续（BatchAbort 开启时中断）。
 func (s *Service) DeleteSkills(req ipc.DeleteSkillsRequest) (ipc.UninstallResult, error) {
+	cfg := s.configSnapshot()
 	s.beginOp()
 	defer s.endOp()
 	result := ipc.UninstallResult{Errors: []ipc.ScanError{}}
@@ -209,14 +211,14 @@ func (s *Service) DeleteSkills(req ipc.DeleteSkillsRequest) (ipc.UninstallResult
 		result.Errors = append(result.Errors, removed.Errors...)
 		if err != nil {
 			result.Errors = append(result.Errors, ipc.ScanError{Path: id, Message: err.Error()})
-			if s.cfg.BatchAbort {
+			if cfg.BatchAbort {
 				break
 			}
 			continue
 		}
 		if removed.Removed == 0 {
 			result.Errors = append(result.Errors, ipc.ScanError{Path: id, Message: "删除未完成"})
-			if s.cfg.BatchAbort {
+			if cfg.BatchAbort {
 				break
 			}
 		}
@@ -301,5 +303,37 @@ JOIN skills s ON s.id = pd.skill_id WHERE pd.skill_id = ?`, skillID)
 			return ipc.Wrap(ipc.CodeIO, "预检项目分发目标失败", err)
 		}
 	}
+	return nil
+}
+
+// SetSkillFavorite 收藏或取消收藏一个技能；收藏只是索引数据，不碰技能目录。
+func (s *Service) SetSkillFavorite(req ipc.SetSkillFavoriteRequest) error {
+	s.beginOp()
+	defer s.endOp()
+	if s.conn == nil {
+		return ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
+	}
+	if strings.TrimSpace(req.SkillID) == "" {
+		return ipc.NewError(ipc.CodeInvalidArg, "缺少技能 ID")
+	}
+	var exists int
+	if err := s.conn.QueryRow("SELECT COUNT(*) FROM skills WHERE id = ?", req.SkillID).Scan(&exists); err != nil {
+		return ipc.Wrap(ipc.CodeDB, "读取技能失败", err)
+	}
+	if exists == 0 {
+		return ipc.NewError(ipc.CodeNotFound, "技能不存在")
+	}
+	if req.Favorite {
+		_, err := s.conn.Exec(
+			"INSERT INTO skill_favorites(skill_id, created_at) VALUES (?, ?) ON CONFLICT(skill_id) DO NOTHING",
+			req.SkillID, time.Now().UTC().Format(time.RFC3339),
+		)
+		if err != nil {
+			return ipc.Wrap(ipc.CodeDB, "写入收藏失败", err)
+		}
+	} else if _, err := s.conn.Exec("DELETE FROM skill_favorites WHERE skill_id = ?", req.SkillID); err != nil {
+		return ipc.Wrap(ipc.CodeDB, "取消收藏失败", err)
+	}
+	s.audit("skill.favorite", req.SkillID, "", fmt.Sprintf("favorite=%t", req.Favorite))
 	return nil
 }

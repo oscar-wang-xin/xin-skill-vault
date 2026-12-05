@@ -150,7 +150,8 @@ func (s *Service) reconcileAgentDistributions() error {
 }
 
 func (s *Service) ignoredName(name string) bool {
-	raw := strings.NewReplacer(",", " ", "，", " ", "\n", " ").Replace(s.cfg.IgnoreRules)
+	cfg := s.configSnapshot()
+	raw := strings.NewReplacer(",", " ", "，", " ", "\n", " ").Replace(cfg.IgnoreRules)
 	for _, pattern := range strings.Fields(raw) {
 		if ok, _ := filepath.Match(pattern, name); ok {
 			return true

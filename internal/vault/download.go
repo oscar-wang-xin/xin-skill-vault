@@ -82,6 +82,7 @@ func (s *Service) InstallFromURL(req ipc.InstallURLRequest) (ipc.InstallResult, 
 		Version:     req.Version,
 		SourceURL:   req.SourceURL,
 		Update:      req.Update,
+		Resolve:     req.Resolve,
 	})
 	if err != nil {
 		return result, err

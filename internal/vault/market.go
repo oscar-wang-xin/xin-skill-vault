@@ -213,7 +213,7 @@ func (s *Service) listMarket(ctx context.Context, req ipc.MarketListRequest, tou
 
 	cached, cachedAge, hasCache := loadMarketCache(cachePath)
 	if !req.Refresh && hasCache {
-		result = toMarketResult(cached, req)
+		result = s.toMarketResult(cached, req)
 		result.Cached = true
 		result.Stale = cachedAge > marketCacheTTL
 		if touch {
@@ -227,7 +227,7 @@ func (s *Service) listMarket(ctx context.Context, req ipc.MarketListRequest, tou
 	fetched, err := market.FetchWithMeta(fetchCtx, url, cached.ETag, cached.LastModified)
 	if err != nil {
 		if hasCache {
-			result = toMarketResult(cached, req)
+			result = s.toMarketResult(cached, req)
 			result.Cached = true
 			result.Stale = true
 			result.Error = err.Error()
@@ -245,7 +245,7 @@ func (s *Service) listMarket(ctx context.Context, req ipc.MarketListRequest, tou
 		if data, marshalErr := json.Marshal(cached); marshalErr == nil {
 			writeMarketCache(cachePath, data)
 		}
-		result = toMarketResult(cached, req)
+		result = s.toMarketResult(cached, req)
 		result.Cached = true
 		return result, nil
 	}
@@ -256,7 +256,7 @@ func (s *Service) listMarket(ctx context.Context, req ipc.MarketListRequest, tou
 	if data, err := json.Marshal(cache); err == nil {
 		writeMarketCache(cachePath, data)
 	}
-	return toMarketResult(cache, req), nil
+	return s.toMarketResult(cache, req), nil
 }
 
 // listSkillsShMarket 走 skills.sh 的公开搜索与首页榜单；搜索失败时回退热门缓存。
@@ -267,7 +267,7 @@ func (s *Service) listSkillsShMarket(ctx context.Context, req ipc.MarketListRequ
 
 	if !req.Refresh && strings.TrimSpace(req.Query) == "" {
 		if cached, age, ok := loadMarketCache(cachePath); ok {
-			result = toMarketResult(cached, req)
+			result = s.toMarketResult(cached, req)
 			result.Cached = true
 			result.Stale = age > marketCacheTTL
 			if touch {
@@ -285,10 +285,10 @@ func (s *Service) listSkillsShMarket(ctx context.Context, req ipc.MarketListRequ
 			if touch {
 				s.touchMarketSource(req.SourceURL, now)
 			}
-			return toMarketResult(marketCache{FetchedAt: now, Source: "skills.sh", Items: items}, req), nil
+			return s.toMarketResult(marketCache{FetchedAt: now, Source: "skills.sh", Items: items}, req), nil
 		}
 		if cached, ok := readMarketCacheStale(cachePath); ok {
-			result = toMarketResult(cached, req)
+			result = s.toMarketResult(cached, req)
 			result.Cached = true
 			result.Stale = true
 			if err != nil {
@@ -305,7 +305,7 @@ func (s *Service) listSkillsShMarket(ctx context.Context, req ipc.MarketListRequ
 	items, err := market.PopularSkillsSh(fetchCtx)
 	if err != nil {
 		if cached, ok := readMarketCacheStale(cachePath); ok {
-			result = toMarketResult(cached, req)
+			result = s.toMarketResult(cached, req)
 			result.Cached = true
 			result.Stale = true
 			result.Error = err.Error()
@@ -320,18 +320,19 @@ func (s *Service) listSkillsShMarket(ctx context.Context, req ipc.MarketListRequ
 	if data, err := json.Marshal(cache); err == nil {
 		writeMarketCache(cachePath, data)
 	}
-	return toMarketResult(cache, req), nil
+	return s.toMarketResult(cache, req), nil
 }
 
 func (s *Service) touchMarketSource(sourceURL, fetchedAt string) {
+	cfg := s.configSnapshot()
 	s.cfgMu.Lock()
 	defer s.cfgMu.Unlock()
-	for i := range s.cfg.MarketSources {
-		if strings.TrimSpace(s.cfg.MarketSources[i].URL) == strings.TrimSpace(sourceURL) {
-			if s.cfg.MarketSources[i].LastSync == fetchedAt {
+	for i := range cfg.MarketSources {
+		if strings.TrimSpace(cfg.MarketSources[i].URL) == strings.TrimSpace(sourceURL) {
+			if cfg.MarketSources[i].LastSync == fetchedAt {
 				return
 			}
-			s.cfg.MarketSources[i].LastSync = fetchedAt
+			cfg.MarketSources[i].LastSync = fetchedAt
 			if err := config.Save(s.paths.ConfigFile, s.cfg); err != nil {
 				slog.Warn("save market source lastSync failed", "error", err)
 			}
@@ -386,33 +387,62 @@ func readMarketCacheStale(path string) (marketCache, bool) {
 	return cache, ok
 }
 
-func toMarketResult(cache marketCache, req ipc.MarketListRequest) ipc.MarketListResult {
+// toMarketResult 把磁盘索引转成 IPC 列表，并顺带补上已缓存的详情。
+//
+// skills.sh 的列表接口不返回简介与下载量，这些信息只能逐个详情页抓取。
+// 详情一旦抓过就写入 marketAbout 缓存，列表返回时必须合并进来：
+// 否则每次打开市场页，前端都要重新请求几百条详情，首屏会长时间停在「正在获取简介」。
+func (s *Service) toMarketResult(cache marketCache, req ipc.MarketListRequest) ipc.MarketListResult {
 	result := ipc.MarketListResult{
 		Source:    cache.Source,
 		FetchedAt: cache.FetchedAt,
 		Items:     make([]ipc.MarketItemDTO, 0, len(cache.Items)),
 	}
+	about := s.marketAboutSnapshot()
+
 	q := strings.ToLower(strings.TrimSpace(req.Query))
 	limit := req.Limit
 	if limit <= 0 {
 		limit = len(cache.Items)
 	}
 	for _, item := range cache.Items {
+		detail, hasDetail := about[item.Homepage]
+		description := item.Description
+		installs := item.Installs
+		if hasDetail {
+			if strings.TrimSpace(description) == "" && detail.Description != "" {
+				description = detail.Description
+			}
+			if installs == 0 && detail.Installs > 0 {
+				installs = detail.Installs
+			}
+		}
 		if q != "" {
-			haystack := strings.ToLower(item.Name + " " + item.Slug + " " + item.Description + " " + strings.Join(item.Tags, " "))
+			haystack := strings.ToLower(item.Name + " " + item.Slug + " " + description + " " + strings.Join(item.Tags, " "))
 			if !strings.Contains(haystack, q) {
 				continue
 			}
 		}
 		result.Items = append(result.Items, ipc.MarketItemDTO{
-			ID: item.ID, Slug: item.Slug, Name: item.Name, Description: item.Description,
+			ID: item.ID, Slug: item.Slug, Name: item.Name, Description: description,
 			Version: item.Version, Author: item.Author, Source: item.Source, Repo: item.Repo, Site: item.Site, Icon: item.Icon,
-			DownloadURL: item.DownloadURL, Homepage: item.Homepage, Installs: item.Installs,
-			Tags: append([]string{}, item.Tags...),
+			DownloadURL: item.DownloadURL, Homepage: item.Homepage, Installs: installs,
+			Stars: detail.Stars,
+			Tags:  append([]string{}, item.Tags...),
 		})
 		if limit > 0 && len(result.Items) >= limit {
 			break
 		}
 	}
 	return result
+}
+
+// marketAboutSnapshot 读取详情缓存，首次访问时从磁盘加载。
+func (s *Service) marketAboutSnapshot() map[string]marketAboutCacheEntry {
+	s.marketMu.Lock()
+	defer s.marketMu.Unlock()
+	if s.marketAbout == nil {
+		s.marketAbout = loadMarketAboutCache(s.paths.AppDir)
+	}
+	return s.marketAbout
 }

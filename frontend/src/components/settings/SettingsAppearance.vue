@@ -3,7 +3,8 @@ import { inject } from "vue";
 import type { SettingsContext } from "./context";
 import AppIcon from "@/components/AppIcon.vue";
 import { translateText } from "@/lib/i18n";
-const { ui, densityOptions, fontOptions, pickTheme, pickDensity, onFontSize, onMotion } = inject<SettingsContext>("settingsCtx")!;
+const { ui, densityOptions, fontOptions, pickTheme, pickDensity, onFontSize, onMotion, dialogModeOptions, pickDialogMode } =
+  inject<SettingsContext>("settingsCtx")!;
 </script>
 
 <template>
@@ -80,6 +81,26 @@ const { ui, densityOptions, fontOptions, pickTheme, pickDensity, onFontSize, onM
                   aria-label="界面动效"
                   @click="onMotion"
                 ></button>
+              </div>
+            </div>
+
+            <div class="set-row">
+              <div class="sr-text">
+                <b>弹窗模式</b>
+                <span>作用于全部弹窗：详情窗、信息窗、添加窗、确认框等</span>
+              </div>
+              <div class="sr-ctl">
+                <div class="seg" role="group" aria-label="弹窗模式">
+                  <button
+                    v-for="m in dialogModeOptions"
+                    :key="m.id"
+                    :class="{ active: ui.dialogMode === m.id }"
+                    type="button"
+                    :data-tip="m.hint"
+                    :aria-pressed="ui.dialogMode === m.id"
+                    @click="pickDialogMode(m.id)"
+                  >{{ m.label }}</button>
+                </div>
               </div>
             </div>
 

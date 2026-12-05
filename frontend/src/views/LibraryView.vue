@@ -41,8 +41,8 @@ const vault = useVault();
 const route = useRoute();
 vault.seedSampleData();
 
-type LibTab = "mine" | "scan" | "groups";
-type RepoFilter = "all" | "distributed" | "none" | "update" | "disabled";
+type LibTab = "mine" | "favorites" | "scan" | "groups";
+type RepoFilter = "all" | "distributed" | "none" | "update" | "disabled" | "favorite";
 type SortBy = "name" | "updated" | "source" | "agents";
 type SortDir = "asc" | "desc";
 type ViewMode = "list" | "grid";
@@ -168,9 +168,17 @@ const absDate = (s: Skill) => {
 
 /* ---------------- 页签 ---------------- */
 const skillTab = ref<LibTab>("mine");
+/** 收藏页签和技能库共用同一份列表，只固定筛选条件。 */
+const isVaultTab = computed(() => skillTab.value === "mine" || skillTab.value === "favorites");
 
 watch(skillTab, (tab) => {
   if (tab !== "scan") compareTarget.value = null;
+  if (tab === "favorites") {
+    filter.value = "favorite";
+    libChecked.value.clear();
+  } else if (tab === "mine" && filter.value === "favorite") {
+    filter.value = "all";
+  }
 });
 
 /* ---------------- 仓库 ---------------- */
@@ -216,6 +224,7 @@ const nAll = computed(() => skills.length);
 const nDist = computed(() => skills.filter((x) => (x.agents || []).length > 0).length);
 const nUpdate = computed(() => skills.filter((x) => hasUpdate(x)).length);
 const nDisabled = computed(() => skills.filter((x) => !x.enabled).length);
+const nFavorite = computed(() => skills.filter((x) => x.favorite).length);
 
 const detectedAgents = computed(() => agents.value.filter((a) => a.detected).length);
 
@@ -225,6 +234,7 @@ const repoFilters = computed<{ id: RepoFilter; label: string; n: number }[]>(() 
   { id: "none", label: "未分发", n: nAll.value - nDist.value },
   { id: "update", label: "有更新", n: nUpdate.value },
   { id: "disabled", label: "已禁用", n: nDisabled.value },
+  { id: "favorite", label: "已收藏", n: nFavorite.value },
 ]);
 
 const tagOptions = computed(() => {
@@ -233,13 +243,16 @@ const tagOptions = computed(() => {
   return [...set].sort((a, b) => a.localeCompare(b, "zh-Hans-CN"));
 });
 
-/** filteredSkills() */
+/** filteredSkills()：收藏页签是收藏列表的子集，状态筛选只在技能库页签生效。 */
 const visibleSkills = computed(() => {
-  let list = skills.slice();
-  if (filter.value === "distributed") list = list.filter((s) => s.agents.length > 0);
-  if (filter.value === "none") list = list.filter((s) => s.agents.length === 0);
-  if (filter.value === "update") list = list.filter((s) => hasUpdate(s));
-  if (filter.value === "disabled") list = list.filter((s) => !s.enabled);
+  let list = skillTab.value === "favorites" ? skills.filter((s) => s.favorite) : skills.slice();
+  if (skillTab.value === "mine") {
+    if (filter.value === "distributed") list = list.filter((s) => s.agents.length > 0);
+    if (filter.value === "none") list = list.filter((s) => s.agents.length === 0);
+    if (filter.value === "update") list = list.filter((s) => hasUpdate(s));
+    if (filter.value === "favorite") list = list.filter((s) => s.favorite);
+    if (filter.value === "disabled") list = list.filter((s) => !s.enabled);
+  }
   if (tagFilter.value !== "all") list = list.filter((s) => s.tags.includes(tagFilter.value));
 
   const q = query.value.trim().toLowerCase();
@@ -388,7 +401,7 @@ const onSearchKey = (e: KeyboardEvent) => {
   const slash = e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey;
   const find = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "f";
   if (!slash && !find) return;
-  if (skillTab.value !== "mine") return;
+  if (!isVaultTab.value) return;
   e.preventDefault();
   if (tier.value === 2) openSearch();
   else {
@@ -417,8 +430,9 @@ watch(rowsEl, (el) => {
   ro = null;
   if (!el) return;
   syncTier(el.clientWidth);
-  ro = new ResizeObserver((entries) => {
-    const w = entries[0]?.contentRect.width ?? 0;
+  // 与初始值保持同一测量基准：contentRect 已扣掉内边距，会偏小 40px。
+  ro = new ResizeObserver(() => {
+    const w = el.clientWidth;
     if (w > 0) syncTier(w);
   });
   ro.observe(el);
@@ -568,6 +582,17 @@ watch(
   },
   { immediate: true },
 );
+
+/** 收藏切换：卡片、列表和收藏页签共用。 */
+const toggleFavorite = async (s: Skill) => {
+  const next = !s.favorite;
+  const ok = await vault.setSkillFavorite(s.id, next);
+  if (!ok) {
+    ui.toast(`操作失败：${serviceErrorText("无法保存收藏状态")}`, "warn");
+    return;
+  }
+  ui.toast(next ? `已收藏 ${s.name}` : `已取消收藏 ${s.name}`, next ? "ok" : "info");
+};
 
 const toggleSkill = async (s: Skill) => {
   if (s.enabled) {
@@ -1188,6 +1213,7 @@ const applyGroupToAgents = async (g: SkillGroup) => {
 
 const libTabs = computed(() => [
   { id: "mine" as LibTab, label: "技能库", n: skills.length },
+  { id: "favorites" as LibTab, label: "收藏", n: nFavorite.value },
   { id: "scan" as LibTab, label: "发现", n: pendingFindings.value.length },
   { id: "groups" as LibTab, label: "组合", n: groups.value.length },
 ]);
@@ -1216,7 +1242,7 @@ const libTabs = computed(() => [
     </div>
 
     <!-- ---------------- Skill 仓库 ---------------- -->
-    <template v-if="skillTab === 'mine'">
+    <template v-if="isVaultTab">
       <div ref="rowsEl" class="lib-rows" :class="{ compact: tier !== 0 }">
         <!-- 窄窗：一个按钮收纳全部工具，单行不折行 -->
         <!-- 窄容器：分档折叠，优先保留动作按钮 -->
@@ -1266,7 +1292,7 @@ const libTabs = computed(() => [
               <div v-if="filterOpen" class="lib-pop" @click.stop>
                 <div class="lib-pop-group">
                   <div class="lib-pop-label">筛选</div>
-                  <div class="lib-filters">
+                  <div v-if="skillTab === 'mine'" class="lib-filters">
                     <button
                       v-for="f in repoFilters"
                       :key="f.id"
@@ -1275,6 +1301,9 @@ const libTabs = computed(() => [
                       type="button"
                       @click="pickFilter(f.id)"
                     >{{ f.label }}<span class="chip-count">{{ f.n }}</span></button>
+                  </div>
+                  <div v-else class="lib-pop-row lib-fav-scope">
+                    <AppIcon name="star" :size="11" /> 只显示已收藏的技能 · {{ nFavorite }}
                   </div>
                   <div class="lib-pop-row lib-tag-filter">
                     <span class="muted">标签</span>
@@ -1457,7 +1486,7 @@ const libTabs = computed(() => [
 
         <!-- 第二行：筛选 + 视图/排序/选择 -->
         <div class="lib-row lib-row-2">
-          <div class="lib-filters">
+          <div v-if="skillTab === 'mine'" class="lib-filters">
             <button
               v-for="f in repoFilters"
               :key="f.id"
@@ -1468,8 +1497,11 @@ const libTabs = computed(() => [
               @click="filter = f.id"
               :aria-label="`只看${f.label}的技能（${f.n} 个）`">{{ f.label }}<span class="chip-count">{{ f.n }}</span></button>
           </div>
+          <span v-else class="lib-fav-scope">
+            <AppIcon name="star" :size="12" /> 只显示已收藏的技能 · {{ nFavorite }}
+          </span>
           <select
-            v-if="tier !== 0"
+            v-if="tier !== 0 && skillTab === 'mine'"
             v-model="filter"
             class="input lib-filter-select"
             title="筛选技能"
@@ -1544,6 +1576,16 @@ const libTabs = computed(() => [
                   <div class="lg-title">
                     <div class="lg-name">
                       <span class="lg-folder">{{ folderName(s) }}</span>
+                      <button
+                        class="favorite-btn favorite-inline"
+                        :class="{ on: s.favorite }"
+                        type="button"
+                        :aria-pressed="!!s.favorite"
+                        :aria-label="s.favorite ? `取消收藏 ${s.name}` : `收藏 ${s.name}`"
+                        :title="s.favorite ? '取消收藏' : '收藏'"
+                        @click.stop="toggleFavorite(s)"
+                        @keydown.stop
+                      ><AppIcon name="star" :size="12" /></button>
                       <span v-if="showSkillNameTag(s)" class="lg-skillname" :title="`SKILL.md 名称：${skillName(s)}`">{{ skillName(s) }}</span>
                     </div>
                   </div>
@@ -1657,6 +1699,16 @@ const libTabs = computed(() => [
               <div class="r-main">
                 <div class="r-name">
                   <span class="r-folder">{{ folderName(s) }}</span>
+                  <button
+                    class="favorite-btn favorite-inline"
+                    :class="{ on: s.favorite }"
+                    type="button"
+                    :aria-pressed="!!s.favorite"
+                    :aria-label="s.favorite ? `取消收藏 ${s.name}` : `收藏 ${s.name}`"
+                    :title="s.favorite ? '取消收藏' : '收藏'"
+                    @click.stop="toggleFavorite(s)"
+                    @keydown.stop
+                  ><AppIcon name="star" :size="12" /></button>
                   <span v-if="showSkillNameTag(s)" class="r-skillname" :title="`SKILL.md 名称：${skillName(s)}`">{{ skillName(s) }}</span>
                 </div>
                 <div class="r-desc">{{ s.desc }}</div>
@@ -1913,7 +1965,7 @@ const libTabs = computed(() => [
     </div>
 
     <LibraryBulkBar
-      v-if="skillTab === 'mine' && checkedCount"
+      v-if="isVaultTab && checkedCount"
       :count="checkedCount"
       :distributable-count="distributableCheckedCount"
       @distribute="distributeSelected"
@@ -2501,5 +2553,61 @@ const libTabs = computed(() => [
 /* 弹层宽度收到可视范围内，避免贴边溢出 */
 .lib-pop {
   max-width: min(320px, calc(100vw - 24px));
+}
+</style>
+
+<style scoped>
+.favorite-btn {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--text-4);
+  background: transparent;
+  cursor: pointer;
+  transition: color 120ms var(--ease), background 120ms var(--ease);
+}
+
+.favorite-btn:hover {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.favorite-btn.on {
+  color: var(--warning);
+}
+
+.favorite-btn.on :deep(svg) {
+  fill: currentColor;
+}
+
+/* 标题后的星标：始终可见，悬停时用暖色提示可点击 */
+.favorite-inline {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  color: var(--text-4);
+}
+
+.favorite-inline:hover,
+.favorite-inline:focus-visible {
+  color: var(--warning);
+  background: transparent;
+}
+
+.favorite-inline.on {
+  color: var(--warning);
+}
+
+.lib-fav-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-3);
 }
 </style>

@@ -27,6 +27,14 @@ export interface Skill {
   updated: string;
   /** 小时数，用于排序 */
   updatedAt?: number;
+  /** 原始 RFC3339 时间 */
+  updatedStamp?: string;
+  /** 上游仓库 owner/repo */
+  sourceRepo?: string;
+  /** 技能在仓库里的目录 */
+  sourcePath?: string;
+  /** 安装时该目录的提交 SHA */
+  sourceCommit?: string;
   size: string;
   files: number;
   hash: string;
@@ -38,6 +46,8 @@ export interface Skill {
   origin?: string;
   group: string;
   note: boolean;
+  /** 已收藏；收藏列表与列表图标共用 */
+  favorite?: boolean;
   /** 来自市场时的源 id（用于「来源已移除」判断） */
   marketSource?: string;
 }

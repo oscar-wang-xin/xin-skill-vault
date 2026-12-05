@@ -16,6 +16,7 @@ import (
 
 // DistributeProject 把技能写入项目内每个 Agent 的技能目录，并记录项目级关系。
 func (s *Service) DistributeProject(req ipc.ProjectDistributeRequest) (ipc.DistributeResult, error) {
+	cfg := s.configSnapshot()
 	s.beginOp()
 	defer s.endOp()
 	result := ipc.DistributeResult{Errors: []ipc.ScanError{}}
@@ -49,7 +50,7 @@ func (s *Service) DistributeProject(req ipc.ProjectDistributeRequest) (ipc.Distr
 		}
 		return mode
 	}
-	linkMode := s.cfg.LinkMode
+	linkMode := cfg.LinkMode
 	if linkMode != "symlink" {
 		linkMode = "junction"
 	}
@@ -62,7 +63,7 @@ outer:
 		err := s.conn.QueryRow("SELECT path, slug, enabled FROM skills WHERE id = ?", skillID).Scan(&source, &slug, &enabled)
 		if errors.Is(err, sql.ErrNoRows) {
 			result.Errors = append(result.Errors, ipc.ScanError{Path: skillID, Message: "技能不在技能库"})
-			if s.cfg.BatchAbort {
+			if cfg.BatchAbort {
 				break outer
 			}
 			continue
@@ -72,7 +73,7 @@ outer:
 		}
 		if enabled == 0 {
 			result.Errors = append(result.Errors, ipc.ScanError{Path: skillID, Message: "技能已停用，先启用再分发"})
-			if s.cfg.BatchAbort {
+			if cfg.BatchAbort {
 				break outer
 			}
 			continue
@@ -99,7 +100,7 @@ outer:
 			}
 			if len(targetAgents) == 0 {
 				result.Errors = append(result.Errors, ipc.ScanError{Path: skillID, Message: "技能没有可分发的项目 Agent"})
-				if s.cfg.BatchAbort {
+				if cfg.BatchAbort {
 					break outer
 				}
 				continue
@@ -109,7 +110,7 @@ outer:
 			root, err := projectAgentSkillRoot(projectPath, agentID)
 			if err != nil {
 				result.Errors = append(result.Errors, ipc.ScanError{Path: agentID, Message: err.Error()})
-				if s.cfg.BatchAbort {
+				if cfg.BatchAbort {
 					break outer
 				}
 				continue
@@ -120,13 +121,13 @@ outer:
 					result.Skipped++
 					if err := s.recordProjectDistribution(req.ProjectID, skillID, agentID, dest, "link"); err != nil {
 						result.Errors = append(result.Errors, ipc.ScanError{Path: dest, Message: err.Error()})
-						if s.cfg.BatchAbort {
+						if cfg.BatchAbort {
 							break outer
 						}
 					}
 					continue
 				}
-				switch s.cfg.ConflictBehavior {
+				switch cfg.ConflictBehavior {
 				case "skip":
 					result.Skipped++
 					continue
@@ -137,14 +138,14 @@ outer:
 					}
 				default:
 					result.Errors = append(result.Errors, ipc.ScanError{Path: dest, Message: "目标已存在"})
-					if s.cfg.BatchAbort {
+					if cfg.BatchAbort {
 						break outer
 					}
 					continue
 				}
 			} else if !os.IsNotExist(err) {
 				result.Errors = append(result.Errors, ipc.ScanError{Path: dest, Message: err.Error()})
-				if s.cfg.BatchAbort {
+				if cfg.BatchAbort {
 					break outer
 				}
 				continue
@@ -152,7 +153,7 @@ outer:
 			actualMode, err := createDistribution(source, dest, skillMode, linkMode)
 			if err != nil {
 				result.Errors = append(result.Errors, ipc.ScanError{Path: dest, Message: err.Error()})
-				if s.cfg.BatchAbort {
+				if cfg.BatchAbort {
 					break outer
 				}
 				continue
@@ -164,7 +165,7 @@ outer:
 					_ = os.RemoveAll(dest)
 				}
 				result.Errors = append(result.Errors, ipc.ScanError{Path: dest, Message: err.Error()})
-				if s.cfg.BatchAbort {
+				if cfg.BatchAbort {
 					break outer
 				}
 				continue
@@ -181,6 +182,7 @@ outer:
 
 // RemoveProjectDistribution 移除项目技能在项目 Agent 目录里的安装件。
 func (s *Service) RemoveProjectDistribution(req ipc.ProjectRemoveRequest) (ipc.RemoveDistributionResult, error) {
+	cfg := s.configSnapshot()
 	s.beginOp()
 	defer s.endOp()
 	result := ipc.RemoveDistributionResult{Errors: []ipc.ScanError{}}
@@ -264,7 +266,7 @@ WHERE pd.skill_id IN (%s) AND pd.project_id = ?%s`, strings.Join(placeholders, "
 			if r.backup != "" {
 				_ = moveDir(r.backup, r.target)
 			} else if r.link {
-				_ = fsx.LinkDir(r.source, r.target, s.cfg.LinkMode)
+				_ = fsx.LinkDir(r.source, r.target, cfg.LinkMode)
 			}
 		}
 		_ = os.RemoveAll(undoRoot)

@@ -36,6 +36,7 @@ import type {
   SetSkillEnabledRequest,
   SetSkillsEnabledRequest,
   SetSkillTagsRequest,
+  SetSkillFavoriteRequest,
   DeleteSkillsRequest,
   SetTagColorRequest,
   TagColorDTO,
@@ -55,6 +56,7 @@ import type {
   ListSkillsRequest,
   MarketItemDTO,
   MarketDetailDTO,
+  MarketUpdateDTO,
   MarketListRequest,
   MarketSourceDTO, ProjectDistributeRequest, ProjectDTO, ProjectRemoveRequest, ProjectSkillDTO, PromptCategoryDTO, PromptCategoryRequest, PromptDTO,
   MarketListResult,
@@ -72,6 +74,7 @@ import type {
   DownloadUpdateRequest,
   DownloadedUpdate,
   UpdateInfo,
+  RecommendFeedDTO,
   UpdateProjectRequest,
   UpdatePromptRequest,
   SkillDTO,
@@ -122,9 +125,10 @@ export function serviceErrorText(fallback: string): string {
   return failure.detail ? `${failure.message}：${failure.detail}` : failure.message;
 }
 
-export type { AgentDirEntry, MarketDetailDTO, AgentSkillRequest, AgentSkillResult, AgentSkillToggleRequest, AgentSkillDeleteRequest, AgentSkillRepairLinkRequest, AgentSkillLinkRequest, AgentSkillUnlinkRequest, CompareSkillRequest, CompareSkillResult, ExportResult, ExportSkillsRequest, ImportProjectSkillRequest, ProjectSkillDiffDTO, ProjectSkillDiffRequest, PurgeTrashResult, RestoreResult, RestoreSkillVersionRequest, SaveSkillContentRequest, SaveSkillNoteRequest, ScanAgentDirsRequest, ScanAgentDirsResult, SkillContent, SkillNote, SkillVersion, TrashItemDTO, TrashStats } from "../../bindings/xinskillvault/internal/ipc/models.js";
+export type { AgentDirEntry, MarketDetailDTO, MarketUpdateDTO, AgentSkillRequest, AgentSkillResult, AgentSkillToggleRequest, AgentSkillDeleteRequest, AgentSkillRepairLinkRequest, AgentSkillLinkRequest, AgentSkillUnlinkRequest, CompareSkillRequest, CompareSkillResult, ExportResult, ExportSkillsRequest, ImportProjectSkillRequest, ProjectSkillDiffDTO, ProjectSkillDiffRequest, PurgeTrashResult, RestoreResult, RestoreSkillVersionRequest, SaveSkillContentRequest, SaveSkillNoteRequest, ScanAgentDirsRequest, ScanAgentDirsResult, SkillContent, SkillNote, SkillVersion, TrashItemDTO, TrashStats } from "../../bindings/xinskillvault/internal/ipc/models.js";
 
-export type { AgentCatalogDTO, AgentDirDTO, AgentDirStateDTO, AgentFinding, AuditDTO, TagColorDTO, SetTagColorRequest, SetSkillEnabledRequest, SetSkillTagsRequest, SiteSkillInstallRequest, SkillsShInstallRequest, SkillGroupDTO, SkillGroupRequest } from "../../bindings/xinskillvault/internal/ipc/models.js";
+export type { AgentCatalogDTO, AgentDirDTO, AgentDirStateDTO, AgentFinding, AuditDTO, TagColorDTO, SetTagColorRequest, SetSkillEnabledRequest, SetSkillTagsRequest, SetSkillFavoriteRequest, SiteSkillInstallRequest, SkillsShInstallRequest, SkillGroupDTO, SkillGroupRequest } from "../../bindings/xinskillvault/internal/ipc/models.js";
+export type { RecommendFeedDTO, RecommendSkillDTO } from "../../bindings/xinskillvault/internal/ipc/models.js";
 export type { DownloadUpdateRequest, DownloadedUpdate, AppConfigDTO, DeleteSkillsRequest, DistributeRequest, DistributeResult, DistributionModeDTO, SetSkillsEnabledRequest, SetDistributionModeRequest, InstallArchiveRequest, InstallResult, InstallURLRequest, ListSkillsRequest, MarketItemDTO, MarketListRequest, MarketListResult, MarketSourceDTO, ProjectDistributeRequest, ProjectDTO, ProjectRemoveRequest, ProjectSkillDTO, PromptCategoryDTO, PromptCategoryRequest, PromptDTO, PathStatus, PingResponse, CreateProjectRequest, CreatePromptRequest, DeletePromptVersionRequest, RemoveDistributionRequest, RemoveDistributionResult, ScanResult, SkillDTO, UninstallResult, UpdateInfo, UpdateProjectRequest, UpdatePromptRequest };
 
 /** 探测后端是否就绪；浏览器预览返回 null。 */
@@ -284,6 +288,20 @@ export async function listMarket(req: MarketListRequest): Promise<MarketListResu
 export async function getMarketDetails(urls: string[]): Promise<MarketDetailDTO[] | null> {
   try {
     const result = await VaultService.GetMarketDetails({ urls });
+    return result.items ?? [];
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 检查这些技能在上游仓库是否有新提交；后端不可用时返回 null。 */
+export async function checkMarketUpdates(
+  repos: { slug: string; repo: string; path?: string; ref?: string; commit?: string }[],
+): Promise<MarketUpdateDTO[] | null> {
+  if (!repos.length) return [];
+  try {
+    const result = await VaultService.CheckMarketUpdates({ repos });
     return result.items ?? [];
   } catch (error) {
     capture(error);
@@ -805,6 +823,9 @@ export async function setSkillEnabled(req: SetSkillEnabledRequest): Promise<bool
 export async function setSkillTags(req: SetSkillTagsRequest): Promise<boolean> {
   try { await VaultService.SetSkillTags(req); return true; } catch (error) { capture(error); return false; }
 }
+export async function setSkillFavorite(req: SetSkillFavoriteRequest): Promise<boolean> {
+  try { await VaultService.SetSkillFavorite(req); return true; } catch (error) { capture(error); return false; }
+}
 
 export async function getAgentCatalog(): Promise<AgentCatalogDTO[] | null> {
   try { return await VaultService.GetAgentCatalog(); } catch (error) { capture(error); return null; }
@@ -883,4 +904,14 @@ export async function cleanupBackups(): Promise<number | null> {
 
 export async function openExternalURL(url: string): Promise<boolean> {
   try { await VaultService.OpenExternalURL(url); return true; } catch (error) { capture(error); return false; }
+}
+
+/** 读取推荐清单；缓存位于 ~/.xin-skill-vault/recommend.json。 */
+export async function getRecommendations(refresh = false): Promise<RecommendFeedDTO | null> {
+  try {
+    return await VaultService.GetRecommendations({ sourceUrl: "", query: "", limit: 0, refresh });
+  } catch (error) {
+    capture(error);
+    return null;
+  }
 }

@@ -11,6 +11,8 @@ export interface ToastItem {
 }
 
 export type Density = "compact" | "cozy" | "roomy";
+/** 弹窗模式：modal 必须显式关闭，backdrop 允许点空白关闭。 */
+export type DialogMode = "modal" | "backdrop";
 export type FontSize = 12 | 13 | 14;
 
 export interface DrawerAgentContext {
@@ -57,6 +59,19 @@ export const useUiStore = defineStore("ui", () => {
     motion.value = on;
     root.dataset.motion = on ? "on" : "off";
     localStorage.setItem("xsv2-motion", on ? "on" : "off");
+  };
+
+  /**
+   * 弹窗模式（全局）：
+   * - modal：点击窗口外空白不关闭，必须先关掉弹窗；
+   * - backdrop：点击空白处关闭。
+   * 只写 dataset，由 App 的遮罩拦截器统一处理。
+   */
+  const dialogMode = ref<DialogMode>(localStorage.getItem("xsv2-dialog-mode") === "backdrop" ? "backdrop" : "modal");
+  const applyDialogMode = (mode: DialogMode) => {
+    dialogMode.value = mode === "backdrop" ? "backdrop" : "modal";
+    root.dataset.dialogMode = dialogMode.value;
+    localStorage.setItem("xsv2-dialog-mode", dialogMode.value);
   };
 
   const setCollapsed = (value: boolean) => {
@@ -123,6 +138,8 @@ export const useUiStore = defineStore("ui", () => {
     applyFontSize,
     motion,
     applyMotion,
+    dialogMode,
+    applyDialogMode,
     collapsed,
     setCollapsed,
     toggleCollapsed,

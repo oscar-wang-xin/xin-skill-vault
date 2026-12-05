@@ -42,7 +42,7 @@ func TestStartupDoesNotTouchSkills(t *testing.T) {
 	if ping.SkillsExists {
 		t.Fatal("skills dir should not exist in temp home")
 	}
-	if ping.SchemaVersion != 12 {
+	if ping.SchemaVersion != 15 {
 		t.Fatalf("schema = %d", ping.SchemaVersion)
 	}
 	if ping.AppDir != paths.AppDir {
@@ -2325,4 +2325,64 @@ func TestStartupRejectsSecondProcessLock(t *testing.T) {
 		t.Fatalf("lock should be released: %v", err)
 	}
 	_ = second.ServiceShutdown()
+}
+
+func TestSetSkillFavoriteAndFilter(t *testing.T) {
+	home := t.TempDir()
+	paths := appdir.At(home)
+	writeSkill(t, filepath.Join(paths.Skills, "alpha"), "alpha", "alpha")
+	writeSkill(t, filepath.Join(paths.Skills, "beta"), "beta", "beta")
+	svc := NewService()
+	if err := svc.startupAt(paths); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.ServiceShutdown()
+	if _, err := svc.ScanSkills(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := svc.SetSkillFavorite(ipc.SetSkillFavoriteRequest{SkillID: "sk_alpha", Favorite: true}); err != nil {
+		t.Fatal(err)
+	}
+	list, err := svc.ListSkills(ipc.ListSkillsRequest{Limit: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var alpha ipc.SkillDTO
+	for _, item := range list {
+		if item.ID == "sk_alpha" {
+			alpha = item
+		}
+	}
+	if !alpha.Favorite {
+		t.Fatalf("alpha favorite = false, want true")
+	}
+
+	favorites, err := svc.ListSkills(ipc.ListSkillsRequest{Status: "favorite", Limit: -1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(favorites) != 1 || favorites[0].ID != "sk_alpha" {
+		t.Fatalf("favorite filter = %+v", favorites)
+	}
+
+	// 重复收藏是幂等的，不会写重复行。
+	if err := svc.SetSkillFavorite(ipc.SetSkillFavoriteRequest{SkillID: "sk_alpha", Favorite: true}); err != nil {
+		t.Fatal(err)
+	}
+	var rows int
+	if err := svc.conn.QueryRow("SELECT COUNT(*) FROM skill_favorites").Scan(&rows); err != nil {
+		t.Fatal(err)
+	}
+	if rows != 1 {
+		t.Fatalf("favorite rows = %d, want 1", rows)
+	}
+
+	if err := svc.SetSkillFavorite(ipc.SetSkillFavoriteRequest{SkillID: "sk_alpha", Favorite: false}); err != nil {
+		t.Fatal(err)
+	}
+	favorites, err = svc.ListSkills(ipc.ListSkillsRequest{Status: "favorite", Limit: -1})
+	if err != nil || len(favorites) != 0 {
+		t.Fatalf("favorites after clear = %+v, err = %v", favorites, err)
+	}
 }

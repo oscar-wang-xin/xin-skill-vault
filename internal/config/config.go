@@ -38,6 +38,8 @@ type Config struct {
 	BackupKeep           int            `json:"backupKeep,omitempty"`
 	LogRetentionDays     int            `json:"logRetentionDays"`
 	AgentImportMode      string         `json:"agentImportMode,omitempty"`
+	DialogMode           string         `json:"dialogMode"`   // modal / backdrop
+	RecommendURL         string         `json:"recommendUrl"` // 推荐清单地址
 	UpdateRepo           string         `json:"updateRepo,omitempty"`
 	UpdateMirrors        []string       `json:"updateMirrors,omitempty"`
 	UpdateManifests      []string       `json:"updateManifests,omitempty"`
@@ -79,6 +81,7 @@ func Default(promptRoot string) Config {
 		BackupKeep:           10,
 		LogRetentionDays:     3,
 		AgentImportMode:      "ask",
+		DialogMode:           "modal",
 		MarketSources: []MarketSource{{
 			ID:       "skills-sh",
 			Name:     "skills.sh",
@@ -134,6 +137,9 @@ func Load(path string, promptRoot string) (Config, error) {
 	}
 	if cfg.AgentImportMode != "keep" && cfg.AgentImportMode != "link" {
 		cfg.AgentImportMode = "ask"
+	}
+	if cfg.DialogMode != "backdrop" {
+		cfg.DialogMode = "modal"
 	}
 	return cfg, nil
 }

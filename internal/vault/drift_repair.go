@@ -11,6 +11,7 @@ import (
 // RepairDrift 修复 Agent 分发中的缺失或被修改目标。
 // 修复前把旧目标移入 trash；链接始终只指向技能库。
 func (s *Service) RepairDrift() (ipc.DistributeResult, error) {
+	cfg := s.configSnapshot()
 	s.beginOp()
 	defer s.endOp()
 	result := ipc.DistributeResult{Errors: []ipc.ScanError{}}
@@ -41,7 +42,7 @@ LEFT JOIN agents a ON a.id = sa.agent_id`)
 	}
 	rows.Close()
 
-	linkMode := s.cfg.LinkMode
+	linkMode := cfg.LinkMode
 	if linkMode != "symlink" {
 		linkMode = "junction"
 	}
@@ -51,14 +52,14 @@ LEFT JOIN agents a ON a.id = sa.agent_id`)
 		agentRoot, rootErr := s.safeAgentRoot(it.agentPath)
 		if rootErr != nil {
 			result.Errors = append(result.Errors, ipc.ScanError{Path: target, Message: rootErr.Error()})
-			if s.cfg.BatchAbort {
+			if cfg.BatchAbort {
 				break
 			}
 			continue
 		}
 		if err := validateRemovalTarget(agentRoot, s.paths.Skills, s.paths.AppDir, target, it.slug); err != nil {
 			result.Errors = append(result.Errors, ipc.ScanError{Path: target, Message: err.Error()})
-			if s.cfg.BatchAbort {
+			if cfg.BatchAbort {
 				break
 			}
 			continue
@@ -70,7 +71,7 @@ LEFT JOIN agents a ON a.id = sa.agent_id`)
 				needsRepair = true
 			} else {
 				result.Errors = append(result.Errors, ipc.ScanError{Path: target, Message: err.Error()})
-				if s.cfg.BatchAbort {
+				if cfg.BatchAbort {
 					break
 				}
 				continue
@@ -101,7 +102,7 @@ LEFT JOIN agents a ON a.id = sa.agent_id`)
 		if _, err := os.Lstat(target); err == nil {
 			if err := s.backupExisting(target, it.slug); err != nil {
 				result.Errors = append(result.Errors, ipc.ScanError{Path: target, Message: err.Error()})
-				if s.cfg.BatchAbort {
+				if cfg.BatchAbort {
 					break
 				}
 				continue
@@ -110,7 +111,7 @@ LEFT JOIN agents a ON a.id = sa.agent_id`)
 		actualMode, err := createDistribution(source, target, it.mode, linkMode)
 		if err != nil {
 			result.Errors = append(result.Errors, ipc.ScanError{Path: target, Message: err.Error()})
-			if s.cfg.BatchAbort {
+			if cfg.BatchAbort {
 				break
 			}
 			continue
@@ -118,7 +119,7 @@ LEFT JOIN agents a ON a.id = sa.agent_id`)
 		if _, err := s.conn.Exec("UPDATE skill_agents SET mode = ?, target_path = ? WHERE skill_id = ? AND agent_id = ?",
 			actualMode, target, it.skillID, it.agentID); err != nil {
 			result.Errors = append(result.Errors, ipc.ScanError{Path: target, Message: err.Error()})
-			if s.cfg.BatchAbort {
+			if cfg.BatchAbort {
 				break
 			}
 			continue
