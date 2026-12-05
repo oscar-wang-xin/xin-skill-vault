@@ -9,6 +9,60 @@ import (
 	"xinskillvault/internal/ipc"
 )
 
+// 文件没变时复用上次解析结果；删掉的条目不再占缓存。
+func TestPromptParseCacheReusesAndPrunes(t *testing.T) {
+	svc, _ := newInstallService(t)
+
+	created, err := svc.CreatePrompt(ipc.CreatePromptRequest{
+		Title: "缓存验证", Category: "测试", Body: "第一版正文",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 连续两次列表：第二次应命中缓存，条目内容与第一次一致。
+	if _, err := svc.ListPrompts(); err != nil {
+		t.Fatal(err)
+	}
+	svc.promptMu.Lock()
+	firstHits := len(svc.promptCache)
+	svc.promptMu.Unlock()
+	if firstHits == 0 {
+		t.Fatal("expected the parsed file to be cached")
+	}
+
+	second, err := svc.ListPrompts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, p := range second {
+		if p.ID == created.ID {
+			found = true
+			if !strings.Contains(p.Body, "第一版正文") {
+				t.Fatalf("body = %q", p.Body)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("prompt missing from the second list")
+	}
+
+	// 删掉文件后，缓存里对应条目也要消失。
+	if err := os.Remove(created.FilePath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ListPrompts(); err != nil {
+		t.Fatal(err)
+	}
+	svc.promptMu.Lock()
+	_, stillCached := svc.promptCache[created.FilePath]
+	svc.promptMu.Unlock()
+	if stillCached {
+		t.Fatal("deleted file should be pruned from the parse cache")
+	}
+}
+
 // 文件是唯一数据源：外部改了文件，再读就该看到新内容。
 func TestPromptExternalEditIsPickedUp(t *testing.T) {
 	svc, _ := newInstallService(t)

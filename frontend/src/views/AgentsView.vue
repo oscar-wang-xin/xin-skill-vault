@@ -1079,17 +1079,14 @@ const onKey = (e: KeyboardEvent) => {
   }
 };
 
+// 后端就绪或切换 Agent 时重新扫描。backendLoaded 与 current.id 合在一个 watch 里，
+// 首次挂载由 onMounted 负责，这里不再 immediate，避免重复扫一遍目录。
 watch(
   () => [vault.backendLoaded, current.value.id] as const,
   () => {
     void loadModes();
     if (vault.backendLoaded) void vault.scanAgentDirs();
   },
-  { immediate: true },
-);
-watch(
-  () => vault.backendLoaded,
-  (loaded) => { if (loaded) void vault.scanAgentDirs(); },
 );
 onMounted(() => {
   // 首次进入 Agent 页以磁盘实际目录为准，避免使用上次探测结果。

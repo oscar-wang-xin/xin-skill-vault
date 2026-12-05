@@ -45,6 +45,19 @@ func (s *Service) Quitting() bool {
 	return s.quitting.Load()
 }
 
+// ReportModal 由前端在弹窗开合时调用，记录当前是否有弹窗挡住界面。
+//
+// 窗口关闭钩子用它把「点 × 」理解为「先关弹窗」：弹窗打开时误点窗口的 ×
+// 不会直接退出程序，而是先收起最上层弹窗。前端不易区分层级，统一按「有/无」上报。
+func (s *Service) ReportModal(open bool) {
+	s.modalOpen.Store(open)
+}
+
+// ModalOpen 返回当前是否有弹窗打开，供窗口关闭钩子判断。
+func (s *Service) ModalOpen() bool {
+	return s.modalOpen.Load()
+}
+
 // CloseBehavior 返回当前关闭行为，供窗口钩子实时读取。
 func (s *Service) CloseBehavior() string {
 	return s.configSnapshot().CloseBehavior

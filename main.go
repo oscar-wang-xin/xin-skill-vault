@@ -146,6 +146,13 @@ func main() {
 		if vaultService.Quitting() {
 			return
 		}
+		// 有弹窗挡在前面时，窗口的 × 只关最上层弹窗。
+		// 用户容易把窗口关闭按钮当成「关闭弹窗」，这一步避免直接退出程序。
+		if vaultService.ModalOpen() {
+			event.Cancel()
+			window.EmitEvent("app:close-modal")
+			return
+		}
 		switch vaultService.CloseBehavior() {
 		case "quit":
 			return

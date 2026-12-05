@@ -199,6 +199,7 @@ type AppConfigDTO struct {
 	AgentImportMode      string   `json:"agentImportMode,omitempty"`
 	DialogMode           string   `json:"dialogMode"` // modal / backdrop
 	RecommendURL         string   `json:"recommendUrl,omitempty"`
+	PromptTipsURL        string   `json:"promptTipsUrl,omitempty"`
 	UpdateRepo           string   `json:"updateRepo,omitempty"`
 	UpdateMirrors        []string `json:"updateMirrors,omitempty"`
 	UpdateManifests      []string `json:"updateManifests,omitempty"`
@@ -484,6 +485,41 @@ type CreatePromptRequest struct {
 	Tags     []string `json:"tags"`
 }
 
+// PromptTipDTO 是技巧清单里的一条提示词。
+type PromptTipDTO struct {
+	ID        string `json:"id"`
+	Title     string `json:"title"`
+	Category  string `json:"category"`
+	Summary   string `json:"summary,omitempty"`
+	Content   string `json:"content"`
+	Source    string `json:"source,omitempty"`
+	Preview   string `json:"preview,omitempty"`
+	CreatedAt string `json:"createdAt,omitempty"`
+	// AddedID 非空表示「我的」里已有同源条目，值为该提示词 ID。
+	AddedID string `json:"addedId,omitempty"`
+}
+
+// PromptTipFeedDTO 是技巧清单及其缓存状态。
+type PromptTipFeedDTO struct {
+	SchemaVersion int            `json:"schemaVersion"`
+	UpdatedAt     string         `json:"updatedAt"`
+	Tips          []PromptTipDTO `json:"tips"`
+	FetchedAt     string         `json:"fetchedAt,omitempty"`
+	FromCache     bool           `json:"fromCache"`
+	Stale         bool           `json:"stale"`
+	Error         string         `json:"error,omitempty"`
+}
+
+// AddPromptTipRequest 把一条技巧加进「我的提示词」。
+type AddPromptTipRequest struct {
+	Title   string `json:"title"`
+	Content string `json:"content"`
+	// Category 为目标分类；库里没有会自动创建。
+	Category string `json:"category"`
+	// SourceTipID 是清单里的条目 ID，用于标记「已加入」。
+	SourceTipID string `json:"sourceTipId"`
+}
+
 // UpdatePromptRequest 保存一个新版本。
 type UpdatePromptRequest struct {
 	ID       string   `json:"id"`
@@ -543,13 +579,20 @@ type RecommendSkillDTO struct {
 	ID          string   `json:"id"`
 	Name        string   `json:"name"`
 	Title       string   `json:"title,omitempty"`
+	Category    string   `json:"category,omitempty"`
 	Summary     string   `json:"summary,omitempty"`
+	Description string   `json:"description,omitempty"`
+	Note        string   `json:"note,omitempty"`
 	Reason      string   `json:"reason,omitempty"`
 	Tags        []string `json:"tags"`
 	URL         string   `json:"url,omitempty"`
 	Homepage    string   `json:"homepage,omitempty"`
 	Version     string   `json:"version,omitempty"`
 	Author      string   `json:"author,omitempty"`
+	Repo        string   `json:"repo,omitempty"`
+	Stars       int      `json:"stars,omitempty"`
+	Downloads   int      `json:"downloads,omitempty"`
+	InstallURL  string   `json:"installUrl,omitempty"`
 	UpdatedAt   string   `json:"updatedAt,omitempty"`
 	InstalledID string   `json:"installedId,omitempty"`
 }

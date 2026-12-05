@@ -17,7 +17,6 @@ import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
 import AppIcon from "@/components/AppIcon.vue";
 import EmptyState from "@/components/EmptyState.vue";
-import ViewHead from "@/components/ViewHead.vue";
 import MarketSources, { type MarketSource } from "@/components/MarketSources.vue";
 import MarketItemCard from "@/components/market/MarketItemCard.vue";
 import MarketItemRow from "@/components/market/MarketItemRow.vue";
@@ -243,12 +242,6 @@ const toggleFavorite = (item: MarketItem) => {
 /** 资源页的两个顶级页签：市场（来源列表）与推荐（远程清单）。 */
 type ResourceTab = "market" | "recommend";
 const resourceTab = ref<ResourceTab>("market");
-/** 推荐面板实例：页头的「刷新清单」复用它内部的重载逻辑。 */
-const recommendRef = ref<{ load: (refresh?: boolean) => Promise<void>; loading: boolean } | null>(null);
-const recommendLoading = computed(() => !!recommendRef.value?.loading);
-const refreshRecommend = () => {
-  void recommendRef.value?.load(true);
-};
 const installTabs = computed(() => [
   { id: "all" as const, label: "全部", count: items.value.length },
   { id: "installed" as const, label: "已安装", count: installedCount.value },
@@ -1218,18 +1211,9 @@ const uninstallFromDetail = () => {
     />
     </div>
 
-    <!-- 推荐：远程精选清单 -->
+    <!-- 推荐：远程精选清单（页头与刷新按钮由面板自己负责） -->
     <div v-else class="res-panel" role="tabpanel" aria-label="推荐">
-      <ViewHead>
-        编辑精选的技能清单 · 缓存到本地，可离线查看
-        <template #actions>
-          <button class="btn" type="button" data-tip="重新下载推荐清单" :disabled="recommendLoading" @click="refreshRecommend">
-            <span :class="recommendLoading ? 'spin' : ''"><AppIcon name="refresh" :size="15" /></span>
-            {{ recommendLoading ? "刷新中…" : "刷新清单" }}
-          </button>
-        </template>
-      </ViewHead>
-      <MarketRecommend ref="recommendRef" />
+      <MarketRecommend />
     </div>
   </div>
 </template>
@@ -1354,8 +1338,8 @@ const uninstallFromDetail = () => {
   margin-left: 4px;
   padding: 0 5px;
   border-radius: 4px;
-  background: color-mix(in oklab, var(--warn) 16%, transparent);
-  color: var(--warn);
+  background: color-mix(in oklab, var(--warning) 16%, transparent);
+  color: var(--warning);
   font-size: 10px;
 }
 
@@ -1367,9 +1351,9 @@ const uninstallFromDetail = () => {
   margin: 0 0 8px;
   padding: 6px 10px;
   border-radius: 7px;
-  border: 1px solid color-mix(in oklab, var(--warn) 30%, transparent);
-  background: color-mix(in oklab, var(--warn) 8%, transparent);
-  color: color-mix(in oklab, var(--warn) 82%, var(--text));
+  border: 1px solid color-mix(in oklab, var(--warning) 30%, transparent);
+  background: color-mix(in oklab, var(--warning) 8%, transparent);
+  color: color-mix(in oklab, var(--warning) 82%, var(--text));
   font-size: 11px;
 }
 
@@ -1815,7 +1799,7 @@ const uninstallFromDetail = () => {
 }
 
 .mk-install-link:hover {
-  color: var(--accent-strong, var(--accent));
+  color: var(--accent-hover);
 }
 
 /* 窄窗口让动作区单独一行，避免安装成功提示把页头说明挤成多行。 */

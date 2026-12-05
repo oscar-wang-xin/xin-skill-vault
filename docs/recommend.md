@@ -1,63 +1,122 @@
 # 推荐清单
 
-「资源 → 推荐」页签读取一份远程 JSON，缓存在 `~/.xin-skill-vault/recommend.json`。
+「资源 → 推荐」页签读取一份远程 JSON，列出精选技能与推荐理由。
 
 ## 配置
 
-设置 → 市场源 → 推荐清单地址，填写 JSON 的 HTTP(S) 地址；留空则关闭推荐页签内容。
+设置 → 市场源 → 推荐清单地址，填写 JSON 的 HTTP(S) 地址。
 
-缓存规则：
+| 填法 | 行为 |
+| --- | --- |
+| 留空 | 使用内置清单（见下），升级后开箱即有内容 |
+| `off` | 关闭推荐页签，不发起任何请求 |
+| HTTP(S) 地址 | 使用该地址 |
 
-- 首次打开时下载并写入缓存。
-- 24 小时内直接读缓存，不重复请求。
-- 超过 24 小时或点击页头的「刷新清单」时重新下载。
-- 下载失败但有缓存时，继续显示上次内容，并标记「离线 · 显示上次缓存」。
+内置地址：
+
+```text
+https://xin-skill-vault-data.pages.dev/xin_skill_collect.json
+```
+
+## 下载规则
+
+每次进入推荐页或点击页头「获取更新」都会询问一次源站，但带条件请求头：
+
+```text
+第一次：GET /feed.json
+        → 200 OK + ETag: "abc123" + 正文（一次性）
+
+之后：  GET /feed.json
+        If-None-Match: "abc123"
+        → 304 Not Modified + 空正文   ← 几百字节
+```
+
+- 内容未变时源站只回 304，客户端直接复用缓存，**不产生正文传输**。
+- 内容变了才重新下载并覆盖缓存，所以发布端更新后立刻可见。
+- 缓存写在 `~/.xin-skill-vault/recommend.json`，同时保存 `ETag` 与 `Last-Modified`。
+- 下载失败但有缓存时，继续显示上次内容并标记「离线 · 显示上次缓存」。
+- 清空地址后用内置清单；填 `off` 关闭页签，不发起任何请求。
+
+> 源站必须正确返回 `ETag` 或 `Last-Modified`，条件请求才会生效。
+> Cloudflare Pages、GitHub Pages、Nginx 默认都支持；自建服务若关掉了这些头，
+> 客户端会退化为每次都完整下载。
+
+这一条同样适用于提示词的「技巧」清单（`docs/recommend.md` 与技巧清单共用同一套抓取逻辑）。
 
 ## 格式
 
 ```json
 {
-  "schemaVersion": 1,
-  "version": "2026-12-04",
-  "updatedAt": "2026-12-04T08:00:00Z",
-  "title": "本期精选",
-  "description": "编辑挑选的常用技能",
+  "schema_version": "1.0",
+  "updated_at": "2026-12-05",
   "skills": [
     {
-      "id": "skill-vetter",
-      "name": "skill-vetter",
-      "title": "技能安全审查",
-      "summary": "安装第三方技能前检查权限、可疑命令与红旗项。",
-      "reason": "新技能先过一遍再入库，避免把危险脚本带进 Agent 目录。",
-      "tags": ["安全", "审查"],
-      "url": "https://github.com/example/skill-vetter/archive/refs/heads/main.zip",
-      "homepage": "https://skills.sh/example/skill-vetter",
-      "version": "1.0.0",
-      "author": "example",
-      "updatedAt": "2026-12-01"
+      "name": "answer-me-with-html",
+      "category": "设计与UI",
+      "version": "v0.6.4",
+      "update_date": "2026-11-24",
+      "repo": "QingYunA/answer-me-with-html",
+      "author": "QingYunA",
+      "description": "Answer me with HTML.",
+      "stars": 6832,
+      "downloads": 0,
+      "note": "把 AI 回答渲染成一页可交互 HTML。",
+      "created_date": "2026-12-05",
+      "install_url": "https://github.com/QingYunA/answer-me-with-html",
+      "source": "github-api"
     }
   ]
 }
 ```
 
-## 字段
+### 顶层字段
 
 | 字段 | 必填 | 说明 |
 | --- | --- | --- |
-| `schemaVersion` | 否 | 清单格式版本，当前为 `1`；大于 1 会被拒绝 |
-| `version` | 是 | 清单自身版本，页面显示为「清单 vX」 |
-| `updatedAt` | 是 | 清单更新日期 |
-| `title` | 否 | 清单标题 |
-| `description` | 否 | 清单说明 |
-| `skills[].name` | 是 | 技能标识，与技能库 slug 对应时自动标记「已安装」 |
-| `skills[].title` | 否 | 展示标题，缺省用 `name` |
-| `skills[].summary` | 否 | 一句话简介 |
-| `skills[].reason` | 否 | 推荐理由 |
-| `skills[].tags` | 否 | 标签，卡片上最多显示 5 个 |
-| `skills[].url` | 否 | 安装地址；支持 ZIP、GitHub 仓库、技能目录 |
-| `skills[].homepage` | 否 | 来源页；「来源」按钮优先打开它 |
-| `skills[].version` | 否 | 版本号 |
-| `skills[].author` | 否 | 作者 |
-| `skills[].updatedAt` | 否 | 该技能的更新日期 |
+| `schema_version` | 否 | 清单格式版本，当前支持 `1`；写成数字或字符串都可。高于支持版本时页面明确报错。 |
+| `updated_at` | 否 | 清单本身的更新时间，显示在页头。缺省取下载时刻。 |
+| `title` | 否 | 页头标题，缺省显示「精选技能」。 |
+| `description` | 否 | 清单说明，保留字段。 |
+| `skills` | 是 | 推荐条目数组。 |
 
-没有 `url` 的条目仍会展示卡片，但安装按钮禁用。
+### 条目字段
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `name` | 是 | 技能标识，也是入库后的目录名与标题兜底。 |
+| `title` | 否 | 显示名称，缺省用 `name`。 |
+| `category` | 否 | 分类，显示在作者后面。 |
+| `version` | 否 | 版本号，带不带 `v` 前缀都可以，界面统一显示为 `vX.Y.Z`。 |
+| `note` | 否 | 推荐理由，显示在卡片的强调块里。 |
+| `description` | 否 | 简介，缺省时用作卡片摘要。 |
+| `summary` | 否 | 简介，优先于 `description`。 |
+| `tags` | 否 | 标签数组，最多显示 5 个。 |
+| `repo` | 否 | `owner/repo` 形式，用作条目去重与安装地址兜底。 |
+| `author` | 否 | 作者。 |
+| `stars` | 否 | GitHub Stars，显示为 `6.8k` 这类紧凑格式。 |
+| `downloads` | 否 | 下载量，可为数字、字符串或空。 |
+| `install_url` | 否 | 点「安装」时使用的地址，优先于 `url`。 |
+| `url` | 否 | 安装地址，`install_url` 缺失时使用。 |
+| `homepage` | 否 | 「来源」按钮打开的页面。 |
+| `update_date` | 否 | 最近更新时间。 |
+
+### 安装地址优先级
+
+```text
+install_url → url → homepage → https://github.com/{repo}
+```
+
+四者都没有时，该条目的「安装」按钮禁用。
+
+## 兼容性
+
+早期 camelCase 写法（`schemaVersion`、`updatedAt`、`reason`、`updatedAt`）仍然可用，两套字段可以混用，方便清单在迁移期间平滑过渡。
+
+`reason` 与 `note` 都会被读入，界面优先显示 `note`。
+
+## 去重与标识
+
+- 有 `repo` 时用归一化后的 repo 作条目 ID，比名称稳定。
+- 没有 `repo` 时用名称生成 slug。
+- 同一 ID 只保留第一条，避免清单里重复条目渲染两次。
+- 既无 `name` 也无 `title` 的条目直接丢弃。

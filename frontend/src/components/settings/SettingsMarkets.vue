@@ -3,6 +3,22 @@ import { inject } from "vue";
 import type { SettingsContext } from "./context";
 const { marketSources, sourceKindLabel, toggleSource, settings, toggles, flip, save } =
   inject<SettingsContext>("settingsCtx")!;
+
+/** 与后端 config.DefaultRecommendURL 保持一致，仅用于输入框占位提示。 */
+const DEFAULT_RECOMMEND_URL = "https://xin-skill-vault-data.pages.dev/xin_skill_collect.json";
+/** 与后端 config.DefaultPromptTipsURL 保持一致。 */
+const DEFAULT_PROMPT_TIPS_URL = "https://xin-skill-vault-data.pages.dev/xin_prompt_list.json";
+
+/** 清空即回到内置清单；后端把空值当作内置地址处理。 */
+const restoreDefaultRecommend = () => {
+  settings.recommendUrl = "";
+  save("已恢复默认推荐清单");
+};
+
+const restoreDefaultTips = () => {
+  settings.promptTipsUrl = "";
+  save("已恢复默认技巧清单");
+};
 </script>
 
 <template>
@@ -57,17 +73,47 @@ const { marketSources, sourceKindLabel, toggleSource, settings, toggles, flip, s
             <div class="set-row">
               <div class="sr-text">
                 <b>推荐清单地址</b>
-                <span>市场「推荐」页签从这里下载 JSON，缓存在应用数据目录；留空则关闭推荐。</span>
+                <span>「资源 → 推荐」每次打开都从这里重新下载 JSON；下载失败时显示上次缓存。留空使用内置清单，填 <code>off</code> 关闭推荐页签。</span>
               </div>
               <div class="sr-ctl sr-ctl-textarea">
                 <input
                   v-model="settings.recommendUrl"
                   class="input mono update-lines"
                   type="text"
-                  placeholder="https://example.com/recommend.json"
+                  :placeholder="DEFAULT_RECOMMEND_URL"
                   aria-label="推荐清单地址"
                   @change="save('已保存 · 推荐清单地址')"
                 />
+                <button
+                  v-if="settings.recommendUrl"
+                  class="btn sm"
+                  type="button"
+                  data-tip="清空后使用内置的精选清单"
+                  @click="restoreDefaultRecommend"
+                >恢复默认</button>
+              </div>
+            </div>
+            <div class="set-row">
+              <div class="sr-text">
+                <b>技巧清单地址</b>
+                <span>提示词页「技巧」页签从这里下载 JSON；留空使用内置清单，填 <code>off</code> 关闭技巧页签。</span>
+              </div>
+              <div class="sr-ctl sr-ctl-textarea">
+                <input
+                  v-model="settings.promptTipsUrl"
+                  class="input mono update-lines"
+                  type="text"
+                  :placeholder="DEFAULT_PROMPT_TIPS_URL"
+                  aria-label="技巧清单地址"
+                  @change="save('已保存 · 技巧清单地址')"
+                />
+                <button
+                  v-if="settings.promptTipsUrl"
+                  class="btn sm"
+                  type="button"
+                  data-tip="清空后使用内置的技巧清单"
+                  @click="restoreDefaultTips"
+                >恢复默认</button>
               </div>
             </div>
           </div>

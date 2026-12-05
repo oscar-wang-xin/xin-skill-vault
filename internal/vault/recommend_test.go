@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"xinskillvault/internal/appdir"
+	"xinskillvault/internal/config"
 	"xinskillvault/internal/ipc"
 	"xinskillvault/internal/market"
 )
@@ -77,24 +78,21 @@ func TestGetRecommendationsDownloadsAndCaches(t *testing.T) {
 		t.Fatalf("cache file missing: %v", err)
 	}
 
-	// 第二次读取应命中缓存，不再请求网络。
+	// 清单很小，每次打开都以线上为准：第二次读取仍会请求网络。
 	again, err := svc.GetRecommendations(ipc.MarketListRequest{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !again.FromCache {
-		t.Fatal("expected second read to come from cache")
-	}
-	if hits != 1 {
-		t.Fatalf("cache should skip network, hits = %d", hits)
-	}
-
-	// 强制刷新会重新下载。
-	if _, err := svc.GetRecommendations(ipc.MarketListRequest{Refresh: true}); err != nil {
-		t.Fatal(err)
+	if again.FromCache {
+		t.Fatal("a successful download should not be reported as cache")
 	}
 	if hits != 2 {
-		t.Fatalf("refresh hits = %d, want 2", hits)
+		t.Fatalf("second read should hit the network, hits = %d", hits)
+	}
+
+	// 缓存文件仍在，供下载失败时兜底。
+	if _, err := os.Stat(cachePath); err != nil {
+		t.Fatalf("cache file missing after second read: %v", err)
 	}
 }
 
@@ -152,8 +150,35 @@ func TestGetRecommendationsRequiresSource(t *testing.T) {
 	}
 	defer svc.ServiceShutdown()
 
+	// 填 off 表示关闭推荐页签。
+	svc.cfg.RecommendURL = "off"
 	if _, err := svc.GetRecommendations(ipc.MarketListRequest{}); err == nil {
-		t.Fatal("expected error when no recommend URL is configured")
+		t.Fatal("expected error when the recommend feed is turned off")
+	}
+}
+
+// 老配置里地址为空时应回落到内置清单，而不是显示空页面。
+func TestRecommendURLFallsBackToBuiltin(t *testing.T) {
+	paths := appdir.At(t.TempDir())
+	svc := NewService()
+	if err := svc.startupAt(paths); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.ServiceShutdown()
+
+	svc.cfg.RecommendURL = ""
+	if got := svc.recommendURL(); got != config.DefaultRecommendURL {
+		t.Fatalf("recommendURL() = %q, want the built-in feed", got)
+	}
+
+	svc.cfg.RecommendURL = "  OFF  "
+	if got := svc.recommendURL(); got != "" {
+		t.Fatalf("recommendURL() = %q, want empty when turned off", got)
+	}
+
+	svc.cfg.RecommendURL = "https://example.com/feed.json"
+	if got := svc.recommendURL(); got != "https://example.com/feed.json" {
+		t.Fatalf("recommendURL() = %q", got)
 	}
 }
 
@@ -199,5 +224,60 @@ func marketFeedForTest() market.RecommendFeed {
 		Skills: []market.RecommendSkill{
 			{Name: "cached-skill", Title: "缓存技能", URL: "https://example.com/cached.zip"},
 		},
+	}
+}
+
+// 服务端支持 ETag 时，第二次打开只发生一次 304，不再传输正文。
+func TestGetRecommendationsUsesConditionalRequest(t *testing.T) {
+	var full, notModified int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `"r1"`)
+		if r.Header.Get("If-None-Match") == `"r1"` {
+			notModified++
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		full++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(recommendFixture))
+	}))
+	t.Cleanup(server.Close)
+
+	paths := appdir.At(t.TempDir())
+	svc := NewService()
+	if err := svc.startupAt(paths); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.ServiceShutdown()
+	svc.cfg.RecommendURL = server.URL + "/recommend.json"
+
+	first, err := svc.GetRecommendations(ipc.MarketListRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Skills) == 0 {
+		t.Fatal("expected skills from the first fetch")
+	}
+	if full != 1 || notModified != 0 {
+		t.Fatalf("after first fetch: full=%d notModified=%d", full, notModified)
+	}
+
+	second, err := svc.GetRecommendations(ipc.MarketListRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 304 时应复用缓存内容，页面照样有数据
+	if len(second.Skills) != len(first.Skills) {
+		t.Fatalf("second read lost content: %d vs %d", len(second.Skills), len(first.Skills))
+	}
+	if !second.FromCache {
+		t.Fatal("a 304 response should report content as cached")
+	}
+	if notModified != 1 {
+		t.Fatalf("conditional hits = %d, want 1", notModified)
+	}
+	// 正文只传输过一次
+	if full != 1 {
+		t.Fatalf("body downloaded %d times, want 1", full)
 	}
 }

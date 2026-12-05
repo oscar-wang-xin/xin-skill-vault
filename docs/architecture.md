@@ -71,7 +71,10 @@ Xin Skill Vault 是一个 Wails 3 桌面应用。Go 侧负责文件系统、SQLi
 - `distribute.go`：分发、冲突处理、覆盖备份。
 - `agent_manage.go`：Agent 目录内的技能启用、删除和链接修复。
 - `project*.go`：项目关联、差异和批量同步。
-- `prompts.go` / `content.go`：提示词、备注和版本。
+- `prompts.go` / `content.go`：提示词、备注和版本；提示词正文以文件为唯一数据源，数据库只存索引。
+- `prompt_tips.go`：提示词技巧清单的抓取、缓存与「加入我的」。
+- `recommend.go`：资源推荐清单的抓取、缓存与已安装标记。
+- `cache_file.go`：缓存文件的原子写入，临时文件 + rename。
 - `backup.go` / `restore.go`：备份、恢复与诊断。
 - `market*.go`：市场列表、详情缓存与后台刷新。
 - `install_github.go`：GitHub 仓库/目录 URL 的技能定位与安装。
@@ -83,6 +86,8 @@ Xin Skill Vault 是一个 Wails 3 桌面应用。Go 侧负责文件系统、SQLi
 - 静态 `index.json` 解析。
 - `skills.sh` 首页、trending 和搜索解析。
 - 详情页 meta 信息提取。
+- 推荐清单与技巧清单的解析，字段兼容 snake_case 与早期 camelCase。
+- `conditional.go`：远程清单的条件请求，靠 `ETag` / `Last-Modified` 判断是否需要重新下载。
 - ZIP 下载与安全检查由 `vault` 和 `fsx` 完成。
 
 ### `frontend`

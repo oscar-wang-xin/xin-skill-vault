@@ -55,7 +55,8 @@ Screenshots come from the running desktop app; the data shown is illustrative.
 | **Skill vault** | Scans local skill directories and reads `SKILL.md`, versions, tags, and content fingerprints; supports enable/disable, search, filtering, sorting, tags, groups, and batch actions. |
 | **Agent distribution** | Manages built-in and custom agent directories, distinguishes linked, copied, unmanaged, disconnected, and invalid links; supports importing, repairing, enabling/disabling, and removing agent copies. |
 | **Resources** | Two tabs: **Market** and **Recommended**. Market ships with `skills.sh` and supports custom static `index.json` sources, with descriptions, installs, stars, versions, search, filtering, card/list views, and real installs. Recommended reads a remote curated feed. |
-| **Prompts & projects** | Prompts support hierarchical categories, tags, version history, and Markdown preview; projects connect agents and skills with diffing, batch sync, backup, and trash. |
+| **Prompts** | Two tabs: **Mine** and **Tips**. Mine supports hierarchical categories, tags, version history, and Markdown preview; Tips reads a remote feed of curated prompts you can copy or add to Mine in one click. |
+| **Projects** | Projects connect agents and skills with diffing, batch sync, backup, and trash. |
 
 ### Skill vault
 
@@ -171,6 +172,15 @@ These are the built-in directories checked on first launch and by **Scan this ma
 - Installed market skills are compared against the last commit that touched that skill's folder upstream. A difference marks the skill as updatable, and updating replaces the vault copy while the previous version moves to the trash.
 - When a skill with the same name but a different origin already exists, the app asks whether to overwrite or keep both. Keeping both stores the new one as `<skill>_<source>` so neither is affected.
 
+### Prompts: Mine and Tips
+
+- The top tabs switch between **Mine** and **Tips**; the two stay independent.
+- **Mine**: organised by category, with hierarchical categories, tags, version history, and Markdown preview. The category column is resizable and resets to its default width on double click.
+- **Tips**: a remote feed of curated prompts grouped by category; category tabs follow the feed order, and a single category hides the tab bar.
+- Each tip can copy its prompt to the clipboard or be added to Mine as a regular prompt; the target category is created when missing.
+- The detail dialog shows the full prompt, description, and preview image; the image enlarges inside the dialog only.
+- Configure the feed URL in **Settings → Market sources**. Leaving it empty uses the built-in feed; `off` turns the Tips tab off. Every open asks the source whether the file changed — an unchanged file costs one tiny conditional request, and only real changes are downloaded.
+
 ### Update notices
 
 The skill vault checks enabled market sources on first open and on manual refresh. Skills with a newer version show a clickable **Update** badge that installs the new version directly.
@@ -179,14 +189,14 @@ The app also checks for its own updates on startup. When one is available, a not
 
 ## Install
 
-v0.2.8 ships Windows x64 builds.
+v0.3.0 ships Windows x64 builds.
 
 Download the installer from [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases):
 
 | Platform | Package | Notes |
 |:---|:---|:---|
-| Windows x64 | `xinskillvault-0.2.8-system-setup.exe` | System-wide installation; administrator rights required |
-| Windows x64 | `xinskillvault-0.2.8-user-setup.exe` | Per-user installation; no administrator rights required |
+| Windows x64 | `xinskillvault-0.3.0-system-setup.exe` | System-wide installation; administrator rights required |
+| Windows x64 | `xinskillvault-0.3.0-user-setup.exe` | Per-user installation; no administrator rights required |
 
 Requirements: Windows 10/11 x64. On first launch the app creates its data directory, but it does not create or modify existing skills under `~/.xin/skills`.
 
@@ -299,9 +309,11 @@ Most project documentation is currently written in Simplified Chinese.
 - [Development](docs/development.md)
 - [Release process](docs/release.md)
 - [Static market format](docs/market-index.md)
+- [Recommendation feed format](docs/recommend.md)
+- [Prompt tips feed format](docs/prompt-tips.md)
 - [Update source format](docs/update-sources.md)
 - [Changelog](CHANGELOG.md)
-- [v0.2.8 release notes](docs/releases/v0.2.8.md)
+- [v0.3.0 release notes](docs/releases/v0.3.0.md)
 - [Older release notes](docs/releases/v0.2.5.md)
 - [Security policy](SECURITY.md)
 

@@ -23,6 +23,7 @@ export interface SettingsForm {
   marketRefreshMinutes: number;
   logRetentionDays: number;
   recommendUrl: string;
+  promptTipsUrl: string;
 }
 
 export interface SettingsToggleState {

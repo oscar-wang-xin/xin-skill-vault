@@ -15,6 +15,13 @@ import { Call as $Call, CancellablePromise as $CancellablePromise } from "@wails
 import * as ipc$0 from "../ipc/models.js";
 
 /**
+ * AddPromptTip 把一条技巧写进「我的提示词」，分类不存在时自动创建。
+ */
+export function AddPromptTip(req: ipc$0.AddPromptTipRequest): $CancellablePromise<ipc$0.PromptDTO> {
+    return $Call.ByID(2905030825, req);
+}
+
+/**
  * AdoptAgentSkill 把一个未纳管的 Agent 技能导入技能库，并记录为当前 Agent 的副本。
  * 与单纯 Import 的区别：导入后该项目/Agent 仍保留原目录，后续可在分发矩阵里管理。
  */
@@ -24,7 +31,7 @@ export function AdoptAgentSkill(req: ipc$0.AgentSkillRequest): $CancellablePromi
 
 /**
  * BackfillUpstream 为已安装的市场技能补齐上游定位与提交。
- *
+ * 
  * 这次检查之前装的技能没有 source_commit，只能靠 source_url 反推。
  * 反推不出目录的（站点技能、整仓库安装、手工放进去的）跳过并说明原因，
  * 不猜路径——猜错了会把别的目录的提交当成这个技能的版本。
@@ -44,7 +51,7 @@ export function CheckDrift(): $CancellablePromise<ipc$0.DriftResult> {
 
 /**
  * CheckMarketUpdates 判断已安装技能在上游仓库是否有新提交。
- *
+ * 
  * 判定方式和版本号无关：skills.sh 的索引与详情页都不提供版本字段，
  * 但 GitHub 能给出「最后一次改动这个目录的提交」。安装时把该提交记进
  * skills.source_commit，之后只查同一个目录的提交，SHA 不同即为有更新。
@@ -293,8 +300,20 @@ export function GetMarketSources(): $CancellablePromise<ipc$0.MarketSourceDTO[] 
 }
 
 /**
- * GetRecommendations 返回推荐清单：优先本地缓存，过期或强制刷新时下载。
- * 下载失败时退回缓存并带上错误说明，页面仍可展示上次内容。
+ * GetPromptTips 返回技巧清单。
+ * 
+ * 每次打开都去问一次，但带上次的校验串：内容没变时只承担一次 304 的开销，
+ * 变了才真正下载。下载失败时退回缓存并标记离线。
+ */
+export function GetPromptTips(req: ipc$0.MarketListRequest): $CancellablePromise<ipc$0.PromptTipFeedDTO> {
+    return $Call.ByID(4125090109, req);
+}
+
+/**
+ * GetRecommendations 返回推荐清单。
+ * 
+ * 每次打开都去问一次，但带上次的校验串：内容没变时只承担一次 304 的开销，
+ * 变了才真正下载。下载失败时退回缓存并带上错误说明，页面仍可展示上次内容。
  */
 export function GetRecommendations(req: ipc$0.MarketListRequest): $CancellablePromise<ipc$0.RecommendFeedDTO> {
     return $Call.ByID(1455568127, req);
@@ -463,6 +482,13 @@ export function LogClientError(req: ipc$0.LogClientErrorRequest): $CancellablePr
 }
 
 /**
+ * ModalOpen 返回当前是否有弹窗打开，供窗口关闭钩子判断。
+ */
+export function ModalOpen(): $CancellablePromise<boolean> {
+    return $Call.ByID(3347530644);
+}
+
+/**
  * OpenExternalURL 用系统默认浏览器打开一个 http/https 地址。
  */
 export function OpenExternalURL(raw: string): $CancellablePromise<void> {
@@ -556,6 +582,16 @@ export function RepairAgentLink(req: ipc$0.AgentSkillRepairLinkRequest): $Cancel
  */
 export function RepairDrift(): $CancellablePromise<ipc$0.DistributeResult> {
     return $Call.ByID(2128855945);
+}
+
+/**
+ * ReportModal 由前端在弹窗开合时调用，记录当前是否有弹窗挡住界面。
+ * 
+ * 窗口关闭钩子用它把「点 × 」理解为「先关弹窗」：弹窗打开时误点窗口的 ×
+ * 不会直接退出程序，而是先收起最上层弹窗。前端不易区分层级，统一按「有/无」上报。
+ */
+export function ReportModal(open: boolean): $CancellablePromise<void> {
+    return $Call.ByID(1878592678, open);
 }
 
 /**

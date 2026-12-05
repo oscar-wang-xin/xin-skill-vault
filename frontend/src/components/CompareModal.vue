@@ -320,7 +320,7 @@ const close = () => {
 }
 
 .cmp-counts b {
-  color: var(--ink);
+  color: var(--text);
   font-family: var(--mono);
   font-size: 13px;
 }
@@ -363,7 +363,7 @@ const close = () => {
 .cmp-file:hover,
 .cmp-file.active {
   background: var(--panel);
-  color: var(--ink);
+  color: var(--text);
 }
 
 .cmp-file.active {
@@ -435,7 +435,7 @@ const close = () => {
 
 .cmp-pane > header b {
   overflow: hidden;
-  color: var(--ink);
+  color: var(--text);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -527,7 +527,7 @@ const close = () => {
   width: 13px;
   height: 13px;
   border: 1.5px solid var(--border);
-  border-top-color: var(--ink);
+  border-top-color: var(--text);
   border-radius: 50%;
   animation: cmp-spin 0.7s linear infinite;
 }

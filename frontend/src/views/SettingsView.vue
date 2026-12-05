@@ -75,6 +75,7 @@ const save = async (text = "已保存") => {
     marketRefreshMinutes: settings.marketRefreshMinutes,
     logRetentionDays: settings.logRetentionDays,
     recommendUrl: settings.recommendUrl,
+    promptTipsUrl: settings.promptTipsUrl,
   };
   const saved = await saveAppConfig(cfg);
   if (saved) {
@@ -133,6 +134,7 @@ const settings = reactive({
   marketRefreshMinutes: 30,
   logRetentionDays: 3,
   recommendUrl: "",
+  promptTipsUrl: "",
 });
 
 const pickLinkMode = async (mode: "junction" | "symlink") => {
@@ -165,6 +167,7 @@ const loadConfig = async () => {
     settings.marketRefreshMinutes = cfg.marketRefreshMinutes || 30;
     settings.logRetentionDays = cfg.logRetentionDays || 3;
     settings.recommendUrl = cfg.recommendUrl || "";
+    settings.promptTipsUrl = cfg.promptTipsUrl || "";
     ui.applyDialogMode(cfg.dialogMode === "backdrop" ? "backdrop" : "modal");
     vault.linkMode = cfg.linkMode === "symlink" ? "symlink" : "junction";
     loaded = true;

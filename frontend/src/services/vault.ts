@@ -59,6 +59,7 @@ import type {
   MarketUpdateDTO,
   MarketListRequest,
   MarketSourceDTO, ProjectDistributeRequest, ProjectDTO, ProjectRemoveRequest, ProjectSkillDTO, PromptCategoryDTO, PromptCategoryRequest, PromptDTO,
+  PromptTipDTO, PromptTipFeedDTO, AddPromptTipRequest,
   MarketListResult,
   PathStatus,
   PingResponse,
@@ -129,7 +130,7 @@ export type { AgentDirEntry, MarketDetailDTO, MarketUpdateDTO, AgentSkillRequest
 
 export type { AgentCatalogDTO, AgentDirDTO, AgentDirStateDTO, AgentFinding, AuditDTO, TagColorDTO, SetTagColorRequest, SetSkillEnabledRequest, SetSkillTagsRequest, SetSkillFavoriteRequest, SiteSkillInstallRequest, SkillsShInstallRequest, SkillGroupDTO, SkillGroupRequest } from "../../bindings/xinskillvault/internal/ipc/models.js";
 export type { RecommendFeedDTO, RecommendSkillDTO } from "../../bindings/xinskillvault/internal/ipc/models.js";
-export type { DownloadUpdateRequest, DownloadedUpdate, AppConfigDTO, DeleteSkillsRequest, DistributeRequest, DistributeResult, DistributionModeDTO, SetSkillsEnabledRequest, SetDistributionModeRequest, InstallArchiveRequest, InstallResult, InstallURLRequest, ListSkillsRequest, MarketItemDTO, MarketListRequest, MarketListResult, MarketSourceDTO, ProjectDistributeRequest, ProjectDTO, ProjectRemoveRequest, ProjectSkillDTO, PromptCategoryDTO, PromptCategoryRequest, PromptDTO, PathStatus, PingResponse, CreateProjectRequest, CreatePromptRequest, DeletePromptVersionRequest, RemoveDistributionRequest, RemoveDistributionResult, ScanResult, SkillDTO, UninstallResult, UpdateInfo, UpdateProjectRequest, UpdatePromptRequest };
+export type { DownloadUpdateRequest, DownloadedUpdate, AppConfigDTO, DeleteSkillsRequest, DistributeRequest, DistributeResult, DistributionModeDTO, SetSkillsEnabledRequest, SetDistributionModeRequest, InstallArchiveRequest, InstallResult, InstallURLRequest, ListSkillsRequest, MarketItemDTO, MarketListRequest, MarketListResult, MarketSourceDTO, ProjectDistributeRequest, ProjectDTO, ProjectRemoveRequest, ProjectSkillDTO, PromptCategoryDTO, PromptCategoryRequest, PromptDTO, PromptTipDTO, PromptTipFeedDTO, AddPromptTipRequest, PathStatus, PingResponse, CreateProjectRequest, CreatePromptRequest, DeletePromptVersionRequest, RemoveDistributionRequest, RemoveDistributionResult, ScanResult, SkillDTO, UninstallResult, UpdateInfo, UpdateProjectRequest, UpdatePromptRequest };
 
 /** 探测后端是否就绪；浏览器预览返回 null。 */
 export async function pingBackend(): Promise<PingResponse | null> {
@@ -489,6 +490,19 @@ export async function logClientError(req: LogClientErrorRequest): Promise<void> 
   }
 }
 
+/**
+ * 上报当前是否有弹窗挡住界面。
+ *
+ * 后端窗口关闭钩子据此把「点 × 」理解为「先关弹窗」，避免误退出程序。
+ */
+export async function reportModal(open: boolean): Promise<void> {
+  try {
+    await VaultService.ReportModal(open);
+  } catch {
+    // 上报失败不影响界面，静默忽略。
+  }
+}
+
 /** 前端关闭确认：收起窗口或退出应用；可选记住本次选择。 */
 export async function resolveClose(action: "tray" | "quit", remember: boolean): Promise<boolean> {
   try {
@@ -770,6 +784,26 @@ export async function pickArchive(): Promise<string | null> {
 export async function listPromptCategories(): Promise<PromptCategoryDTO[] | null> {
   try { return await VaultService.ListPromptCategories(); } catch (error) { capture(error); return null; }
 }
+/** 提示词技巧清单：每次都以线上为准，失败时回退缓存。 */
+export async function getPromptTips(refresh = false): Promise<PromptTipFeedDTO | null> {
+  try {
+    return await VaultService.GetPromptTips({ sourceUrl: "", query: "", limit: 0, refresh });
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 把一条技巧加进「我的提示词」；分类不存在时后端会自动创建。 */
+export async function addPromptTip(req: AddPromptTipRequest): Promise<PromptDTO | null> {
+  try {
+    return await VaultService.AddPromptTip(req);
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
 export async function createPromptCategory(name: string): Promise<PromptCategoryDTO[] | null> {
   try { return await VaultService.CreatePromptCategory(name); } catch (error) { capture(error); return null; }
 }

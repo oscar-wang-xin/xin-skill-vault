@@ -15,6 +15,7 @@ import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
 import AppIcon from "@/components/AppIcon.vue";
 import EmptyState from "@/components/EmptyState.vue";
+import PromptTips from "@/components/prompts/PromptTips.vue";
 import ViewHead from "@/components/ViewHead.vue";
 import { PROMPT_ROOT } from "@/lib/paths";
 import {
@@ -88,12 +89,21 @@ const loadCategories = async () => {
   if (data !== null) categoryList.value = data.map(toCategory);
 };
 
+/** 顶部页签：我的（本地提示词）与技巧（远程清单）。 */
+type PromptTab = "mine" | "tips";
+const promptTab = ref<PromptTab>("mine");
+
 const refreshPrompts = async () => {
   const data = await listPrompts();
   if (data === null) return;
   list.value = data.map(toPromptRecord);
   vault.promptsCount = data.length;
   await loadCategories();
+};
+
+/** 技巧加入成功后刷新「我的」列表与分类，切回去就能看到。 */
+const onTipAdded = () => {
+  void refreshPrompts();
 };
 
 const loadPromptRoot = async () => {
@@ -106,7 +116,11 @@ const category = ref("all");
 const query = ref("");
 const sortBy = ref<SortBy>("updated");
 const sortDir = ref<"asc" | "desc">("desc");
-const sideW = ref(220);
+/** 分类栏宽度：默认值即双击复位值，两者必须一致。 */
+const SIDE_W_DEFAULT = 160;
+const SIDE_W_MIN = 130;
+const SIDE_W_MAX = 360;
+const sideW = ref(SIDE_W_DEFAULT);
 
 /** 分类列 / 编辑区左右两栏的可拖拽宽度 */
 const splitPct = ref(66);
@@ -576,7 +590,7 @@ const startSideDrag = (e: PointerEvent) => {
   const startX = e.clientX;
   const startW = sideW.value;
   dragX(e, (ev) => {
-    sideW.value = Math.min(360, Math.max(150, startW + (ev.clientX - startX)));
+    sideW.value = Math.min(SIDE_W_MAX, Math.max(SIDE_W_MIN, startW + (ev.clientX - startX)));
   });
 };
 
@@ -606,150 +620,186 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
 <template>
   <div class="view">
-    <ViewHead>
-      {{ list.length }} 条 · 按分类整理提示词，版本可回溯与复制
-      <template #actions>
-        <button class="btn primary" type="button" data-tip="新建一条提示词，首次保存生成 v1" @click="openNew">
-          <AppIcon name="plus" :size="15" /> 新建提示词
-        </button>
-      </template>
-    </ViewHead>
-
-    <div class="prompt-layout" :style="{ '--prompt-side-w': `${sideW}px` }">
-      <aside class="prompt-side">
-        <div class="prompt-side-head">
-          <span class="prompt-side-label">分类</span>
-        </div>
-
-        <div
-          class="pcat-item fixed"
-          :class="{ active: category === 'all' }"
-          data-tip="显示全部提示词"
-          @click="category = 'all'"
+    <!-- 提示词页第一层控制：我的 / 技巧，固定在页面最顶部 -->
+    <div class="prompt-tabbar">
+      <div class="prompt-tabs" role="tablist" aria-label="提示词视图">
+        <button
+          class="prompt-tab"
+          :class="{ active: promptTab === 'mine' }"
+          type="button"
+          role="tab"
+          :aria-selected="promptTab === 'mine'"
+          @click="promptTab = 'mine'"
         >
-          <span class="pcat-name">全部</span>
-          <i>{{ list.length }}</i>
-        </div>
-
-        <div class="pcat-list">
-          <div
-            v-for="c in categoryTree"
-            :key="c.name"
-            class="pcat-item"
-            :class="{ active: category === c.name }"
-            :style="{ paddingLeft: `${8 + c.depth * 14}px` }"
-            :data-tip="`保存目录：${c.path}`"
-            @click="category = c.name"
-          >
-            <div class="pcat-main">
-              <span class="pcat-name">
-                <span v-if="c.depth" class="pcat-branch">└</span>{{ c.name }}
-              </span>
-            </div>
-            <i>{{ counts[c.name] || 0 }}</i>
-            <button
-              class="pcat-edit"
-              type="button"
-              data-tip="编辑分类"
-              @click.stop="editCategory(c)"
-              aria-label="编辑分类">
-              <AppIcon name="settings" :size="12" />
-            </button>
-            <button
-              class="pcat-edit pcat-del"
-              type="button"
-              data-tip="删除空分类"
-              @click.stop="deleteCategory(c)"
-              aria-label="删除分类">
-              <AppIcon name="trash" :size="12" />
-            </button>
-          </div>
-        </div>
-
-        <button class="pcat-add" type="button" data-tip="新建分类并指定父级与保存目录" @click="addCategory()">
-          <AppIcon name="plus" :size="13" /> 添加分类
+          <AppIcon name="file" :size="13" /> 我的
         </button>
-      </aside>
+        <button
+          class="prompt-tab"
+          :class="{ active: promptTab === 'tips' }"
+          type="button"
+          role="tab"
+          :aria-selected="promptTab === 'tips'"
+          @click="promptTab = 'tips'"
+        >
+          <AppIcon name="sparkles" :size="13" /> 技巧
+        </button>
+      </div>
+    </div>
 
-      <div
-        class="prompt-resizer"
-        data-tip="拖动调整分类列宽度，双击复位"
-        @pointerdown="startSideDrag"
-        @dblclick="sideW = 220"
-      ></div>
+    <!-- 技巧页：远程清单，可一键加入「我的」 -->
+    <PromptTips v-if="promptTab === 'tips'" :on-added="onTipAdded" />
 
-      <section class="prompt-main">
-        <div class="prompt-toolbar">
-          <div class="input-wrap prompt-search">
-            <AppIcon name="search" :size="14" />
-            <input v-model="query" class="input" placeholder="搜索标题、正文或标签…" />
-          </div>
-          <span class="muted prompt-count">{{ visiblePrompts.length }} 条</span>
-          <div class="grow"></div>
-
-          <select v-model="sortBy" class="input prompt-sort" data-tip="排序字段">
-            <option value="updated">更新时间</option>
-            <option value="created">创建时间</option>
-            <option value="name">名称</option>
-            <option value="category">分类</option>
-          </select>
+    <template v-else>
+      <ViewHead>
+        {{ list.length }} 条 · 按分类整理提示词，版本可回溯与复制
+        <template #actions>
           <button
-            class="btn sort-dir"
-            :class="sortDir"
+            class="btn primary"
             type="button"
-            data-tip="切换正序 / 倒序"
-            @click="sortDir = sortDir === 'asc' ? 'desc' : 'asc'"
-              aria-label="切换正序 / 倒序">
-            <AppIcon name="chevronDown" :size="12" /> {{ sortDir === "asc" ? "正序" : "倒序" }}
-          </button>
-        </div>
-
-        <div class="prompt-grid prompt-grid-inner">
-          <div
-            v-for="p in visiblePrompts"
-            :key="p.id"
-            class="prompt-card"
-            data-tip="打开编辑"
-            @click="openEditor(p)"
+            data-tip="新建一条提示词，首次保存生成 v1"
+            @click="openNew"
           >
-            <div class="pc-head">
-              <div class="pc-title">{{ p.title }}</div>
-              <span class="badge outline">{{ categoryOf(p) }}</span>
+            <AppIcon name="plus" :size="15" /> 新建提示词
+          </button>
+        </template>
+      </ViewHead>
+
+      <div class="prompt-layout" :style="{ '--prompt-side-w': `${sideW}px` }">
+          <aside class="prompt-side">
+            <div class="prompt-side-head">
+              <span class="prompt-side-label">分类</span>
             </div>
-            <div class="pc-body">{{ bodyOf(p) }}</div>
-            <div class="rowflex pc-tags">
-              <span
-                v-for="t in p.tags"
-                :key="t"
-                class="tag"
-                :style="{ '--tag-c': tagOf(t).color }"
-                :data-tip="`标签：${t}`"
-              >{{ tagOf(t).name }}</span>
-            </div>
-            <div class="pc-foot">
-              <span class="badge outline" :data-tip="`当前版本 · 共 ${p.versions.length} 个`">{{ versionTagOf(p) }}</span>
-              <span class="muted pc-time">{{ p.updated }}</span>
-              <div class="grow"></div>
-              <button class="btn sm" type="button" data-tip="复制当前版本正文" @click.stop="copyCurrent(p)">
-                <AppIcon name="copy" :size="12" /> 复制
+
+          <div
+            class="pcat-item fixed"
+            :class="{ active: category === 'all' }"
+            data-tip="显示全部提示词"
+            @click="category = 'all'"
+          >
+            <span class="pcat-name">全部</span>
+            <i>{{ list.length }}</i>
+          </div>
+
+          <div class="pcat-list">
+            <div
+              v-for="c in categoryTree"
+              :key="c.name"
+              class="pcat-item"
+              :class="{ active: category === c.name }"
+              :style="{ paddingLeft: `${8 + c.depth * 14}px` }"
+              :data-tip="`保存目录：${c.path}`"
+              @click="category = c.name"
+            >
+              <div class="pcat-main">
+                <span class="pcat-name">
+                  <span v-if="c.depth" class="pcat-branch">└</span>{{ c.name }}
+                </span>
+              </div>
+              <i>{{ counts[c.name] || 0 }}</i>
+              <button
+                class="pcat-edit"
+                type="button"
+                data-tip="编辑分类"
+                @click.stop="editCategory(c)"
+                aria-label="编辑分类">
+                <AppIcon name="settings" :size="12" />
+              </button>
+              <button
+                class="pcat-edit pcat-del"
+                type="button"
+                data-tip="删除空分类"
+                @click.stop="deleteCategory(c)"
+                aria-label="删除分类">
+                <AppIcon name="trash" :size="12" />
               </button>
             </div>
           </div>
 
-          <EmptyState
-            v-if="!visiblePrompts.length"
-            class="empty-span"
-            icon="sparkles"
-            title="这个分类还没有提示词"
-            desc="把常用的提示词存进来，下次直接调用。"
-          >
-            <button class="btn sm empty-action" type="button" data-tip="在这个分类下新建提示词" @click="openNew">
-              <AppIcon name="plus" :size="12" /> 新建提示词
+          <button class="pcat-add" type="button" data-tip="新建分类并指定父级与保存目录" @click="addCategory()">
+            <AppIcon name="plus" :size="13" /> 添加分类
+          </button>
+        </aside>
+
+        <div
+          class="prompt-resizer"
+          data-tip="拖动调整分类列宽度，双击复位"
+          @pointerdown="startSideDrag"
+          @dblclick="sideW = SIDE_W_DEFAULT"
+        ></div>
+
+        <section class="prompt-main">
+          <div class="prompt-toolbar">
+            <div class="input-wrap prompt-search">
+              <AppIcon name="search" :size="14" />
+              <input v-model="query" class="input" placeholder="搜索标题、正文或标签…" />
+            </div>
+            <span class="muted prompt-count">{{ visiblePrompts.length }} 条</span>
+            <div class="grow"></div>
+
+            <select v-model="sortBy" class="input prompt-sort" data-tip="排序字段">
+              <option value="updated">更新时间</option>
+              <option value="created">创建时间</option>
+              <option value="name">名称</option>
+              <option value="category">分类</option>
+            </select>
+            <button
+              class="btn sort-dir"
+              :class="sortDir"
+              type="button"
+              data-tip="切换正序 / 倒序"
+              @click="sortDir = sortDir === 'asc' ? 'desc' : 'asc'"
+                aria-label="切换正序 / 倒序">
+              <AppIcon name="chevronDown" :size="12" /> {{ sortDir === "asc" ? "正序" : "倒序" }}
             </button>
-          </EmptyState>
+          </div>
+
+          <div class="prompt-grid prompt-grid-inner">
+            <div
+              v-for="p in visiblePrompts"
+              :key="p.id"
+              class="prompt-card"
+              data-tip="打开编辑"
+              @click="openEditor(p)"
+            >
+              <div class="pc-head">
+                <div class="pc-title">{{ p.title }}</div>
+                <span class="badge outline">{{ categoryOf(p) }}</span>
+              </div>
+              <div class="pc-body">{{ bodyOf(p) }}</div>
+              <div class="rowflex pc-tags">
+                <span
+                  v-for="t in p.tags"
+                  :key="t"
+                  class="tag"
+                  :style="{ '--tag-c': tagOf(t).color }"
+                  :data-tip="`标签：${t}`"
+                >{{ tagOf(t).name }}</span>
+              </div>
+              <div class="pc-foot">
+                <span class="badge outline" :data-tip="`当前版本 · 共 ${p.versions.length} 个`">{{ versionTagOf(p) }}</span>
+                <span class="muted pc-time">{{ p.updated }}</span>
+                <div class="grow"></div>
+                <button class="btn sm" type="button" data-tip="复制当前版本正文" @click.stop="copyCurrent(p)">
+                  <AppIcon name="copy" :size="12" /> 复制
+                </button>
+              </div>
+            </div>
+
+            <EmptyState
+              v-if="!visiblePrompts.length"
+              class="empty-span"
+              icon="sparkles"
+              title="这个分类还没有提示词"
+              desc="把常用的提示词存进来，下次直接调用。"
+            >
+              <button class="btn sm empty-action" type="button" data-tip="在这个分类下新建提示词" @click="openNew">
+                <AppIcon name="plus" :size="12" /> 新建提示词
+              </button>
+            </EmptyState>
+          </div>
+        </section>
         </div>
-      </section>
-    </div>
+    </template>
 
     <Teleport to="body">
       <aside v-if="open" class="prompt-drawer" role="dialog" aria-label="提示词编辑器">
@@ -917,6 +967,62 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 </template>
 
 <style scoped>
+/* 顶级页签：与资源页完全一致的胶囊轨道，切换「我的 / 技巧」 */
+.prompt-tabbar {
+  flex: none;
+  padding: 10px 20px 0;
+}
+
+.prompt-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--panel-3);
+  box-shadow: inset 0 1px 2px rgb(16 18 22 / 5%);
+}
+
+.prompt-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+
+.prompt-tab :deep(svg) {
+  opacity: 0.62;
+  flex: none;
+}
+
+.prompt-tab:hover:not(.active) {
+  color: var(--text-2);
+  background: color-mix(in oklab, var(--panel) 58%, transparent);
+}
+
+.prompt-tab.active {
+  color: var(--text);
+  border-color: var(--border-soft);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--panel) 88%, #fff), var(--panel));
+  box-shadow:
+    0 2px 5px -3px rgb(16 18 22 / 35%),
+    inset 0 1px 0 rgb(255 255 255 / 95%);
+}
+
+.prompt-tab.active :deep(svg) {
+  opacity: 1;
+  color: var(--accent);
+}
+
 /* .input-wrap 里的搜索图标：AppIcon 外面还有一层 span，需重新定位 */
 .input-wrap > .ico {
   position: absolute;

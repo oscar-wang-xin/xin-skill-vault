@@ -41,12 +41,12 @@
 }
 
 .fv-tabs button:hover {
-  color: var(--ink);
+  color: var(--text);
 }
 
 .fv-tabs button[aria-selected="true"] {
   background: var(--panel);
-  color: var(--ink);
+  color: var(--text);
   font-weight: 600;
   box-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(0, 0, 0, 0.07);
 }
@@ -163,7 +163,7 @@
   margin-bottom: 4px;
   border-radius: 9px;
   background: var(--panel-2);
-  color: var(--ink);
+  color: var(--text);
 }
 
 .fv-node .fv-glyph svg {
@@ -189,7 +189,7 @@
 
 .fv-hub {
   left: clamp(-38px, -3vw, -14px);
-  border-color: var(--ink);
+  border-color: var(--text);
   box-shadow: 0 0 0 4px var(--panel-2);
 }
 
@@ -200,7 +200,7 @@
   margin-top: 6px;
   padding: 2px 9px;
   border-radius: 999px;
-  background: var(--ink);
+  background: var(--text);
   color: var(--panel);
   white-space: nowrap;
 }
@@ -248,7 +248,7 @@
   min-width: 0;
   gap: 7px;
   font-weight: 570;
-  color: var(--ink);
+  color: var(--text);
   min-width: 0;
 }
 
@@ -279,17 +279,17 @@
 }
 
 .fv-targets li.on {
-  border-color: var(--ink);
-  box-shadow: 0 0 0 3px rgba(17, 17, 18, 0.06), inset 0 0 0 1px var(--ink);
+  border-color: var(--text);
+  box-shadow: 0 0 0 3px rgba(17, 17, 18, 0.06), inset 0 0 0 1px var(--text);
 }
 
 .fv-targets li.on em {
-  color: var(--ink);
+  color: var(--text);
 }
 
 .fv-targets li.on .dot {
-  background: var(--ink);
-  border-color: var(--ink);
+  background: var(--text);
+  border-color: var(--text);
   animation: fvlive 1.8s infinite;
 }
 
@@ -330,7 +330,7 @@
   border-radius: 5px;
   background: var(--panel);
   border: 1px solid var(--border-strong);
-  color: var(--ink);
+  color: var(--text);
   font: 600 10px/1.5 var(--mono);
   opacity: 0;
   transform: translateY(4px) scale(0.92);
@@ -364,7 +364,7 @@
   display: flex;
   align-items: center;
   font-size: 13px;
-  color: var(--ink);
+  color: var(--text);
 }
 
 .fv-cap.in {

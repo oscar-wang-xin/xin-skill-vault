@@ -1545,8 +1545,14 @@ const libTabs = computed(() => [
 
       <div class="lib-body">
         <div class="lib-list">
+          <!-- 后端还没读完时先提示正在加载，避免一闪而过的「没有匹配」 -->
+          <div v-if="!vault.backendLoaded" class="lib-loading">
+            <span class="spin"><AppIcon name="refresh" :size="16" /></span>
+            <span>正在读取技能库…</span>
+          </div>
+
           <EmptyState
-            v-if="!visibleSkills.length"
+            v-else-if="!visibleSkills.length"
             icon="search"
             title="没有匹配的技能"
             desc="试试其他关键词，或清空筛选条件。"
@@ -2032,6 +2038,17 @@ const libTabs = computed(() => [
 </template>
 
 <style scoped>
+/* 首屏读取中的占位：与空状态同样居中，避免布局跳动 */
+.lib-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 48px 16px;
+  font-size: 12px;
+  color: var(--text-4);
+}
+
 /* 网址安装按钮：后台安装中和失败状态都在工具栏上可见 */
 .url-install-btn {
   position: relative;

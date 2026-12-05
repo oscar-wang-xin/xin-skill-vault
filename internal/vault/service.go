@@ -34,6 +34,8 @@ type Service struct {
 	schema   int
 	lock     *filelock.Lock
 	quitting atomic.Bool
+	// modalOpen 由前端上报，窗口关闭钩子据此先关弹窗而不是退出程序。
+	modalOpen atomic.Bool
 
 	lifecycleWG sync.WaitGroup
 	cfgMu       sync.Mutex
@@ -41,6 +43,11 @@ type Service struct {
 	marketMu       sync.Mutex
 	marketAbout    map[string]marketAboutCacheEntry
 	marketUpstream map[string]upstreamCommit
+
+	// promptCache 按 mtime+大小缓存已解析的提示词文件，
+	// 文件没变时直接用上次结果，避免每次列表都重新读取全文。
+	promptMu    sync.Mutex
+	promptCache map[string]promptCacheEntry
 
 	marketBgAllowed bool
 	marketBgMu      sync.Mutex

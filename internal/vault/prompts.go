@@ -50,6 +50,50 @@ type promptFile struct {
 	CreatedAt string
 }
 
+// promptCacheEntry 记录一次解析结果及其依据的文件状态。
+//
+// 用 mtime + 文件大小判断是否还能复用：任一项变化就重新读取解析。
+// 大小相同而内容不同、且 mtime 也未变的极端情况不会命中，因为改文件必然更新 mtime。
+type promptCacheEntry struct {
+	modTime time.Time
+	size    int64
+	item    promptFile
+}
+
+// parsePromptFileCached 优先复用上次解析结果，文件未变时不读磁盘。
+func (s *Service) parsePromptFileCached(path string, info os.FileInfo) (promptFile, error) {
+	s.promptMu.Lock()
+	entry, ok := s.promptCache[path]
+	s.promptMu.Unlock()
+
+	if ok && entry.size == info.Size() && entry.modTime.Equal(info.ModTime()) {
+		return entry.item, nil
+	}
+
+	item, err := parsePromptFile(path)
+	if err != nil {
+		return item, err
+	}
+	s.promptMu.Lock()
+	if s.promptCache == nil {
+		s.promptCache = map[string]promptCacheEntry{}
+	}
+	s.promptCache[path] = promptCacheEntry{modTime: info.ModTime(), size: info.Size(), item: item}
+	s.promptMu.Unlock()
+	return item, nil
+}
+
+// prunePromptCache 丢弃已不存在的文件，防止缓存随删改无限增长。
+func (s *Service) prunePromptCache(seen map[string]bool) {
+	s.promptMu.Lock()
+	defer s.promptMu.Unlock()
+	for path := range s.promptCache {
+		if !seen[path] {
+			delete(s.promptCache, path)
+		}
+	}
+}
+
 // parsePromptFile 解析 <id>-vN.md：frontmatter 与正文分开。
 func parsePromptFile(path string) (promptFile, error) {
 	out := promptFile{FilePath: path}
@@ -143,6 +187,7 @@ func (s *Service) scanPromptFiles() (map[string][]promptFile, error) {
 	if strings.TrimSpace(root) == "" {
 		return out, nil
 	}
+	seen := map[string]bool{}
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return nil
@@ -150,7 +195,12 @@ func (s *Service) scanPromptFiles() (map[string][]promptFile, error) {
 		if !strings.EqualFold(filepath.Ext(path), ".md") {
 			return nil
 		}
-		item, err := parsePromptFile(path)
+		info, statErr := d.Info()
+		if statErr != nil {
+			return nil
+		}
+		seen[path] = true
+		item, err := s.parsePromptFileCached(path, info)
 		if err != nil || item.ID == "" {
 			return nil
 		}
@@ -160,6 +210,8 @@ func (s *Service) scanPromptFiles() (map[string][]promptFile, error) {
 	if err != nil {
 		return out, err
 	}
+	// 目录里已删除的文件不再占缓存
+	s.prunePromptCache(seen)
 	for id := range out {
 		sort.SliceStable(out[id], func(i, j int) bool {
 			return out[id][i].Version > out[id][j].Version

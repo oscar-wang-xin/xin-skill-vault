@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"xinskillvault/internal/fsx"
 )
@@ -38,8 +39,9 @@ type Config struct {
 	BackupKeep           int            `json:"backupKeep,omitempty"`
 	LogRetentionDays     int            `json:"logRetentionDays"`
 	AgentImportMode      string         `json:"agentImportMode,omitempty"`
-	DialogMode           string         `json:"dialogMode"`   // modal / backdrop
-	RecommendURL         string         `json:"recommendUrl"` // 推荐清单地址
+	DialogMode           string         `json:"dialogMode"`    // modal / backdrop
+	RecommendURL         string         `json:"recommendUrl"`  // 推荐清单地址
+	PromptTipsURL        string         `json:"promptTipsUrl"` // 提示词技巧清单地址
 	UpdateRepo           string         `json:"updateRepo,omitempty"`
 	UpdateMirrors        []string       `json:"updateMirrors,omitempty"`
 	UpdateManifests      []string       `json:"updateManifests,omitempty"`
@@ -55,6 +57,37 @@ type MarketSource struct {
 	Enabled  bool   `json:"enabled"`
 	Priority int    `json:"priority"`
 	LastSync string `json:"lastSync,omitempty"`
+}
+
+// DefaultRecommendURL 是内置的推荐清单地址；用户可在设置中改。
+const DefaultRecommendURL = "https://xin-skill-vault-data.pages.dev/xin_skill_collect.json"
+
+// DefaultPromptTipsURL 是内置的提示词技巧清单地址；用户可在设置中改。
+const DefaultPromptTipsURL = "https://xin-skill-vault-data.pages.dev/xin_prompt_list.json"
+
+// legacyFeedHost 是清单曾经所在的旧域名。
+//
+// 该地址目前仍能访问，但内容已经停止更新；留在配置里会让界面一直显示过期的清单，
+// 所以读取配置时统一迁到新域名。用户自定义的其他地址不受影响。
+const legacyFeedHost = "app.zhi-wo.com"
+
+// migrateFeedURL 把旧域名的清单地址换成新的默认地址。
+func migrateFeedURL(current string) string {
+	if current == "" {
+		return current
+	}
+	if !strings.Contains(current, legacyFeedHost) {
+		return current
+	}
+	// 按文件名挑对应的新地址，未知文件回落到空串（用内置默认值）。
+	switch {
+	case strings.HasSuffix(current, "xin_skill_collect.json"):
+		return DefaultRecommendURL
+	case strings.HasSuffix(current, "xin_prompt_list.json"):
+		return DefaultPromptTipsURL
+	default:
+		return ""
+	}
 }
 
 // Default 返回默认配置；promptRoot 由调用方传入（~/.xin/prompts）。
@@ -82,6 +115,8 @@ func Default(promptRoot string) Config {
 		LogRetentionDays:     3,
 		AgentImportMode:      "ask",
 		DialogMode:           "modal",
+		RecommendURL:         DefaultRecommendURL,
+		PromptTipsURL:        DefaultPromptTipsURL,
 		MarketSources: []MarketSource{{
 			ID:       "skills-sh",
 			Name:     "skills.sh",
@@ -108,6 +143,19 @@ func Load(path string, promptRoot string) (Config, error) {
 	}
 	if cfg.Version == 0 {
 		cfg.Version = Version
+	}
+	// 清单地址换过域名：旧地址仍能访问但内容早已停止更新，
+	// 升级时自动把旧域名迁到新域名，避免用户一直看到过期的清单。
+	// 迁移后立即回写，否则磁盘上会一直留着旧地址。
+	migratedRecommend := migrateFeedURL(cfg.RecommendURL)
+	migratedTips := migrateFeedURL(cfg.PromptTipsURL)
+	if migratedRecommend != cfg.RecommendURL || migratedTips != cfg.PromptTipsURL {
+		cfg.RecommendURL = migratedRecommend
+		cfg.PromptTipsURL = migratedTips
+		if saveErr := Save(path, cfg); saveErr != nil {
+			// 回写失败不影响本次运行：内存里已是新地址。
+			return cfg, nil
+		}
 	}
 	if cfg.PromptRoot == "" {
 		cfg.PromptRoot = promptRoot

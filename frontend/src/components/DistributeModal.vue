@@ -357,7 +357,7 @@ const confirm = async () => {
 
 .dm-link-note {
   margin-top: 8px;
-  color: var(--muted);
+  color: var(--text-3);
   font-size: 11.5px;
   line-height: 1.5;
 }

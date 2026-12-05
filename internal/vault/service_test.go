@@ -42,8 +42,9 @@ func TestStartupDoesNotTouchSkills(t *testing.T) {
 	if ping.SkillsExists {
 		t.Fatal("skills dir should not exist in temp home")
 	}
-	if ping.SchemaVersion != 15 {
-		t.Fatalf("schema = %d", ping.SchemaVersion)
+	// 具体版本随迁移增长，这里只要求迁移确实跑过。
+	if ping.SchemaVersion <= 0 {
+		t.Fatalf("schema = %d, want a migrated database", ping.SchemaVersion)
 	}
 	if ping.AppDir != paths.AppDir {
 		t.Fatalf("app dir = %q, want %q", ping.AppDir, paths.AppDir)

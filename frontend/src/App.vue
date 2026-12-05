@@ -6,7 +6,7 @@ import { useRoute, useRouter } from "vue-router";
 import { routes } from "@/router";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
-import { getAppConfig, openPath, resolveClose, saveAppConfig } from "@/services/vault";
+import { getAppConfig, openPath, reportModal, resolveClose, saveAppConfig } from "@/services/vault";
 import { marketSources } from "@/lib/market-sources";
 import { setLocale } from "@/lib/i18n";
 import { VAULT_ROOT } from "@/lib/paths";
@@ -343,6 +343,32 @@ const onKey = (e: KeyboardEvent) => {
   }
 };
 
+/**
+ * 判断当前是否有弹窗挡在界面最前面。
+ *
+ * 弹窗状态分散在各自组件里，逐个接线容易漏，这里直接看 DOM：
+ * 只要存在可见的遮罩或抽屉，就认为有弹窗。上报给后端后，
+ * 用户误点窗口的 × 只会关掉弹窗，而不是退出整个程序。
+ */
+const MODAL_SELECTORS = ".overlay, .cmp-backdrop, .prompt-drawer, .inspector, .tip-zoom";
+const hasOpenModal = (): boolean => !!document.querySelector(MODAL_SELECTORS);
+
+let modalReportTimer = 0;
+let lastModalState = false;
+const reportModalState = () => {
+  const open = hasOpenModal();
+  if (open === lastModalState) return;
+  lastModalState = open;
+  void reportModal(open);
+};
+
+/** 弹窗遮罩本身不在 .view 里，用 MutationObserver 盯 body 的增删即可。 */
+const modalObserver = new MutationObserver(() => {
+  // 合并同一轮 DOM 变更，避免连续多次上报
+  window.clearTimeout(modalReportTimer);
+  modalReportTimer = window.setTimeout(reportModalState, 30);
+});
+
 let removeDialogGuard = () => {};
 onMounted(() => {
   updates.init();
@@ -351,6 +377,20 @@ onMounted(() => {
     if (closeAskOpen.value) return;
     closeAskOpen.value = true;
   });
+  // 窗口 × 在有弹窗时的行为：先关弹窗，不退出程序
+  Events.On("app:close-modal", () => {
+    if (ui.paletteOpen) ui.paletteOpen = false;
+    else if (ui.distributeOpen) ui.closeDistribute();
+    else if (ui.drawerOpen) ui.closeSkill();
+    else {
+      // 剩余弹窗（明细窗、预览图等）用 Esc 的默认处理
+      document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    }
+    // 状态可能同步变化，立刻重算一次
+    window.setTimeout(reportModalState, 30);
+  });
+  modalObserver.observe(document.body, { childList: true, subtree: true });
+  reportModalState();
   window.addEventListener("keydown", onKey);
   document.addEventListener("pointerdown", onDocPointerDown);
   void vault.refreshFromBackend();
@@ -376,6 +416,8 @@ onMounted(() => {
 });
 onBeforeUnmount(() => {
   offCloseRequest();
+  window.clearTimeout(modalReportTimer);
+  modalObserver.disconnect();
   window.removeEventListener("keydown", onKey);
   document.removeEventListener("pointerdown", onDocPointerDown);
   window.removeEventListener("pointermove", onSidebarPointerMove);
