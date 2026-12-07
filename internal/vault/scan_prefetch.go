@@ -41,8 +41,9 @@ func skillDirsToScan(roots []string) []string {
 // skillReadCache 是预读结果的按路径索引；未收录的目录退回单次读取。
 type skillReadCache map[string]fsx.SkillRead
 
-func newSkillReadCache(dirs []string) skillReadCache {
-	reads := fsx.ReadSkills(dirs, fsx.ReadSkillWorkers, nil)
+func (s *Service) newSkillReadCache(dirs []string) skillReadCache {
+	reads := fsx.ReadSkills(dirs, fsx.ReadSkillWorkers, s.agentScanCacheLookup())
+	s.saveAgentScanCache(reads)
 	cache := make(skillReadCache, len(reads))
 	for _, read := range reads {
 		cache[read.Dir] = read

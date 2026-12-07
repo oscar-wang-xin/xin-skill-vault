@@ -180,7 +180,7 @@ These are the built-in directories checked on first launch and by **Scan this ma
 - **Tips**: a remote feed of curated prompts grouped by category; category tabs follow the feed order, and a single category hides the tab bar. Its toolbar offers the same search and sorting as Recommended.
 - Each tip can copy its prompt to the clipboard or be added to Mine as a regular prompt; the target category is created when missing.
 - The detail dialog shows the full prompt, description, and preview image; the image enlarges inside the dialog only.
-- Configure the feed URL in **Settings → Market sources**. Leaving it empty uses the built-in feed; `off` turns the Tips tab off. Every open asks the source whether the file changed — an unchanged file costs one tiny conditional request, and only real changes are downloaded.
+- Official builds ship with the feed URLs built in. For source builds, set `recommendUrl` / `promptTipsUrl` in `~/.xin-skill-vault/config.json`. Every open asks the source whether the file changed — an unchanged file costs one tiny conditional request, and only real changes are downloaded.
 
 ### Update notices
 
@@ -190,16 +190,19 @@ The app also checks for its own updates on startup. When one is available, a not
 
 ## Install
 
-v0.4.0 ships Windows x64 builds.
+v0.5.0 ships Windows, macOS, and Linux builds.
 
 Download the installer from [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases):
 
 | Platform | Package | Notes |
 |:---|:---|:---|
-| Windows x64 | `xinskillvault-0.4.0-system-setup.exe` | System-wide installation; administrator rights required |
-| Windows x64 | `xinskillvault-0.4.0-user-setup.exe` | Per-user installation; no administrator rights required |
+| Windows x64 | `xinskillvault-0.5.0-system-setup.exe` | System-wide installation; administrator rights required |
+| Windows x64 | `xinskillvault-0.5.0-user-setup.exe` | Per-user installation; no administrator rights required |
+| macOS arm64 | `xinskillvault-0.5.0-macos-arm64.zip` | Unsigned; first launch may need `xattr -dr com.apple.quarantine` |
+| macOS x64 | `xinskillvault-0.5.0-macos-amd64.zip` | Unsigned |
+| Linux x64 | `xinskillvault-0.5.0-linux-amd64.deb` / `.tar.gz` | Requires GTK4 and WebKitGTK 6.0 |
 
-Requirements: Windows 10/11 x64. On first launch the app creates its data directory, but it does not create or modify existing skills under `~/.xin/skills`.
+Requirements: Windows 10/11 x64; macOS 12+; Linux with GTK4 and WebKitGTK 6.0. On first launch the app creates its data directory, but it does not create or modify existing skills under `~/.xin/skills`.
 
 ## Quick start
 
@@ -216,7 +219,7 @@ The interface supports Simplified Chinese and English. Switch languages in **Set
 | Path | Contents |
 |:---|:---|
 | `~/.xin/skills` | Skill content; disabled skills live under `.disabled/` |
-| `~/.xin/prompts` | Prompt root directory; configurable in Settings |
+| `~/.xin/prompts` | Prompt directory; configurable in Settings |
 | `~/.xin-skill-vault/` | Configuration, SQLite index, cache, logs, trash, and snapshots |
 
 `~/.xin/skills` belongs to the user. Startup and scanning are read-only; writes happen only when the user explicitly imports, updates, distributes, or disables a skill.
@@ -314,7 +317,7 @@ Most project documentation is currently written in Simplified Chinese.
 - [Prompt tips feed format](docs/prompt-tips.md)
 - [Update source format](docs/update-sources.md)
 - [Changelog](CHANGELOG.md)
-- [v0.4.0 release notes](docs/releases/v0.4.0.md)
+- [v0.5.0 release notes](docs/releases/v0.5.0.md)
 - [Older release notes](docs/releases/v0.2.5.md)
 - [Security policy](SECURITY.md)
 

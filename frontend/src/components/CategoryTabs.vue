@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { t } from "@/i18n";
+
 /**
  * 分类页签：列表页共用的胶囊轨道。
  *
@@ -34,14 +36,14 @@ const tabs = computed(() => {
     });
   if (list.length <= 1) return [];
   return [
-    { name: ALL_TAB, label: "全部", count: props.categories.length },
+    { name: ALL_TAB, label: t("ui.all"), count: props.categories.length },
     ...list.map((c) => ({ name: c.name, label: c.name, count: c.count })),
   ];
 });
 </script>
 
 <template>
-  <div v-if="tabs.length" class="cat-tabs" role="tablist" aria-label="分类">
+  <div v-if="tabs.length" class="cat-tabs" role="tablist" :aria-label="$t('ui.category')">
     <button
       v-for="tab in tabs"
       :key="tab.name"

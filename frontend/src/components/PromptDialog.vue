@@ -4,6 +4,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
+import { t } from "@/i18n";
 import { useFocusTrap } from "@/composables/useFocusTrap";
 import { promptState, resolvePrompt } from "@/lib/prompt";
 import AppIcon from "@/components/AppIcon.vue";
@@ -22,7 +23,7 @@ const cancel = () => resolvePrompt(null);
 const submit = () => {
   const value = draft.value.trim();
   if (!value) {
-    error.value = "内容不能为空";
+    error.value = t("dialog.content_required");
     input.value?.focus();
     return;
   }
@@ -70,13 +71,13 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
             <h3>{{ promptState.title }}</h3>
             <p v-if="promptState.message">{{ promptState.message }}</p>
           </div>
-          <button class="icon-btn sm" type="button" data-tip="关闭" aria-label="关闭" @click="cancel">
+          <button class="icon-btn sm" type="button" :data-tip="$t('dialog.close')" :aria-label="$t('dialog.close')" @click="cancel">
             <AppIcon name="x" :size="14" />
           </button>
         </div>
 
         <div class="prompt-body">
-          <label class="prompt-label" for="prompt-input">{{ promptState.label || "内容" }}</label>
+          <label class="prompt-label" for="prompt-input">{{ promptState.label || $t("dialog.content") }}</label>
           <input
             id="prompt-input"
             ref="input"

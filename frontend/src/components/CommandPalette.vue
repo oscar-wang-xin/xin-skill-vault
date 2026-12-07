@@ -2,8 +2,10 @@
 import { computed, nextTick, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 
+import { t } from "@/i18n";
 import { routes } from "@/router";
 import { APP_META } from "@/lib/app-meta";
+import { buildNavItems } from "@/lib/nav";
 import { pickArchive, serviceErrorText } from "@/services/vault";
 import { useVault } from "@/stores/vault";
 import { useUiStore } from "@/stores/ui";
@@ -29,44 +31,42 @@ interface Item {
 const runImport = async () => {
   const path = await pickArchive();
   if (path === null) {
-    ui.toast("浏览器预览无法打开文件选择器", "info");
+    ui.toast(t("palette.preview_pick"), "info");
     return;
   }
   if (!path) return;
   const result = await vault.importArchive(path);
-  ui.toast(result ? `已导入 ${result.slug}` : `导入失败：${serviceErrorText("压缩包无效或后端不可用")}`, result ? "ok" : "warn");
+  ui.toast(result ? t("palette.imported", { slug: result.slug }) : t("palette.import_failed", { error: serviceErrorText(t("palette.invalid_archive")) }), result ? "ok" : "warn");
 };
 
 const runScan = async () => {
   await vault.refreshFromBackend(true);
   const result = await vault.scanAgentDirs();
   if (!result) {
-    ui.toast("浏览器预览无法扫描 Agent 目录", "info");
+    ui.toast(t("palette.preview_scan"), "info");
     return;
   }
-  ui.toast(`扫描完成：${result.findings?.length ?? 0} 项差异 · ${result.same} 项一致`, "ok");
+  ui.toast(t("palette.scan_done", { changes: result.findings?.length ?? 0, same: result.same }), "ok");
 };
 
 const items = computed<Item[]>(() => {
-  const nav: Item[] = routes
-    .filter((r) => r.meta?.title)
-    .map((r) => ({
-      id: `nav-${r.path}`,
-      group: "跳转",
-      label: String(r.meta!.title),
-      sub: r.meta!.shortcut ? String(r.meta!.shortcut) : "",
-      icon: String(r.meta!.icon),
-      run: () => router.push(r.path),
-    }));
+  const nav: Item[] = buildNavItems(routes).map((item) => ({
+    id: `nav-${item.path}`,
+    group: t("palette.group_nav"),
+    label: t(item.titleKey),
+    sub: item.shortcut,
+    icon: item.icon,
+    run: () => router.push(item.path),
+  }));
 
   const acts: Item[] = [
-    { id: "act-import", group: "动作", label: "导入技能", sub: "I", icon: "upload", run: () => { void runImport(); } },
-    { id: "act-scan", group: "动作", label: "扫描 Agent 变化", sub: "S", icon: "scan", run: () => { void runScan(); } },
+    { id: "act-import", group: t("palette.group_action"), label: t("palette.import_skill"), sub: "I", icon: "upload", run: () => { void runImport(); } },
+    { id: "act-scan", group: t("palette.group_action"), label: t("palette.scan_agents"), sub: "S", icon: "scan", run: () => { void runScan(); } },
   ];
 
   const skills: Item[] = vault.skills.slice(0, 6).map((s) => ({
     id: `skill-${s.id}`,
-    group: "最近技能",
+    group: t("palette.group_recent"),
     label: s.name,
     sub: s.group,
     icon: "library",
@@ -135,13 +135,13 @@ const onKeydown = (e: KeyboardEvent) => {
 
 <template>
   <div v-if="ui.paletteOpen" class="overlay" @click.self="ui.paletteOpen = false">
-    <div class="palette" role="dialog" aria-label="命令面板">
+    <div class="palette" role="dialog" :aria-label="$t('palette.title')">
       <div class="pal-input">
         <AppIcon name="search" :size="16" />
         <input
           ref="inputEl"
           v-model="query"
-          placeholder="搜索技能、跳转页面或执行动作…"
+          :placeholder="$t('palette.placeholder')"
           autocomplete="off"
           spellcheck="false"
           @keydown="onKeydown"
@@ -166,12 +166,12 @@ const onKeydown = (e: KeyboardEvent) => {
             <span class="pi-sub">{{ item.sub }}</span>
           </button>
         </template>
-        <div v-if="!flat.length" class="pal-group">没有匹配的命令</div>
+        <div v-if="!flat.length" class="pal-group">{{ $t("palette.no_match") }}</div>
       </div>
 
       <div class="pal-foot">
-        <span class="pf"><span class="kbd">↑</span><span class="kbd">↓</span> 选择</span>
-        <span class="pf"><span class="kbd">↵</span> 执行</span>
+        <span class="pf"><span class="kbd">↑</span><span class="kbd">↓</span> {{ $t("palette.select") }}</span>
+        <span class="pf"><span class="kbd">↵</span> {{ $t("palette.exec") }}</span>
         <span class="right">SkillVault v{{ APP_META.version }}</span>
       </div>
     </div>

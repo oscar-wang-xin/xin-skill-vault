@@ -15,33 +15,33 @@ const emit = defineEmits<{
 
 <template>
   <div class="bulkbar">
-    <span>已选 {{ count }} 个技能</span>
+    <span>{{ $t("library.selected_skills", { count }) }}</span>
     <button
       class="btn sm"
       type="button"
       :disabled="distributableCount === 0"
-      :title="distributableCount === 0 ? '选中的技能都已被禁用，先启用再分发' : '分发已选技能'"
+      :title="distributableCount === 0 ? $t('library.all_selected_disabled') : $t('library.distribute_selected')"
       @click="emit('distribute')"
     >
-      <AppIcon name="distribute" :size="13" /> 分发
+      <AppIcon name="distribute" :size="13" /> {{ $t("library.distribute") }}
     </button>
-    <button class="btn sm" type="button" title="启用已选技能" @click="emit('enable')">
-      <AppIcon name="checkCircle" :size="13" /> 启用
+    <button class="btn sm" type="button" :title="$t('library.enable_selected_skills')" @click="emit('enable')">
+      <AppIcon name="checkCircle" :size="13" /> {{ $t("library.enable") }}
     </button>
-    <button class="btn sm" type="button" title="停用已选技能并移动到 .disabled/" @click="emit('disable')">
-      <AppIcon name="x" :size="13" /> 停用
+    <button class="btn sm" type="button" :title="$t('library.disable_the_selected_skills_and_move_them_to_disabled')" @click="emit('disable')">
+      <AppIcon name="x" :size="13" /> {{ $t("library.deactivate") }}
     </button>
-    <button class="btn sm danger-hover" type="button" title="删除已选技能" @click="emit('delete')">
-      <AppIcon name="trash" :size="13" /> 删除
+    <button class="btn sm danger-hover" type="button" :title="$t('library.delete_selected_skills')" @click="emit('delete')">
+      <AppIcon name="trash" :size="13" /> {{ $t("library.delete") }}
     </button>
-    <button class="btn sm" type="button" title="把已选技能打包成 zip" @click="emit('export')">
-      <AppIcon name="package" :size="13" /> 打包
+    <button class="btn sm" type="button" :title="$t('library.package_the_selected_skills_into_zip_2')" @click="emit('export')">
+      <AppIcon name="package" :size="13" /> {{ $t("library.packaging") }}
     </button>
-    <button class="btn sm" type="button" title="批量编辑标签" @click="emit('tag')">
-      <AppIcon name="tag" :size="13" /> 打标签
+    <button class="btn sm" type="button" :title="$t('library.edit_tags_in_batches')" @click="emit('tag')">
+      <AppIcon name="tag" :size="13" /> {{ $t("library.tag_2") }}
     </button>
     <div class="grow"></div>
-    <button class="btn sm ghost" type="button" @click="emit('clear')">取消选择</button>
+    <button class="btn sm ghost" type="button" @click="emit('clear')">{{ $t("library.deselect") }}</button>
   </div>
 </template>
 

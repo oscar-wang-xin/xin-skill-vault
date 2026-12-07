@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import AppIcon from "@/components/AppIcon.vue";
 import { marketNote, setMarketNote } from "@/lib/market-favorites";
+import { useFocusTrap } from "@/composables/useFocusTrap";
 import { tagOf } from "@/lib/tags";
 import type { MarketItem } from "@/lib/types";
 import { openExternalURL } from "@/services/vault";
@@ -24,6 +25,9 @@ const emit = defineEmits<{
   (e: "note-change"): void;
   (e: "open-library"): void;
 }>();
+
+const modalEl = ref<HTMLElement | null>(null);
+useFocusTrap(computed(() => true), modalEl);
 
 /** 备注草稿；打开弹窗或切换条目时从本地读回已保存的内容。 */
 const noteDraft = ref(marketNote(props.item.id));
@@ -72,33 +76,33 @@ const openURL = async (url: string) => {
 <template>
   <Teleport to="body">
     <div class="overlay mk-detail-overlay" @click.self="emit('close')">
-      <article class="modal mk-detail" role="dialog" aria-modal="true" :aria-label="`${item.name} 详情`">
+      <article ref="modalEl" tabindex="-1" class="modal mk-detail" role="dialog" aria-modal="true" :aria-label="$t('market.detail_aria', { name: item.name })">
         <header class="modal-head mk-detail-head">
           <div class="mk-detail-title">
             <span class="mk-detail-ico">{{ item.icon }}</span>
             <div class="mk-detail-heading">
               <div class="mk-detail-name-row">
                 <h3>{{ item.name }}</h3>
-                <span v-if="item.official" class="badge soft">官方</span>
-                <span v-if="installed" class="badge accent">已安装</span>
-                <span v-if="updatable" class="badge soft">有更新</span>
+                <span v-if="item.official" class="badge soft">{{ $t("market.official") }}</span>
+                <span v-if="installed" class="badge accent">{{ $t("market.installed") }}</span>
+                <span v-if="updatable" class="badge soft">{{ $t("market.update_available") }}</span>
               </div>
               <p>{{ item.author }} · {{ item.source }}<span v-if="version && version !== '—'"> · v{{ version }}</span></p>
             </div>
           </div>
-          <button class="icon-btn" type="button" data-tip="关闭详情" aria-label="关闭详情" @click="emit('close')">
+          <button class="icon-btn" type="button" :data-tip="$t('market.close_details')" :aria-label="$t('market.close_details')" @click="emit('close')">
             <AppIcon name="x" :size="16" />
           </button>
         </header>
 
         <div class="modal-body mk-detail-body">
           <div class="mk-detail-stats">
-            <span><AppIcon name="download" :size="12" /> {{ item.installs }} 次安装</span>
-            <span v-if="item.stars">好评 ★ {{ starText }}</span>
+            <span><AppIcon name="download" :size="12" /> {{ $t("market.installs_count", { count: item.installs }) }}</span>
+            <span v-if="item.stars">{{ $t("market.rating", { rating: starText }) }}</span>
             <span class="mk-detail-source">{{ item.source }}</span>
           </div>
 
-          <p class="mk-detail-desc">{{ item.desc || "暂无简介" }}</p>
+          <p class="mk-detail-desc">{{ item.desc || $t("market.no_description") }}</p>
 
           <div v-if="item.tags?.length" class="mk-detail-tags">
             <span
@@ -111,36 +115,36 @@ const openURL = async (url: string) => {
 
           <div v-if="repoURL || detailURL" class="mk-detail-links">
             <button v-if="detailURL" class="mk-detail-link" type="button" @click="openURL(detailURL)">
-              <AppIcon name="link" :size="12" /> skills.sh 页面
+              <AppIcon name="link" :size="12" /> {{ $t("market.skills_sh_page") }}
             </button>
             <button v-if="repoURL" class="mk-detail-link" type="button" @click="openURL(repoURL)">
-              <AppIcon name="git" :size="12" /> 源仓库
+              <AppIcon name="git" :size="12" /> {{ $t("market.source_repository") }}
             </button>
           </div>
         </div>
 
         <!-- 备注：单行紧凑，只占底部操作栏上方一行 -->
         <section class="mk-note">
-          <span class="mk-note-label">备注</span>
+          <span class="mk-note-label">{{ $t("market.note") }}</span>
           <div class="mk-note-field">
             <input
               v-model="noteDraft"
               class="input mk-note-input"
               :class="{ dirty: !noteSaved }"
               type="text"
-              placeholder="记点什么，比如适合什么场景、装之前要注意什么…"
-              aria-label="备注"
+              :placeholder="$t('market.jot_something_down_such_as_when_to_use_it_or_what_to_watch_for_b')"
+              :aria-label="$t('market.note')"
               @input="onNoteInput"
               @keydown.enter="noteSaved || saveNote()"
             />
             <!-- 浮动标签：不占布局空间，也不压住输入的文字 -->
-            <span v-if="!noteSaved" class="mk-note-dirty">未保存</span>
+            <span v-if="!noteSaved" class="mk-note-dirty">{{ $t("market.unsaved") }}</span>
           </div>
           <button
             class="btn sm mk-note-btn"
             type="button"
-            data-tip="清空备注"
-            aria-label="清空备注"
+            :data-tip="$t('market.clear_note')"
+            :aria-label="$t('market.clear_note')"
             :disabled="!noteDraft"
             @click="clearNote"
           >
@@ -149,8 +153,8 @@ const openURL = async (url: string) => {
           <button
             class="btn sm primary mk-note-btn"
             type="button"
-            data-tip="保存备注"
-            aria-label="保存备注"
+            :data-tip="$t('market.save_note')"
+            :aria-label="$t('market.save_note')"
             :disabled="noteSaved"
             @click="saveNote"
           >
@@ -159,32 +163,32 @@ const openURL = async (url: string) => {
         </section>
 
         <footer class="modal-foot mk-detail-foot">
-          <button class="btn" type="button" :disabled="busy" @click="emit('close')">关闭</button>
+          <button class="btn" type="button" :disabled="busy" @click="emit('close')">{{ $t("market.close") }}</button>
           <div class="grow"></div>
           <button v-if="installed" class="btn" type="button" :disabled="busy" @click="emit('open-library')">
-            在技能库查看
+            {{ $t("market.view_in_skill_library") }}
           </button>
           <button v-if="installed && !updatable" class="btn" type="button" :disabled="busy" @click="emit('update')">
-            {{ busy ? "处理中…" : "重新拉取" }}
+            {{ busy ? $t("market.processing") : $t("market.refetch") }}
           </button>
           <button v-if="updatable" class="btn primary" type="button" :disabled="busy" @click="emit('update')">
-            {{ busy ? "更新中…" : "更新" }}
+            {{ busy ? $t("market.updating") : $t("market.update") }}
           </button>
           <button
             class="btn mk-detail-fav"
             :class="{ on: favorite }"
             type="button"
             :aria-pressed="!!favorite"
-            :data-tip="favorite ? '已收藏，点击取消' : '收藏这条技能'"
+            :data-tip="favorite ? $t('market.favorited_click_remove') : $t('market.favorite_this')"
             @click="emit('favorite')"
           >
-            <AppIcon name="star" :size="13" /> {{ favorite ? "取消收藏" : "收藏" }}
+            <AppIcon name="star" :size="13" /> {{ favorite ? $t("market.unfavorite") : $t("market.favorite") }}
           </button>
           <button v-if="!installed" class="btn primary mk-detail-install" type="button" :disabled="busy" @click="emit('install')">
-            <AppIcon name="inbox" :size="13" /> {{ busy ? "安装中…" : "安装到技能库" }}
+            <AppIcon name="inbox" :size="13" /> {{ busy ? $t("market.installing") : $t("market.install_to_vault") }}
           </button>
           <button v-if="installed" class="btn danger" type="button" :disabled="busy" @click="emit('uninstall')">
-            卸载
+            {{ $t("market.uninstall") }}
           </button>
         </footer>
       </article>

@@ -1,16 +1,21 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { t } from "@/i18n";
+
+import { computed, ref } from "vue";
 
 import AppIcon from "@/components/AppIcon.vue";
 import { renderMarkdown } from "@/lib/markdown";
 import { useUpdateStore } from "@/stores/updates";
+import { useFocusTrap } from "@/composables/useFocusTrap";
 
 const updates = useUpdateStore();
+const modalEl = ref<HTMLElement | null>(null);
+useFocusTrap(computed(() => updates.modalOpen), modalEl);
 
 const info = computed(() => updates.info);
 const currentVersion = computed(() => (info.value?.current || "").replace(/^v/i, ""));
 const latestVersion = computed(() => (info.value?.latest || "").replace(/^v/i, ""));
-const notes = computed(() => renderMarkdown(info.value?.notes || "暂无更新说明。"));
+const notes = computed(() => renderMarkdown(info.value?.notes || t("ui.no_release_notes_available")));
 const percent = computed(() => {
   if (updates.progress.total <= 0) return 0;
   return Math.min(100, Math.max(0, updates.progress.percent));
@@ -43,6 +48,8 @@ const openRelease = async () => {
         @click.self="updates.closeModal"
       >
         <section
+          ref="modalEl"
+          tabindex="-1"
           class="modal update-modal"
           role="dialog"
           aria-modal="true"
@@ -54,12 +61,12 @@ const openRelease = async () => {
             </div>
             <div>
               <span class="update-eyebrow">XIN SKILL VAULT</span>
-              <h2 id="update-title">软件更新</h2>
+              <h2 id="update-title">{{ $t("ui.software_update") }}</h2>
             </div>
             <button
               class="icon-btn update-close"
               type="button"
-              aria-label="关闭"
+              :aria-label="$t('ui.close')"
               :disabled="updates.phase === 'downloading' || updates.phase === 'installing'"
               @click="updates.closeModal"
             >
@@ -69,12 +76,12 @@ const openRelease = async () => {
 
           <div class="update-version">
             <div>
-              <span class="update-label">当前版本</span>
+              <span class="update-label">{{ $t("ui.current_version") }}</span>
               <strong>v{{ currentVersion || "—" }}</strong>
             </div>
             <span class="update-arrow">→</span>
             <div>
-              <span class="update-label">最新版本</span>
+              <span class="update-label">{{ $t("ui.latest_version") }}</span>
               <strong class="update-latest">v{{ latestVersion || "—" }}</strong>
             </div>
           </div>
@@ -83,50 +90,50 @@ const openRelease = async () => {
 
           <div v-if="updates.phase === 'downloading'" class="update-progress">
             <div class="update-progress-line">
-              <span>正在下载更新包</span>
+              <span>{{ $t("ui.downloading_update") }}</span>
               <span>{{ indeterminate ? downloadedText : `${downloadedText} / ${totalText}` }}</span>
             </div>
             <div class="update-progress-track" :class="{ indeterminate }">
               <span :style="{ width: indeterminate ? '35%' : `${percent}%` }"></span>
             </div>
-            <p>下载完成后会提示是否重启安装，当前操作不会影响技能库。</p>
+            <p>{{ $t("ui.you_will_be_asked_whether_to_restart_and_install_after_the_downl") }}</p>
           </div>
 
           <div v-else-if="updates.phase === 'ready'" class="update-ready">
             <span class="update-ready-dot"></span>
             <div>
-              <b>更新包已下载完成</b>
-              <p>是否立即关闭应用并重启安装？</p>
+              <b>{{ $t("ui.update_downloaded") }}</b>
+              <p>{{ $t("ui.close_the_app_and_restart_to_install_now") }}</p>
             </div>
           </div>
 
           <div v-else-if="updates.phase === 'installing'" class="update-installing">
             <span class="update-spinner"></span>
-            正在退出并启动安装程序…
+            {{ $t("ui.closing_and_starting_the_installer") }}
           </div>
 
           <p v-else-if="updates.phase === 'error'" class="update-error">{{ updates.error }}</p>
 
           <footer class="update-actions">
             <template v-if="updates.phase === 'ready'">
-              <button class="btn" type="button" @click="updates.closeModal">稍后再装</button>
-              <button class="btn primary" type="button" @click="updates.install">重启安装</button>
+              <button class="btn" type="button" @click="updates.closeModal">{{ $t("ui.install_later") }}</button>
+              <button class="btn primary" type="button" @click="updates.install">{{ $t("ui.restart_and_install") }}</button>
             </template>
             <template v-else-if="updates.phase === 'downloading' || updates.phase === 'installing'">
-              <button class="btn" type="button" disabled>处理中…</button>
+              <button class="btn" type="button" disabled>{{ $t("ui.processing") }}</button>
             </template>
             <template v-else-if="info?.hasUpdate && !info.canInstall">
-              <button class="btn" type="button" @click="updates.closeModal">稍后</button>
-              <button class="btn primary" type="button" @click="openRelease">前往下载</button>
+              <button class="btn" type="button" @click="updates.closeModal">{{ $t("ui.later") }}</button>
+              <button class="btn primary" type="button" @click="openRelease">{{ $t("ui.open_download_page") }}</button>
             </template>
             <template v-else-if="info?.hasUpdate">
-              <button class="btn" type="button" @click="updates.closeModal">稍后</button>
+              <button class="btn" type="button" @click="updates.closeModal">{{ $t("ui.later") }}</button>
               <button class="btn primary" type="button" @click="updates.download">
-                {{ updates.phase === 'error' ? '重试下载' : '立即更新' }}
+                {{ updates.phase === 'error' ? $t("ui.retry_download") : $t("ui.update_now") }}
               </button>
             </template>
             <template v-else>
-              <button class="btn primary" type="button" @click="updates.closeModal">关闭</button>
+              <button class="btn primary" type="button" @click="updates.closeModal">{{ $t("ui.close") }}</button>
             </template>
           </footer>
         </section>

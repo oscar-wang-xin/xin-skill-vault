@@ -43,7 +43,7 @@ const emit = defineEmits<{
   <article
     class="mk-card"
     :class="{ busy, installed }"
-    :data-tip="note ? `备注：${note}` : null"
+    :data-tip="note ? $t('market.note_tip', { note }) : null"
     :data-tip-wrap="note ? '' : null"
     data-tip-side="left"
     @click="activate"
@@ -53,8 +53,8 @@ const emit = defineEmits<{
       :class="{ on: favorite }"
       type="button"
       :aria-pressed="!!favorite"
-      :data-tip="favorite ? '取消收藏' : '收藏'"
-      :aria-label="favorite ? '取消收藏' : '收藏'"
+      :data-tip="favorite ? $t('market.unfavorite') : $t('market.favorite')"
+      :aria-label="favorite ? $t('market.unfavorite') : $t('market.favorite')"
       @click.stop="emit('favorite')"
     >
       <AppIcon name="star" :size="13" />
@@ -65,50 +65,50 @@ const emit = defineEmits<{
       <div class="mk-who">
         <div class="mk-name">
           <span class="mk-title">{{ item.name }}</span>
-          <span v-if="item.official" class="mk-official" data-tip="官方">
+          <span v-if="item.official" class="mk-official" :data-tip="$t('market.official')">
             <AppIcon name="check" :size="9" />
           </span>
         </div>
         <div class="mk-meta">
           <span class="mk-source">{{ sourceLabel }}</span>
           <span v-if="version && version !== '—'" class="mk-version">v{{ version }}</span>
-          <span v-if="updatable" class="mk-update-tag" :data-tip="updateHint || '上游有新内容'">有新版本</span>
+          <span v-if="updatable" class="mk-update-tag" :data-tip="updateHint || $t('market.upstream_new')">{{ $t("market.new_version_available") }}</span>
         </div>
       </div>
     </header>
 
-    <p class="mk-desc" :class="{ wait: !item.desc }">{{ item.desc || "正在获取简介…" }}</p>
+    <p class="mk-desc" :class="{ wait: !item.desc }">{{ item.desc || $t("market.fetching_desc") }}</p>
 
     <footer class="mk-foot">
-      <span class="mk-installs" data-tip="安装量">
+      <span class="mk-installs" :data-tip="$t('market.installation_volume')">
         <AppIcon name="download" :size="11" /> {{ item.installs }}
       </span>
-      <span v-if="item.stars" class="mk-stars" data-tip="GitHub Stars（好评数）">★ {{ starText }}</span>
+      <span v-if="item.stars" class="mk-stars" :data-tip="$t('market.github_stars_positive_reviews')">★ {{ starText }}</span>
       <span class="grow"></span>
       <button
         v-if="!installed"
         class="btn sm primary mk-action"
         type="button"
-        data-tip="先安装到技能库（不会直接分发到 Agent）"
+        :data-tip="$t('market.install_into_the_skill_library_first_will_not_be_distributed_dir')"
         :disabled="busy"
         @click.stop="emit('install')"
-      >{{ busy ? "安装中…" : "安装" }}</button>
+      >{{ busy ? $t("market.installing") : $t("market.install") }}</button>
       <button
         v-else-if="updatable"
         class="btn sm primary mk-action mk-action-update"
         type="button"
-        :data-tip="updateHint || '上游有新内容，更新会替换技能库里的副本'"
+        :data-tip="updateHint || $t('market.upstream_new_replace')"
         :disabled="busy"
         @click.stop="emit('update')"
-      >{{ busy ? "更新中…" : "可更新" }}</button>
+      >{{ busy ? $t("market.updating") : $t("market.updatable") }}</button>
       <button
         v-else
         class="btn sm primary mk-action mk-action-uninstall"
         type="button"
-        data-tip="从技能库卸载（会删除库内副本）"
+        :data-tip="$t('market.uninstall_from_the_vault_deletes_the_vault_copy')"
         :disabled="busy"
         @click.stop="emit('uninstall')"
-      >{{ busy ? "卸载中…" : "卸载" }}</button>
+      >{{ busy ? $t("market.uninstalling") : $t("market.uninstall") }}</button>
     </footer>
   </article>
 </template>

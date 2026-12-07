@@ -6,6 +6,8 @@
  */
 import { computed, ref, watch, type ComputedRef, type Ref } from "vue";
 
+import { t } from "@/i18n";
+
 import type { Skill } from "@/lib/types";
 
 export type LibTab = "mine" | "favorites" | "scan" | "groups";
@@ -63,12 +65,12 @@ export function useLibraryFilters({ skills, tab, hasUpdate }: LibraryFilterOptio
   const nFavorite = computed(() => skills.value.filter((item) => item.favorite).length);
 
   const repoFilters = computed<{ id: RepoFilter; label: string; n: number }[]>(() => [
-    { id: "all", label: "全部", n: nAll.value },
-    { id: "distributed", label: "已分发", n: nDist.value },
-    { id: "none", label: "未分发", n: nAll.value - nDist.value },
-    { id: "update", label: "有更新", n: nUpdate.value },
-    { id: "disabled", label: "已禁用", n: nDisabled.value },
-    { id: "favorite", label: "已收藏", n: nFavorite.value },
+    { id: "all", label: t("library.filter_all"), n: nAll.value },
+    { id: "distributed", label: t("library.filter_distributed"), n: nDist.value },
+    { id: "none", label: t("library.filter_none"), n: nAll.value - nDist.value },
+    { id: "update", label: t("library.filter_update"), n: nUpdate.value },
+    { id: "disabled", label: t("library.filter_disabled"), n: nDisabled.value },
+    { id: "favorite", label: t("library.filter_favorite"), n: nFavorite.value },
   ]);
 
   const tagOptions = computed(() => {

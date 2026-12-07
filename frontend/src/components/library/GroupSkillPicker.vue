@@ -3,7 +3,11 @@ import { computed, ref, watch } from "vue";
 
 import type { Skill, SkillGroup } from "@/lib/types";
 import AppIcon from "@/components/AppIcon.vue";
+import { useFocusTrap } from "@/composables/useFocusTrap";
 import EmptyState from "@/components/EmptyState.vue";
+
+const modalEl = ref<HTMLElement | null>(null);
+useFocusTrap(computed(() => true), modalEl);
 
 const props = defineProps<{
   group: SkillGroup;
@@ -52,13 +56,13 @@ const clear = () => selected.value.clear();
 
 <template>
   <div class="overlay" @click.self="emit('close')">
-    <section class="modal group-picker" role="dialog" aria-modal="true" aria-labelledby="group-picker-title">
+    <section ref="modalEl" tabindex="-1" class="modal group-picker" role="dialog" aria-modal="true" aria-labelledby="group-picker-title">
       <header class="modal-head">
         <div>
-          <h3 id="group-picker-title">添加技能到「{{ group.name }}」</h3>
-          <p>从技能库中多选，确认后加入组合。</p>
+          <h3 id="group-picker-title">{{ $t("library.group_picker_title", { name: group.name }) }}</h3>
+          <p>{{ $t("library.multiple_selections_from_the_skill_library_confirm_and_add_to_th") }}</p>
         </div>
-        <button class="icon-btn" type="button" data-tip="关闭" aria-label="关闭" @click="emit('close')">
+        <button class="icon-btn" type="button" :data-tip="$t('library.close')" :aria-label="$t('library.close')" @click="emit('close')">
           <AppIcon name="x" :size="16" />
         </button>
       </header>
@@ -66,11 +70,11 @@ const clear = () => selected.value.clear();
       <div class="group-picker-tools">
         <div class="input-wrap">
           <AppIcon name="search" :size="14" />
-          <input v-model="query" class="input" placeholder="搜索技能名称、描述或 slug…" />
+          <input v-model="query" class="input" :placeholder="$t('library.search_skill_name_description_or_slug')" />
         </div>
-        <button class="btn sm" type="button" @click="selectAll">全选当前结果</button>
-        <button class="btn sm" type="button" :disabled="!selected.size" @click="clear">清空</button>
-        <span class="muted">已选 {{ selected.size }}</span>
+        <button class="btn sm" type="button" @click="selectAll">{{ $t("library.select_all_current_results") }}</button>
+        <button class="btn sm" type="button" :disabled="!selected.size" @click="clear">{{ $t("library.clear") }}</button>
+        <span class="muted">{{ $t("library.selected_count", { count: selected.size }) }}</span>
       </div>
 
       <div class="group-picker-list">
@@ -93,21 +97,21 @@ const clear = () => selected.value.clear();
         <EmptyState
           v-if="!filtered.length"
           icon="search"
-          title="没有匹配的技能"
-          desc="换个关键词试试。"
+          :title="$t('library.no_matching_skills')"
+          :desc="$t('library.search_try_other')"
         />
       </div>
 
       <footer class="modal-foot">
-        <span class="muted">{{ filtered.length }} 个结果 · 已选 {{ selected.size }}</span>
+        <span class="muted">{{ $t("library.results_selected", { count: filtered.length, selected: selected.size }) }}</span>
         <div class="grow"></div>
-        <button class="btn" type="button" @click="emit('close')">取消</button>
+        <button class="btn" type="button" @click="emit('close')">{{ $t("library.cancel") }}</button>
         <button
           class="btn primary"
           type="button"
           :disabled="!selected.size"
           @click="emit('save', [...selected])"
-        >加入组合</button>
+        >{{ $t("library.add_to_group") }}</button>
       </footer>
     </section>
   </div>

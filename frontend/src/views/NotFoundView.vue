@@ -11,14 +11,14 @@ const router = useRouter();
   <div class="view nf">
     <div class="empty">
       <div class="em-ico"><AppIcon name="compass" :size="20" /></div>
-      <h4>没有这个页面</h4>
-      <p>链接可能是旧的，或者路由写错了。回技能库继续。</p>
+      <h4>{{ $t("ui.there_is_no_such_page") }}</h4>
+      <p>{{ $t("ui.the_link_may_be_old_or_the_route_may_be_written_incorrectly_retu") }}</p>
       <div class="nf-actions">
-        <button class="btn primary" type="button" data-tip="返回技能库" @click="router.push('/library')">
-          回技能库
+        <button class="btn primary" type="button" :data-tip="$t('ui.return_to_skill_library_2')" @click="router.push('/library')">
+          {{ $t("ui.return_to_skill_library") }}
         </button>
-        <button class="btn" type="button" data-tip="回到总览查看当前状态" @click="router.push('/overview')">
-          去总览
+        <button class="btn" type="button" :data-tip="$t('ui.return_to_the_overview_to_view_the_current_status')" @click="router.push('/overview')">
+          {{ $t("ui.go_to_overview") }}
         </button>
       </div>
     </div>

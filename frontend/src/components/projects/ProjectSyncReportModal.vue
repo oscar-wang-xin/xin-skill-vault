@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 
 import AppIcon from "@/components/AppIcon.vue";
+import { useFocusTrap } from "@/composables/useFocusTrap";
 
 export interface SyncReportRow {
   name: string;
@@ -14,6 +15,9 @@ export interface SyncReportRow {
   status?: string;
   slug?: string;
 }
+
+const modalEl = ref<HTMLElement | null>(null);
+useFocusTrap(computed(() => props.open), modalEl);
 
 const props = defineProps<{
   open: boolean;
@@ -28,13 +32,13 @@ const failed = computed(() => props.rows.length - success.value);
 
 <template>
   <div v-if="open" class="overlay" @click.self="emit('close')">
-    <div class="modal" role="dialog" aria-modal="true">
+    <div ref="modalEl" tabindex="-1" class="modal" role="dialog" aria-modal="true">
       <div class="modal-head">
         <div>
-          <h3>同步结果</h3>
-          <p>成功 {{ success }} 个{{ failed ? ` · 失败 ${failed} 个` : "" }}</p>
+          <h3>{{ $t("report.title") }}</h3>
+          <p>{{ failed ? $t("report.success_failed", { ok: success, failed }) : $t("report.success", { count: success }) }}</p>
         </div>
-        <button class="icon-btn" type="button" data-tip="关闭" @click="emit('close')" aria-label="关闭">
+        <button class="icon-btn" type="button" :data-tip="$t('dialog.close')" @click="emit('close')" :aria-label="$t('dialog.close')">
           <AppIcon name="x" :size="16" />
         </button>
       </div>
@@ -51,9 +55,9 @@ const failed = computed(() => props.rows.length - success.value);
         </div>
       </div>
       <div class="modal-foot">
-        <button v-if="failed" class="btn" type="button" @click="emit('retry')">重试失败项</button>
+        <button v-if="failed" class="btn" type="button" @click="emit('retry')">{{ $t("report.retry") }}</button>
         <div class="grow"></div>
-        <button class="btn primary" type="button" @click="emit('close')">完成</button>
+        <button class="btn primary" type="button" @click="emit('close')">{{ $t("report.done") }}</button>
       </div>
     </div>
   </div>

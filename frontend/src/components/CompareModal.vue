@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import { t } from "@/i18n";
+
 import { computed, ref, watch } from "vue";
 import { confirmAction } from "@/lib/confirm";
 
 import AppIcon from "@/components/AppIcon.vue";
+import { useFocusTrap } from "@/composables/useFocusTrap";
 import { findingSlug } from "@/lib/finding";
 import type { FindingRow } from "@/lib/sample-data";
 import { diffLines, splitLines } from "@/lib/line-diff";
@@ -17,6 +20,8 @@ const props = defineProps<{
 
 const emit = defineEmits<{ close: []; resolved: [] }>();
 const vault = useVault();
+const modalEl = ref<HTMLElement | null>(null);
+useFocusTrap(computed(() => true), modalEl);
 
 const loading = ref(true);
 const busy = ref(false);
@@ -35,10 +40,10 @@ const targetView = computed(() => targetLines.value.slice(0, maxPreviewLines));
 const diffView = computed(() => diff.value.slice(0, maxPreviewLines * 2));
 
 const statusLabel: Record<string, string> = {
-  changed: "有变更",
-  "vault-only": "仅仓库",
-  "target-only": "仅 Agent",
-  same: "一致",
+  changed: t("ui.there_are_changes"),
+  "vault-only": t("ui.repositories_only"),
+  "target-only": t("ui.agent_only"),
+  same: t("ui.identical"),
 };
 
 const statusClass = (status: string) => (status === "same" ? "ok" : status === "changed" ? "warn" : "outline");
@@ -54,7 +59,7 @@ const load = async () => {
     slug: findingSlug(props.finding),
   });
   if (!response) {
-    error.value = "无法读取对比内容，请确认 Agent 目录仍存在。";
+    error.value = t("ui.unable_to_read_the_comparison_content_please_confirm_that_the_ag");
     loading.value = false;
     return;
   }
@@ -71,9 +76,9 @@ watch(() => [props.finding.id, props.agentPath], load, { immediate: true });
 
 const updateVault = async () => {
   if (busy.value) return;
-  if (!(await confirmAction(`用 Agent 目录中的「${props.finding.name}」更新技能库？技能库里的旧版本会进入回收站。`, {
-    title: "更新技能库",
-    confirmText: "更新",
+  if (!(await confirmAction(t("ui.agent_update_confirm", { name: props.finding.name }), {
+    title: t("ui.update_skill_library"),
+    confirmText: t("ui.update"),
   }))) return;
   busy.value = true;
   const response = await vault.importAgentSkill({
@@ -85,7 +90,7 @@ const updateVault = async () => {
   });
   busy.value = false;
   if (!response) {
-    error.value = "更新技能库失败，请查看日志。";
+    error.value = t("ui.failed_to_update_the_skill_library_please_check_the_log");
     return;
   }
   emit("resolved");
@@ -98,7 +103,7 @@ const redistribute = async () => {
   const response = await vault.distributeToAgents([result.value.skillId], [props.finding.agent], "copy");
   busy.value = false;
   if (!response || (response.errors ?? []).length) {
-    error.value = response?.errors?.[0]?.message ?? "重新分发失败，请查看日志。";
+    error.value = response?.errors?.[0]?.message ?? t("ui.redistribution_failed_please_check_the_log");
     return;
   }
   emit("resolved");
@@ -113,44 +118,44 @@ const close = () => {
 <template>
   <Teleport to="#library-list-layer">
   <div class="cmp-backdrop" role="presentation" @click.self="close">
-    <section class="cmp-panel" role="dialog" aria-modal="true" aria-labelledby="cmp-title" @keydown.esc="close">
+    <section ref="modalEl" tabindex="-1" class="cmp-panel" role="dialog" aria-modal="true" aria-labelledby="cmp-title" @keydown.esc="close">
       <header class="cmp-head">
         <div class="cmp-title-wrap">
-          <span class="cmp-kicker"><AppIcon name="git" :size="13" /> 三方对比</span>
+          <span class="cmp-kicker"><AppIcon name="git" :size="13" /> {{ $t("ui.three_way_comparison") }}</span>
           <h2 id="cmp-title">{{ finding.name }}</h2>
           <p>
-            技能库 · {{ agentName }} · {{ files.length }} 个文件
-            <span v-if="result?.truncated" class="badge outline">已截断</span>
+            {{ $t("ui.compare_header", { agent: agentName, files: files.length }) }}
+            <span v-if="result?.truncated" class="badge outline">{{ $t("ui.truncated") }}</span>
           </p>
         </div>
-        <button class="cmp-close" type="button" aria-label="关闭" data-tip="关闭对比" @click="close">
+        <button class="cmp-close" type="button" :aria-label="$t('ui.close')" :data-tip="$t('ui.close_comparison')" @click="close">
           <AppIcon name="x" :size="15" />
         </button>
       </header>
 
-      <div v-if="loading" class="cmp-state"><span class="spinner"></span> 正在读取两侧文件…</div>
+      <div v-if="loading" class="cmp-state"><span class="spinner"></span> {{ $t("ui.reading_files_on_both_sides") }}</div>
       <div v-else-if="error" class="cmp-state error">{{ error }}</div>
 
       <template v-else-if="result">
         <div class="cmp-toolbar">
           <div class="cmp-counts">
-            <span><b>{{ result.changed }}</b> 差异</span>
-            <span><b>{{ result.vaultOnly }}</b> 仅仓库</span>
-            <span><b>{{ result.targetOnly }}</b> 仅 Agent</span>
-            <span><b>{{ result.same }}</b> 一致</span>
+            <span><b>{{ result.changed }}</b> {{ $t("ui.difference") }}</span>
+            <span><b>{{ result.vaultOnly }}</b> {{ $t("ui.repositories_only") }}</span>
+            <span><b>{{ result.targetOnly }}</b> {{ $t("ui.agent_only") }}</span>
+            <span><b>{{ result.same }}</b> {{ $t("ui.identical") }}</span>
           </div>
           <div class="cmp-actions">
-            <button class="btn sm" type="button" :disabled="busy" data-tip="把 Agent 里的版本复制回技能库，旧版本进回收站" @click="updateVault">
-              <AppIcon name="download" :size="12" /> 更新仓库
+            <button class="btn sm" type="button" :disabled="busy" :data-tip="$t('ui.copy_the_version_in_the_agent_back_to_the_skill_library_and_put_')" @click="updateVault">
+              <AppIcon name="download" :size="12" /> {{ $t("ui.update_warehouse") }}
             </button>
-            <button class="btn sm" type="button" :disabled="busy" data-tip="用技能库里的版本覆盖 Agent 目标" @click="redistribute">
-              <AppIcon name="distribute" :size="12" /> 覆盖 Agent
+            <button class="btn sm" type="button" :disabled="busy" :data-tip="$t('ui.overwrite_the_agent_target_with_the_version_in_the_skill_library')" @click="redistribute">
+              <AppIcon name="distribute" :size="12" /> {{ $t("ui.overwrite_agent") }}
             </button>
           </div>
         </div>
 
         <div class="cmp-body">
-          <nav class="cmp-files" aria-label="变更文件">
+          <nav class="cmp-files" :aria-label="$t('ui.change_file')">
             <button
               v-for="item in files"
               :key="item.path"
@@ -166,56 +171,56 @@ const close = () => {
               </span>
               <span class="badge dot" :class="statusClass(item.status)"></span>
             </button>
-            <p v-if="!files.length" class="cmp-empty">两侧都没有可读文件。</p>
+            <p v-if="!files.length" class="cmp-empty">{{ $t("ui.there_are_no_readable_files_on_both_sides") }}</p>
           </nav>
 
           <div v-if="file" class="cmp-code">
             <section class="cmp-pane">
-              <header><b>技能库</b><span>{{ file.vaultSize }} B</span></header>
-              <div v-if="file.binary" class="cmp-note">二进制文件，不显示内容。</div>
-              <div v-else-if="file.tooLarge" class="cmp-note">文件超过 256 KB，已跳过正文预览。</div>
-              <div v-else-if="file.status === 'target-only'" class="cmp-note">仅 Agent 存在，仓库没有这个文件。</div>
-              <div v-else-if="file.status === 'same'" class="cmp-note">两侧内容一致。</div>
-              <div v-else-if="!baseLines.length" class="cmp-note">空文件。</div>
+              <header><b>{{ $t("ui.skill_vault") }}</b><span>{{ file.vaultSize }} B</span></header>
+              <div v-if="file.binary" class="cmp-note">{{ $t("ui.binary_file_do_not_display_content") }}</div>
+              <div v-else-if="file.tooLarge" class="cmp-note">{{ $t("ui.file_exceeds_256_kb_text_preview_skipped") }}</div>
+              <div v-else-if="file.status === 'target-only'" class="cmp-note">{{ $t("ui.only_agent_exists_and_the_warehouse_does_not_have_this_file") }}</div>
+              <div v-else-if="file.status === 'same'" class="cmp-note">{{ $t("ui.the_content_on_both_sides_is_consistent") }}</div>
+              <div v-else-if="!baseLines.length" class="cmp-note">{{ $t("ui.empty_file") }}</div>
               <div v-else class="cmp-lines">
                 <div v-for="(line, index) in baseView" :key="`b-${index}`" class="cmp-line">
                   <span>{{ index + 1 }}</span><code>{{ line || " " }}</code>
                 </div>
                 <p v-if="baseLines.length > maxPreviewLines" class="cmp-more">
-                  仅显示前 {{ maxPreviewLines }} 行，共 {{ baseLines.length }} 行。
+                  {{ $t("ui.preview_lines", { shown: maxPreviewLines, total: baseLines.length }) }}
                 </p>
               </div>
             </section>
 
             <section class="cmp-pane">
               <header><b>Agent · {{ agentName }}</b><span>{{ file.targetSize }} B</span></header>
-              <div v-if="file.binary" class="cmp-note">二进制文件，不显示内容。</div>
-              <div v-else-if="file.tooLarge" class="cmp-note">文件超过 256 KB，已跳过正文预览。</div>
-              <div v-else-if="file.status === 'vault-only'" class="cmp-note">仅仓库存在，Agent 没有这个文件。</div>
-              <div v-else-if="file.status === 'same'" class="cmp-note">两侧内容一致。</div>
-              <div v-else-if="!targetLines.length" class="cmp-note">空文件。</div>
+              <div v-if="file.binary" class="cmp-note">{{ $t("ui.binary_file_do_not_display_content") }}</div>
+              <div v-else-if="file.tooLarge" class="cmp-note">{{ $t("ui.file_exceeds_256_kb_text_preview_skipped") }}</div>
+              <div v-else-if="file.status === 'vault-only'" class="cmp-note">{{ $t("ui.only_the_warehouse_exists_and_the_agent_does_not_have_this_file") }}</div>
+              <div v-else-if="file.status === 'same'" class="cmp-note">{{ $t("ui.the_content_on_both_sides_is_consistent") }}</div>
+              <div v-else-if="!targetLines.length" class="cmp-note">{{ $t("ui.empty_file") }}</div>
               <div v-else class="cmp-lines">
                 <div v-for="(line, index) in targetView" :key="`t-${index}`" class="cmp-line">
                   <span>{{ index + 1 }}</span><code>{{ line || " " }}</code>
                 </div>
                 <p v-if="targetLines.length > maxPreviewLines" class="cmp-more">
-                  仅显示前 {{ maxPreviewLines }} 行，共 {{ targetLines.length }} 行。
+                  {{ $t("ui.preview_lines", { shown: maxPreviewLines, total: targetLines.length }) }}
                 </p>
               </div>
             </section>
 
             <section class="cmp-pane cmp-diff">
-              <header><b>差异 · 仓库 → Agent</b><span>{{ diff.length }} 行</span></header>
-              <div v-if="file.binary" class="cmp-note">二进制文件，无法生成行级差异。</div>
-              <div v-else-if="file.tooLarge" class="cmp-note">文件超过 256 KB，已跳过正文对比。</div>
-              <div v-else-if="!diff.length" class="cmp-note">两侧内容一致。</div>
+              <header><b>{{ $t("ui.differences_warehouse_agent") }}</b><span>{{ $t("ui.diff_lines", { count: diff.length }) }}</span></header>
+              <div v-if="file.binary" class="cmp-note">{{ $t("ui.binary_files_row_level_differences_cannot_be_generated") }}</div>
+              <div v-else-if="file.tooLarge" class="cmp-note">{{ $t("ui.the_file_exceeds_256_kb_text_comparison_has_been_skipped") }}</div>
+              <div v-else-if="!diff.length" class="cmp-note">{{ $t("ui.the_content_on_both_sides_is_consistent") }}</div>
               <div v-else class="cmp-lines">
                 <div v-for="(row, index) in diffView" :key="`d-${index}`" class="cmp-line" :class="row.kind">
                   <span>{{ row.kind === "add" ? "+" : row.kind === "remove" ? "−" : " " }}</span>
                   <code>{{ row.text || " " }}</code>
                 </div>
                 <p v-if="diff.length > maxPreviewLines * 2" class="cmp-more">
-                  差异过长，仅显示前 {{ maxPreviewLines * 2 }} 行。
+                  {{ $t("ui.diff_too_long", { shown: maxPreviewLines * 2 }) }}
                 </p>
               </div>
             </section>
@@ -224,8 +229,8 @@ const close = () => {
       </template>
 
       <footer class="cmp-foot">
-        <span class="cmp-foot-note">差异视图只读；需要合并在底部选择以哪一侧为准。</span>
-        <button class="btn" type="button" :disabled="busy" @click="close">关闭</button>
+        <span class="cmp-foot-note">{{ $t("ui.the_difference_view_is_read_only_it_needs_to_be_merged_to_select") }}</span>
+        <button class="btn" type="button" :disabled="busy" @click="close">{{ $t("ui.close") }}</button>
       </footer>
     </section>
   </div>

@@ -6,6 +6,8 @@
  */
 import { ref } from "vue";
 
+import { t } from "@/i18n";
+
 import type {
   AgentCatalogDTO,
   AgentDirStateDTO,
@@ -102,7 +104,7 @@ function capture(error: unknown): void {
   const raw = error as { code?: unknown; message?: unknown; detail?: unknown } | null;
   const failure: ServiceFailure = {
     code: typeof raw?.code === "string" ? raw.code : "E_UNKNOWN",
-    message: typeof raw?.message === "string" ? raw.message : String(error ?? "后端调用失败"),
+    message: typeof raw?.message === "string" ? raw.message : String(error ?? t("common.backend_call_failed")),
     detail: typeof raw?.detail === "string" ? raw.detail : undefined,
     at: Date.now(),
   };
@@ -823,8 +825,13 @@ export async function listAudit(limit = 50): Promise<AuditDTO[] | null> {
  * 选择系统目录；取消返回空字符串，浏览器预览返回 null。
  * purpose 只影响选择器标题，默认按分发目录处理。
  */
-export async function pickDirectory(purpose: "distribute" | "backup" | "import" = "distribute"): Promise<string | null> {
+export async function pickDirectory(purpose: "distribute" | "backup" | "import" | "prompt" = "distribute"): Promise<string | null> {
   try { return await VaultService.PickDirectory({ purpose }); } catch (error) { capture(error); return null; }
+}
+
+/** 默认提示词目录的绝对路径；后端不可用时返回空串。 */
+export async function defaultPromptRoot(): Promise<string> {
+  try { return await VaultService.DefaultPromptRoot(); } catch (error) { capture(error); return ""; }
 }
 
 export async function setSkillEnabled(req: SetSkillEnabledRequest): Promise<boolean> {

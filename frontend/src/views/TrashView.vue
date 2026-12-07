@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { t } from "@/i18n";
+
 /**
  * 回收站：.disabled 中停用的技能集中在这里，可还原或彻底清除。
  * 还原走服务端 RestoreTrash，清除走批量 PurgeTrash。
@@ -70,7 +72,7 @@ const load = async () => {
   const page = await listTrashPage({ offset: 0, limit: -1 });
   loading.value = false;
   if (!page) {
-    ui.toast("无法读取回收站", "warn");
+    ui.toast(t("ui.unable_to_read_the_recycle_bin"), "warn");
     return;
   }
   items.value = page.items ?? [];
@@ -87,54 +89,54 @@ const restoreOne = async (item: TrashItemDTO) => {
   const ok = await restoreTrash(item.name);
   busy.value = false;
   if (!ok) {
-    ui.toast(`还原失败：${serviceErrorText("技能库已有同名技能或条目不可恢复")}`, "warn");
+    ui.toast(t("ui.restore_failed", { error: serviceErrorText(t("ui.the_skill_library_already_has_a_skill_with_the_same_name_or_the_")) }), "warn");
     return;
   }
   await load();
   await refreshVault();
-  ui.toast(`已还原：${item.displayName || item.slug || item.name}`, "ok");
+  ui.toast(t("ui.restored_named", { name: item.displayName || item.slug || item.name }), "ok");
 };
 
 const purgeOne = async (item: TrashItemDTO) => {
   if (busy.value) return;
-  if (!(await confirmAction(`彻底删除「${item.displayName || item.slug || item.name}」？\n\n这会从磁盘删除，无法恢复。`, {
-    title: "清除回收站条目",
-    confirmText: "清除",
+  if (!(await confirmAction(t("ui.purge_confirm", { name: item.displayName || item.slug || item.name }), {
+    title: t("ui.clear_recycle_bin_entries"),
+    confirmText: t("ui.clear"),
     tone: "danger",
   }))) return;
   busy.value = true;
   const result = await purgeTrash([item.name]);
   busy.value = false;
   if (!result) {
-    ui.toast(`清除失败：${serviceErrorText("后端不可用")}`, "warn");
+    ui.toast(t("ui.purge_failed", { error: serviceErrorText(t("ui.backend_is_unavailable")) }), "warn");
     return;
   }
   await load();
   await refreshVault();
-  ui.toast(`已清除：${item.displayName || item.slug || item.name}`, "ok");
+  ui.toast(t("ui.purged_named", { name: item.displayName || item.slug || item.name }), "ok");
 };
 
 const restoreSelected = async () => {
   if (busy.value) return;
   const targets = restorableSelected.value;
   if (!targets.length) {
-    ui.toast("选中的条目都不是可还原技能", "info");
+    ui.toast(t("ui.none_of_the_selected_entries_are_restoreable_skills"), "info");
     return;
   }
-  if (!(await confirmAction(`还原选中的 ${targets.length} 个技能？\n\n非技能条目会被跳过。`, {
-    title: "还原技能",
-    confirmText: "还原",
+  if (!(await confirmAction(t("ui.restore_batch_confirm", { count: targets.length }), {
+    title: t("ui.restore_skills"),
+    confirmText: t("ui.restore"),
   }))) return;
   busy.value = true;
   let ok = 0;
-  beginBatchProgress("批量还原技能", targets.length, "准备还原…");
+  beginBatchProgress(t("ui.restore_skills_in_batches"), targets.length, t("ui.preparing_restore"));
   try {
     for (const [index, item] of targets.entries()) {
-      updateBatchProgress(index, `正在还原 ${item.displayName || item.slug || item.name}`);
+      updateBatchProgress(index, t("ui.restoring_named", { name: item.displayName || item.slug || item.name }));
       if (await restoreTrash(item.name)) ok += 1;
       updateBatchProgress(index + 1);
     }
-    updateBatchProgress(targets.length, "刷新技能库…");
+    updateBatchProgress(targets.length, t("ui.refreshing_the_skill_vault"));
     await load();
     await refreshVault();
   } finally {
@@ -142,32 +144,32 @@ const restoreSelected = async () => {
     busy.value = false;
   }
   const failed = targets.length - ok;
-  ui.toast(failed ? `已还原 ${ok} 个，${failed} 个失败` : `已还原 ${ok} 个技能`, failed ? "warn" : "ok");
+  ui.toast(failed ? t("ui.restore_partial", { ok, failed }) : t("ui.restored_count", { count: ok }), failed ? "warn" : "ok");
 };
 
 const purgeSelected = async () => {
   if (busy.value || !selectedNames.value.length) return;
-  if (!(await confirmAction(`彻底删除选中的 ${selectedNames.value.length} 项？\n\n这会从磁盘删除，无法恢复。`, {
-    title: "批量清除回收站",
-    confirmText: "清除",
+  if (!(await confirmAction(t("ui.purge_batch_confirm", { count: selectedNames.value.length }), {
+    title: t("ui.batch_clear_the_recycle_bin"),
+    confirmText: t("ui.clear"),
     tone: "danger",
   }))) return;
   busy.value = true;
   const result = await withBatchProgress(
-    "批量清除回收站",
+    t("ui.batch_clear_the_recycle_bin"),
     () => purgeTrash(selectedNames.value),
     0,
-    "正在彻底删除所选条目…",
+    t("ui.permanently_deleting_selected_items"),
   );
   busy.value = false;
   if (!result) {
-    ui.toast(`清除失败：${serviceErrorText("后端不可用")}`, "warn");
+    ui.toast(t("ui.purge_failed", { error: serviceErrorText(t("ui.backend_is_unavailable")) }), "warn");
     return;
   }
   await load();
   await refreshVault();
   const failed = result.failed?.length ?? 0;
-  ui.toast(failed ? `已清除 ${result.removed} 项，${failed} 项失败` : `已清除 ${result.removed} 项`, failed ? "warn" : "ok");
+  ui.toast(failed ? t("ui.purge_partial", { count: result.removed, failed }) : t("ui.purged_count", { count: result.removed }), failed ? "warn" : "ok");
 };
 
 onMounted(() => {
@@ -177,26 +179,26 @@ onMounted(() => {
 
 <template>
   <div class="view trash-page">
-    <ViewHead>停用的技能会进入回收站；还原会重新启用，清除会从磁盘彻底删除。</ViewHead>
+    <ViewHead>{{ $t("ui.deactivated_skills_go_to_the_recycle_bin_restore_re_enables_them") }}</ViewHead>
 
     <div class="trash-toolbar">
       <label class="trash-all" for="trash-all">
         <input id="trash-all" type="checkbox" :checked="allChecked" :disabled="!items.length || busy" @change="toggleAll" />
-        <span>全选</span>
+        <span>{{ $t("ui.select_all") }}</span>
       </label>
       <span class="trash-summary">
-        共 {{ items.length }} 项 · {{ sizeText(totalBytes) }}
-        <template v-if="selectedItems.length"> · 已选 {{ selectedItems.length }}</template>
+        {{ $t("ui.trash_summary", { count: items.length, size: sizeText(totalBytes) }) }}
+        <template v-if="selectedItems.length">{{ $t("ui.trash_selected", { count: selectedItems.length }) }}</template>
       </span>
       <div class="grow"></div>
       <button class="btn sm" type="button" :disabled="busy || !restorableSelected.length" @click="restoreSelected">
-        <AppIcon name="refresh" :size="13" /> 批量还原
+        <AppIcon name="refresh" :size="13" /> {{ $t("ui.batch_restore") }}
       </button>
       <button class="btn sm trash-danger" type="button" :disabled="busy || !selectedNames.length" @click="purgeSelected">
-        <AppIcon name="trash" :size="13" /> 批量清除
+        <AppIcon name="trash" :size="13" /> {{ $t("ui.batch_clear") }}
       </button>
       <button class="btn sm" type="button" :disabled="loading || busy" @click="load">
-        <AppIcon name="refresh" :size="13" /> 刷新
+        <AppIcon name="refresh" :size="13" /> {{ $t("ui.refresh") }}
       </button>
     </div>
 
@@ -204,8 +206,8 @@ onMounted(() => {
       <EmptyState
         v-if="!loading && !items.length"
         icon="trash"
-        title="回收站是空的"
-        desc="禁用技能后会出现在这里，确认不需要后再清除。"
+        :title="$t('ui.recycle_bin_is_empty')"
+        :desc="$t('ui.trash_empty_desc')"
       />
       <div v-else class="trash-list" :class="{ loading }">
         <div v-for="item in items" :key="item.name" class="trash-row">
@@ -213,7 +215,7 @@ onMounted(() => {
             class="trash-check"
             type="checkbox"
             :checked="checked.has(item.name)"
-            :aria-label="`选择 ${item.displayName || item.name}`"
+            :aria-label="$t('ui.select_item', { name: item.displayName || item.name })"
             :disabled="busy"
             @change="setChecked(item.name, ($event.target as HTMLInputElement).checked)"
           />
@@ -221,12 +223,12 @@ onMounted(() => {
           <div class="trash-main">
             <div class="trash-name">
               {{ item.displayName || item.slug || item.name }}
-              <span v-if="!item.isSkill" class="badge outline">不可还原</span>
+              <span v-if="!item.isSkill" class="badge outline">{{ $t("ui.non_recoverable") }}</span>
             </div>
             <div class="trash-sub">
               <span class="mono">{{ item.slug || item.name }}</span>
               <span>{{ sizeText(item.sizeBytes) }}</span>
-              <span>禁用 {{ dateText(item.modifiedAt) }}</span>
+              <span>{{ $t("ui.disabled_at", { date: dateText(item.modifiedAt) }) }}</span>
             </div>
           </div>
           <div class="trash-actions">
@@ -234,23 +236,23 @@ onMounted(() => {
               class="btn sm"
               type="button"
               :disabled="busy || !item.isSkill"
-              :data-tip="item.isSkill ? '移回技能库' : '该条目不是完整技能，无法还原'"
+              :data-tip="item.isSkill ? $t('ui.restore_tip') : $t('ui.not_restorable')"
               @click="restoreOne(item)"
             >
-              <AppIcon name="refresh" :size="12" /> 还原
+              <AppIcon name="refresh" :size="12" /> {{ $t("ui.restore") }}
             </button>
             <button
               class="btn sm trash-danger"
               type="button"
               :disabled="busy"
-              data-tip="从磁盘彻底删除，无法恢复"
+              :data-tip="$t('ui.completely_delete_from_disk_and_cannot_be_restored')"
               @click="purgeOne(item)"
             >
-              <AppIcon name="trash" :size="12" /> 清除
+              <AppIcon name="trash" :size="12" /> {{ $t("ui.clear") }}
             </button>
           </div>
         </div>
-        <div v-if="loading" class="trash-loading">读取中…</div>
+        <div v-if="loading" class="trash-loading">{{ $t("ui.loading") }}</div>
       </div>
     </div>
   </div>

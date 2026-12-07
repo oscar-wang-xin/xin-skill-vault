@@ -1,32 +1,37 @@
 <script setup lang="ts">
-import { inject, ref } from "vue";
+import { t } from "@/i18n";
+
+import { computed, inject, ref } from "vue";
 import type { SettingsContext } from "./context";
 import AppIcon from "@/components/AppIcon.vue";
-import { cleanupBackups, clearLogs, exportBackupToFolder, pickDirectory, serviceErrorText } from "@/services/vault";
+import { useFocusTrap } from "@/composables/useFocusTrap";
+import { cleanupBackups, clearLogs, defaultPromptRoot, exportBackupToFolder, pickDirectory, serviceErrorText } from "@/services/vault";
 const { ui, settings, repoPath, appDir, dbFile, trashStats, formatBytes, openDir, importBackup, exportBackup, exportDiagnostics, rebuildIndex, openTrash, emptyTrash, save } = inject<SettingsContext>("settingsCtx")!;
 
 const clearLogsOpen = ref(false);
+const modalEl = ref<HTMLElement | null>(null);
+useFocusTrap(computed(() => clearLogsOpen.value), modalEl);
 const includeErrorLog = ref(false);
 const clearingLogs = ref(false);
 
 const saveLogRetention = () => {
   const days = Math.min(30, Math.max(1, Math.round(Number(settings.logRetentionDays) || 3)));
   settings.logRetentionDays = days;
-  void save("已保存 · 日志保留天数");
+  void save(t("settings.saved_log_retention_days"));
 };
 
 /** 目录与份数都走同一次保存；份数先夹回 1-100，避免留空写出 0。 */
 const saveBackup = () => {
   const keep = Math.min(100, Math.max(1, Math.round(Number(settings.backupKeep) || 10)));
   settings.backupKeep = keep;
-  void save("已保存 · 备份设置");
+  void save(t("settings.saved_backup_settings"));
 };
 
 /** 打开系统目录选择器；取消时选择器返回空串，保持原值不变。 */
 const chooseBackupDir = async () => {
   const picked = await pickDirectory("backup");
   if (picked === null) {
-    ui.toast(`无法打开目录选择器：${serviceErrorText("仅桌面端可用")}`, "warn");
+    ui.toast(t("settings.picker_failed", { error: serviceErrorText(t("settings.desktop_app_only")) }), "warn");
     return;
   }
   if (!picked) return;
@@ -40,6 +45,28 @@ const clearBackupDir = () => {
   saveBackup();
 };
 
+const pickPromptRoot = async () => {
+  const picked = await pickDirectory("prompt");
+  if (picked === null) {
+    ui.toast(t("settings.picker_failed", { error: serviceErrorText(t("settings.desktop_app_only")) }), "warn");
+    return;
+  }
+  if (!picked) return;
+  settings.promptRoot = picked;
+  void save(t("settings.saved_prompt_directory"));
+};
+
+const resetPromptRoot = async () => {
+  const root = await defaultPromptRoot();
+  if (!root) {
+    ui.toast(t("settings.default_dir_failed", { error: serviceErrorText(t("settings.desktop_app_only")) }), "warn");
+    return;
+  }
+  if (root === settings.promptRoot) return;
+  settings.promptRoot = root;
+  void save(t("settings.saved_prompt_directory"));
+};
+
 const backingUp = ref(false);
 
 /** 立刻往「备份目录」写一份，并按保留份数清理旧包。 */
@@ -47,23 +74,23 @@ const runAutoBackup = async () => {
   if (backingUp.value) return;
   const dir = settings.backupDir.trim();
   if (!dir) {
-    ui.toast("请先填写备份目录", "warn");
+    ui.toast(t("settings.set_the_backup_directory_first"), "warn");
     return;
   }
   backingUp.value = true;
   try {
     // 先落盘：cleanupBackups 读的是已保存的配置，没存上就直接停，
     // 否则会出现「保存失败」和「备份已保存」两条互相矛盾的提示。
-    if (!(await save("已保存 · 备份设置"))) return;
+    if (!(await save(t("settings.saved_backup_settings")))) return;
     const result = await exportBackupToFolder(dir);
     if (!result) {
-      ui.toast(`备份失败：${serviceErrorText("请检查目录权限")}`, "warn");
+      ui.toast(t("settings.backup_failed", { error: serviceErrorText(t("settings.check_directory_permissions")) }), "warn");
       return;
     }
     if (result.canceled) return;
     const cleaned = await cleanupBackups();
     ui.toast(
-      cleaned ? `备份已保存，清理了 ${cleaned} 份旧包` : "备份已保存",
+      cleaned ? t("settings.backup_saved_cleaned", { count: cleaned }) : t("settings.backup_saved"),
       "ok",
     );
   } finally {
@@ -82,12 +109,12 @@ const confirmClearLogs = async () => {
   try {
     const result = await clearLogs({ includeErrors: includeErrorLog.value });
     if (!result) {
-      ui.toast("清除日志失败：后端不可用", "warn");
+      ui.toast(t("settings.failed_to_clear_logs_backend_unavailable"), "warn");
       return;
     }
     const failed = result.failed?.length ?? 0;
     ui.toast(
-      failed ? `已清除 ${result.removed} 个日志，${failed} 个失败` : `已清除 ${result.removed} 个日志`,
+      failed ? t("settings.logs_cleared_partial", { cleared: result.removed, failed }) : t("settings.logs_cleared", { count: result.removed }),
       failed ? "warn" : "ok",
     );
     clearLogsOpen.value = false;
@@ -98,113 +125,115 @@ const confirmClearLogs = async () => {
 </script>
 
 <template>
-          <h2>数据与备份</h2>
-          <p>文件系统是唯一事实来源，数据库可随时重建。</p>
+          <h2>{{ $t("settings.data_and_backup") }}</h2>
+          <p>{{ $t("settings.the_file_system_is_the_only_source_of_truth_and_the_database_can") }}</p>
 
           <div class="set-group">
             <div class="set-row">
               <div class="sr-text">
-                <b>技能目录</b>
+                <b>{{ $t("settings.skill_catalog") }}</b>
                 <span class="mono path-mono">{{ repoPath }}</span>
-                <span class="path-note">固定路径 · 只存放技能本体</span>
+                <span class="path-note">{{ $t("settings.fixed_path_only_store_the_skill_itself") }}</span>
               </div>
               <div class="sr-ctl">
-                <button class="btn sm" type="button" data-tip="在资源管理器中打开技能目录" @click="openDir('skills')">
-                  打开目录
+                <button class="btn sm" type="button" :data-tip="$t('settings.open_the_skill_directory_in_the_resource_manager')" @click="openDir('skills')">
+                  {{ $t("settings.open_directory") }}
                 </button>
               </div>
             </div>
 
             <div class="set-row">
               <div class="sr-text">
-                <b>应用数据目录</b>
+                <b>{{ $t("settings.application_data_directory") }}</b>
                 <span class="mono path-mono">{{ appDir }}</span>
-                <span class="path-note">配置、数据库、缓存、日志、回收站与快照都在这里</span>
+                <span class="path-note">{{ $t("settings.configuration_database_cache_logs_recycle_bin_and_snapshots_are_") }}</span>
               </div>
               <div class="sr-ctl">
-                <button class="btn sm" type="button" data-tip="在资源管理器中打开应用数据目录" @click="openDir('data')">
-                  打开目录
+                <button class="btn sm" type="button" :data-tip="$t('settings.open_the_application_data_directory_in_the_resource_manager')" @click="openDir('data')">
+                  {{ $t("settings.open_directory") }}
                 </button>
               </div>
             </div>
 
             <div class="set-row">
               <div class="sr-text">
-                <b>数据库</b>
+                <b>{{ $t("settings.database") }}</b>
                 <span class="mono path-mono">{{ dbFile }}</span>
-                <span class="path-note">SQLite · schema 11 · 可随时删除重建</span>
+                <span class="path-note">{{ $t("settings.sqlite_schema_11_can_be_deleted_and_rebuilt_at_any_time") }}</span>
               </div>
               <div class="sr-ctl">
-                <button class="btn sm" type="button" data-tip="重建索引会重新扫描技能目录并回填数据库" @click="rebuildIndex">
-                  <AppIcon name="refresh" :size="13" /> 重建
+                <button class="btn sm" type="button" :data-tip="$t('settings.rebuilding_the_index_will_rescan_the_skill_directory_and_backfil')" @click="rebuildIndex">
+                  <AppIcon name="refresh" :size="13" /> {{ $t("settings.rebuild") }}
                 </button>
               </div>
             </div>
 
             <div class="set-row">
-              <div class="sr-text"><b>提示词根目录</b><span>新分类在此目录下按分类名建目录 · 默认 ~/.xin/prompts</span></div>
+              <div class="sr-text"><b>{{ $t("settings.prompt_directory") }}</b><span>{{ $t("settings.create_a_new_category_in_this_directory_according_to_the_categor") }}</span></div>
               <div class="sr-ctl">
                 <input
                   v-model="settings.promptRoot"
                   class="input mono prompt-root"
-                  aria-label="提示词分类根目录"
-                  @change="save('已保存 · 提示词根目录')"
+                  :aria-label="$t('settings.prompt_directory')"
+                  @change="save(t('settings.saved_prompt_directory'))"
                 />
+                <button class="btn sm" type="button" :data-tip="$t('settings.choose_prompt_directory')" @click="pickPromptRoot">{{ $t("settings.select") }}</button>
+                <button class="btn sm" type="button" :data-tip="$t('settings.restore_default_prompt_directory')" @click="resetPromptRoot">{{ $t("settings.default") }}</button>
               </div>
             </div>
 
             <div class="set-row">
-              <div class="sr-text"><b>回收站</b><span>不会自动删除 · 当前 {{ trashStats.count }} 项 · {{ formatBytes(trashStats.bytes) }}</span></div>
+              <div class="sr-text"><b>{{ $t("settings.trash") }}</b><span>{{ $t("settings.trash_summary", { count: trashStats.count, size: formatBytes(trashStats.bytes) }) }}</span></div>
               <div class="sr-ctl">
-                <button class="btn sm" type="button" data-tip="查看并恢复回收站条目" @click="openTrash">管理</button>
-                <button class="btn sm" type="button" @click="emptyTrash">清空</button>
+                <button class="btn sm" type="button" :data-tip="$t('settings.view_and_restore_recycle_bin_entries')" @click="openTrash">{{ $t("settings.administration") }}</button>
+                <button class="btn sm" type="button" @click="emptyTrash">{{ $t("settings.clear") }}</button>
               </div>
             </div>
 
             <div class="set-row">
-              <div class="sr-text"><b>备份</b><span>导出配置、标签、笔记与清单（不含技能正文）</span></div>
+              <div class="sr-text"><b>{{ $t("settings.backup") }}</b><span>{{ $t("settings.export_configurations_tags_notes_and_lists_without_skill_text") }}</span></div>
               <div class="sr-ctl">
-                <button class="btn sm" type="button" data-tip="导入备份；重启应用后生效" @click="importBackup">导入备份</button>
-                <button class="btn sm" type="button" data-tip="导出一份不含技能正文的备份包" @click="exportBackup">
-                  <AppIcon name="download" :size="13" /> 导出
+                <button class="btn sm" type="button" :data-tip="$t('settings.import_backup_it_will_take_effect_after_restarting_the_applicati')" @click="importBackup">{{ $t("settings.import_backup") }}</button>
+                <button class="btn sm" type="button" :data-tip="$t('settings.export_a_backup_package_without_the_skill_body')" @click="exportBackup">
+                  <AppIcon name="download" :size="13" /> {{ $t("settings.export") }}
                 </button>
               </div>
             </div>
 
             <div class="set-row">
               <div class="sr-text">
-                <b>备份目录</b>
-                <span>填写后每次备份写到该目录；留空则只用上面的手动导出</span>
+                <b>{{ $t("settings.backup_directory") }}</b>
+                <span>{{ $t("settings.when_set_each_backup_is_written_to_this_directory_leave_it_empty") }}</span>
               </div>
               <div class="sr-ctl">
                 <input
                   v-model="settings.backupDir"
                   class="input mono backup-dir"
                   type="text"
-                  placeholder="未设置"
+                  :placeholder="$t('settings.not_set')"
                   spellcheck="false"
-                  data-tip="放在应用数据或技能库内的目录会被拒绝"
+                  :data-tip="$t('settings.a_directory_inside_the_app_data_or_the_skill_vault_is_rejected')"
                   @change="saveBackup"
                 />
-                <button class="btn sm" type="button" data-tip="从系统目录选择器挑一个位置" @click="chooseBackupDir">
-                  <AppIcon name="folder" :size="13" /> 选择
+                <button class="btn sm" type="button" :data-tip="$t('settings.pick_a_location_with_the_system_folder_picker')" @click="chooseBackupDir">
+                  <AppIcon name="folder" :size="13" /> {{ $t("settings.select") }}
                 </button>
                 <button
                   class="btn sm"
                   type="button"
                   :disabled="!settings.backupDir"
-                  data-tip="清空后不再自动备份，手动导出不受影响"
+                  :data-tip="$t('settings.clearing_this_disables_automatic_backups_manual_export_is_unaffe')"
                   @click="clearBackupDir"
                 >
-                  清空
+                  {{ $t("settings.clear") }}
                 </button>
               </div>
             </div>
 
             <div class="set-row">
               <div class="sr-text">
-                <b>保留份数</b>
-                <span>目录里的备份超过这个数量时，从最旧的开始清理</span>
+                <b>{{ $t("settings.copies_to_keep") }}</b>
+                <span>{{ $t("settings.when_the_directory_holds_more_backups_than_this_the_oldest_ones_") }}</span>
               </div>
               <div class="sr-ctl">
                 <input
@@ -213,11 +242,11 @@ const confirmClearLogs = async () => {
                   type="number"
                   min="1"
                   max="100"
-                  data-tip="1 - 100 份"
+                  :data-tip="$t('settings.1_100_copies')"
                   @change="saveBackup"
                 />
-                <button class="btn sm" type="button" data-tip="备份到上面的目录，并清理超出保留份数的旧包" @click="runAutoBackup">
-                  <AppIcon name="download" :size="13" /> 立即备份
+                <button class="btn sm" type="button" :data-tip="$t('settings.back_up_to_the_directory_above_and_remove_copies_beyond_the_keep')" @click="runAutoBackup">
+                  <AppIcon name="download" :size="13" /> {{ $t("settings.back_up_now") }}
                 </button>
               </div>
             </div>
@@ -225,12 +254,12 @@ const confirmClearLogs = async () => {
           </div>
 
           <div class="set-group">
-            <h3>日志</h3>
+            <h3>{{ $t("settings.logs") }}</h3>
 
             <div class="set-row">
               <div class="sr-text">
-                <b>日志保留</b>
-                <span>下次启动时清理超过该天数的日志 · 默认 3 天，最多 30 天</span>
+                <b>{{ $t("settings.log_retention") }}</b>
+                <span>{{ $t("settings.remove_logs_older_than_this_many_days_on_next_startup_default_3_") }}</span>
               </div>
               <div class="sr-ctl">
                 <input
@@ -239,34 +268,34 @@ const confirmClearLogs = async () => {
                   type="number"
                   min="1"
                   max="30"
-                  aria-label="日志保留天数"
+                  :aria-label="$t('settings.log_retention_days')"
                   @change="saveLogRetention"
                 />
-                <span class="muted">天</span>
+                <span class="muted">{{ $t("settings.days") }}</span>
               </div>
             </div>
 
             <div class="set-row">
               <div class="sr-text">
-                <b>清除日志</b>
-                <span>删除应用日志；可选择是否同时删除错误日志</span>
+                <b>{{ $t("settings.clear_logs") }}</b>
+                <span>{{ $t("settings.delete_application_logs_optionally_delete_the_error_log_as_well") }}</span>
               </div>
               <div class="sr-ctl">
-                <button class="btn sm" type="button" data-tip="清除日志文件" @click="openClearLogs">
-                  <AppIcon name="trash" :size="13" /> 清除日志
+                <button class="btn sm" type="button" :data-tip="$t('settings.clear_log_files')" @click="openClearLogs">
+                  <AppIcon name="trash" :size="13" /> {{ $t("settings.clear_logs") }}
                 </button>
               </div>
             </div>
           </div>
 
           <div class="set-group">
-            <h3>诊断</h3>
+            <h3>{{ $t("settings.diagnosis") }}</h3>
 
             <div class="set-row">
-              <div class="sr-text"><b>导出诊断包</b><span>日志、系统信息与最近操作，用于提交 Issue</span></div>
+              <div class="sr-text"><b>{{ $t("settings.export_diagnostic_package") }}</b><span>{{ $t("settings.logs_system_information_and_recent_operations_used_to_submit_iss") }}</span></div>
               <div class="sr-ctl">
-                <button class="btn sm" type="button" data-tip="导出脱敏配置、日志、环境与数据库统计" @click="exportDiagnostics">
-                  <AppIcon name="package" :size="13" /> 导出
+                <button class="btn sm" type="button" :data-tip="$t('settings.export_desensitization_configuration_logs_environment_and_databa')" @click="exportDiagnostics">
+                  <AppIcon name="package" :size="13" /> {{ $t("settings.export") }}
                 </button>
               </div>
             </div>
@@ -274,30 +303,30 @@ const confirmClearLogs = async () => {
 
           <Teleport to="body">
             <div v-if="clearLogsOpen" class="overlay" role="presentation">
-              <section class="modal log-clear-modal" role="alertdialog" aria-modal="true" aria-labelledby="clear-logs-title">
+              <section ref="modalEl" tabindex="-1" class="modal log-clear-modal" role="alertdialog" aria-modal="true" aria-labelledby="clear-logs-title">
                 <div class="modal-head">
                   <div>
-                    <h3 id="clear-logs-title">清除日志</h3>
-                    <p>删除日志目录中的现有日志文件。</p>
+                    <h3 id="clear-logs-title">{{ $t("settings.clear_logs") }}</h3>
+                    <p>{{ $t("settings.delete_existing_log_files_in_the_log_directory") }}</p>
                   </div>
-                  <button class="icon-btn" type="button" :disabled="clearingLogs" aria-label="关闭" @click="clearLogsOpen = false">
+                  <button class="icon-btn" type="button" :disabled="clearingLogs" :aria-label="$t('settings.close')" @click="clearLogsOpen = false">
                     <AppIcon name="x" :size="16" />
                   </button>
                 </div>
                 <div class="modal-body modal-body-tight">
                   <label class="log-clear-check">
                     <input v-model="includeErrorLog" type="checkbox" :disabled="clearingLogs" />
-                    <span>同时删除错误日志 <code>error.log</code></span>
+                    <span>{{ $t("settings.also_delete_the_error_log") }} <code>error.log</code></span>
                   </label>
                   <p class="hint">
-                    {{ includeErrorLog ? "会删除所有日志，包括错误日志。" : "默认保留错误日志，只清理普通应用日志。" }}
+                    {{ includeErrorLog ? $t("settings.clear_logs_with_errors") : $t("settings.clear_logs_default") }}
                   </p>
                 </div>
                 <div class="modal-foot">
                   <div class="grow"></div>
-                  <button class="btn" type="button" :disabled="clearingLogs" @click="clearLogsOpen = false">取消</button>
+                  <button class="btn" type="button" :disabled="clearingLogs" @click="clearLogsOpen = false">{{ $t("settings.cancel") }}</button>
                   <button class="btn danger" type="button" :disabled="clearingLogs" @click="confirmClearLogs">
-                    {{ clearingLogs ? "清除中…" : "清除" }}
+                    {{ clearingLogs ? $t("settings.clearing") : $t("settings.clear") }}
                   </button>
                 </div>
               </section>

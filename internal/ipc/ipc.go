@@ -529,6 +529,8 @@ type UpdateInfo struct {
 	DownloadURL string `json:"downloadUrl,omitempty"`
 	AssetName   string `json:"assetName,omitempty"`
 	AssetSize   int64  `json:"assetSize,omitempty"`
+	ChecksumURL string `json:"checksumUrl,omitempty"`
+	SHA256      string `json:"sha256,omitempty"`
 	CanInstall  bool   `json:"canInstall"`
 	Notes       string `json:"notes,omitempty"`
 	PublishedAt string `json:"publishedAt,omitempty"`
@@ -537,8 +539,10 @@ type UpdateInfo struct {
 
 // DownloadUpdateRequest 指定更新包地址与建议文件名。
 type DownloadUpdateRequest struct {
-	URL  string `json:"url"`
-	Name string `json:"name,omitempty"`
+	URL         string `json:"url"`
+	Name        string `json:"name,omitempty"`
+	ChecksumURL string `json:"checksumUrl,omitempty"`
+	SHA256      string `json:"sha256,omitempty"`
 }
 
 // UpdateProgress 是更新下载进度，通过 update:progress 事件推送。

@@ -48,6 +48,11 @@ func linkModeOf(mode string) string {
 	return "junction"
 }
 
+// DefaultPromptRoot 返回默认提示词目录的绝对路径。
+func (s *Service) DefaultPromptRoot() string {
+	return s.paths.Prompts
+}
+
 // SaveConfig 校验并原子保存设置；只更新已知字段。
 func (s *Service) SaveConfig(req ipc.AppConfigDTO) (ipc.AppConfigDTO, error) {
 	s.beginOp()
@@ -150,6 +155,16 @@ func (s *Service) SaveConfig(req ipc.AppConfigDTO) (ipc.AppConfigDTO, error) {
 	}
 	cfg.UpdateMirrors = normalizeUpdateURLs(req.UpdateMirrors)
 	cfg.UpdateManifests = normalizeUpdateURLs(req.UpdateManifests)
+	for _, value := range cfg.UpdateMirrors {
+		if value != "" && !validUpdateMirror(value) {
+			return ipc.AppConfigDTO{}, ipc.NewError(ipc.CodeInvalidArg, "更新加速源必须是 HTTPS 地址（可用 {url} 占位）")
+		}
+	}
+	for _, value := range cfg.UpdateManifests {
+		if value != "" && !isUpdateURL(value) {
+			return ipc.AppConfigDTO{}, ipc.NewError(ipc.CodeInvalidArg, "自定义更新清单必须是 HTTPS 地址")
+		}
+	}
 
 	if err := config.Save(s.paths.ConfigFile, cfg); err != nil {
 		return ipc.AppConfigDTO{}, ipc.Wrap(ipc.CodeIO, "保存设置失败", err)
@@ -178,6 +193,10 @@ func normalizeMarketRefreshMinutes(value int) int {
 	return value
 }
 
+func validUpdateMirror(value string) bool {
+	return isUpdateURL(strings.ReplaceAll(value, "{url}", "https://example.com/release"))
+}
+
 func validUpdateRepo(value string) bool {
 	parts := strings.Split(value, "/")
 	if len(parts) != 2 {
@@ -197,9 +216,6 @@ func normalizeUpdateURLs(values []string) []string {
 	for _, raw := range values {
 		value := strings.TrimSpace(raw)
 		if value == "" || seen[value] {
-			continue
-		}
-		if !strings.HasPrefix(value, "https://") && !strings.HasPrefix(value, "http://") {
 			continue
 		}
 		seen[value] = true

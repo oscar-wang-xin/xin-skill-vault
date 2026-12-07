@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 
+import { useFocusTrap } from "@/composables/useFocusTrap";
 import type { Skill, SkillGroup } from "@/lib/types";
 import AppIcon from "@/components/AppIcon.vue";
 import EmptyState from "@/components/EmptyState.vue";
@@ -17,6 +18,9 @@ const emit = defineEmits<{
   (e: "remove", skillId: string): void;
 }>();
 
+const modalEl = ref<HTMLElement | null>(null);
+useFocusTrap(computed(() => true), modalEl);
+
 const members = computed(() =>
   (props.group.skills || [])
     .map((id) => props.skills.find((skill) => skill.id === id))
@@ -26,7 +30,7 @@ const members = computed(() =>
 
 <template>
   <div class="overlay" @click.self="emit('close')">
-    <section class="modal group-detail" role="dialog" aria-modal="true" aria-labelledby="group-detail-title">
+    <section ref="modalEl" tabindex="-1" class="modal group-detail" role="dialog" aria-modal="true" aria-labelledby="group-detail-title">
       <header class="modal-head">
         <div class="group-detail-heading">
           <span class="group-detail-ico" :style="{ background: `${group.color}1a`, color: group.color }">
@@ -34,10 +38,10 @@ const members = computed(() =>
           </span>
           <div>
             <h3 id="group-detail-title">{{ group.name }}</h3>
-            <p>{{ group.desc || "暂无简介" }}</p>
+            <p>{{ group.desc || $t("library.no_description") }}</p>
           </div>
         </div>
-        <button class="icon-btn" type="button" data-tip="关闭" aria-label="关闭" @click="emit('close')">
+        <button class="icon-btn" type="button" :data-tip="$t('library.close')" :aria-label="$t('library.close')" @click="emit('close')">
           <AppIcon name="x" :size="16" />
         </button>
       </header>
@@ -47,9 +51,9 @@ const members = computed(() =>
       </div>
 
       <div class="group-detail-toolbar">
-        <span class="muted">{{ members.length }} 个技能</span>
+        <span class="muted">{{ $t("library.group_member_count", { count: members.length }) }}</span>
         <div class="grow"></div>
-        <button class="btn primary sm" type="button" @click="emit('add')"><AppIcon name="plus" :size="13" /> 添加技能</button>
+        <button class="btn primary sm" type="button" @click="emit('add')"><AppIcon name="plus" :size="13" /> {{ $t("library.add_skills") }}</button>
       </div>
 
       <div class="group-detail-list">
@@ -59,7 +63,7 @@ const members = computed(() =>
           class="group-skill-row"
           role="button"
           tabindex="0"
-          :aria-label="`打开技能详情：${skill.name}`"
+          :aria-label="$t('library.open_skill_aria', { name: skill.name })"
           @click="emit('open-skill', skill)"
           @keydown.enter.prevent="emit('open-skill', skill)"
           @keydown.space.prevent="emit('open-skill', skill)"
@@ -73,8 +77,8 @@ const members = computed(() =>
           <button
             class="icon-btn sm group-skill-remove"
             type="button"
-            title="移出组合"
-            :aria-label="`把 ${skill.name} 移出组合`"
+            :title="$t('library.remove_from_group')"
+            :aria-label="$t('library.remove_from_group_aria', { name: skill.name })"
             @click.stop="emit('remove', skill.id)"
             @keydown.stop
           >
@@ -84,10 +88,10 @@ const members = computed(() =>
         <EmptyState
           v-if="!members.length"
           icon="layers"
-          title="组合还是空的"
-          desc="添加技能后，这里会显示组合内的技能列表。"
+          :title="$t('library.the_combination_is_still_empty')"
+          :desc="$t('library.group_empty_desc')"
         >
-          <button class="btn primary sm" type="button" @click="emit('add')">添加技能</button>
+          <button class="btn primary sm" type="button" @click="emit('add')">{{ $t("library.add_skills") }}</button>
         </EmptyState>
       </div>
     </section>

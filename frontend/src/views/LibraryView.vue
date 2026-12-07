@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { t } from "@/i18n";
+
 /**
  * 技能库：仓库、发现与组合三个页签，支持搜索、筛选、批量操作与导出。
  */
@@ -14,9 +16,9 @@ import {
 } from "@/lib/batch-progress";
 
 import { findingSlug } from "@/lib/finding";
+import { isSecureRemoteURL } from "@/lib/url";
 import type { FindingRow } from "@/lib/sample-data";
 import type { Skill, SkillGroup } from "@/lib/types";
-import { translateText } from "@/lib/i18n";
 import {
   useLibraryFilters,
   type LibTab,
@@ -87,7 +89,7 @@ const dots = (ids: string[] = [], size = 18) =>
 
 const toggleAgent = async (s: Skill, agentId: string) => {
   if (!s.enabled) {
-    ui.toast("技能已停用，先启用再分发", "warn");
+    ui.toast(t("library.the_skill_has_been_disabled_enable_it_first_before_distributing"), "warn");
     return;
   }
   if (s.agents.includes(agentId)) {
@@ -96,28 +98,28 @@ const toggleAgent = async (s: Skill, agentId: string) => {
   }
   const result = await vault.distributeToAgents([s.id], [agentId], vault.distributeMode);
   if (!result) {
-    ui.toast(`分发失败：${serviceErrorText("后端不可用")}`, "warn");
+    ui.toast(t("library.distribute_failed", { error: serviceErrorText(t("library.backend_is_unavailable")) }), "warn");
     return;
   }
   if (result.errors?.length) {
-    ui.toast(`分发失败：${result.errors[0]?.message ?? "未知错误"}`, "warn");
+    ui.toast(t("library.distribute_failed", { error: result.errors[0]?.message ?? t("library.unknown_error") }), "warn");
     return;
   }
-  ui.toast(`已分发到 ${agentName(agentId)}`, "ok");
+  ui.toast(t("library.distributed_to", { name: agentName(agentId) }), "ok");
 };
 
 const removeAgent = async (s: Skill, agentId: string) => {
   const result = await vault.removeFromAgent([s.id], agentId);
   if (!result) {
-    ui.toast(`移除失败：${serviceErrorText("后端不可用")}`, "warn");
+    ui.toast(t("library.remove_failed", { error: serviceErrorText(t("library.backend_is_unavailable")) }), "warn");
     return;
   }
   const errors = result.errors ?? [];
   if (errors.length) {
-    ui.toast(`移除失败：${errors[0]?.message ?? "未知错误"}`, "warn");
+    ui.toast(t("library.remove_failed", { error: errors[0]?.message ?? t("library.unknown_error") }), "warn");
     return;
   }
-  ui.toast(`已从 ${agentOf(agentId)?.name ?? agentId} 移除 ${s.name}`, "ok");
+  ui.toast(t("library.removed_from", { agent: agentOf(agentId)?.name ?? agentId, name: s.name }), "ok");
 };
 
 
@@ -166,10 +168,10 @@ const urlInstalling = ref(false);
 const urlStatus = ref<URLInstallStatus | null>(null);
 const urlInstallTitle = computed(() =>
   urlInstalling.value
-    ? "正在安装 Skill…"
+    ? t("library.installing_skill")
     : urlStatus.value?.kind === "error"
-      ? "上次安装失败，点击查看原因"
-      : "从 Skill 网址安装",
+      ? t("library.the_last_installation_failed_click_to_view_the_reason")
+      : t("library.install_from_the_skill_website"),
 );
 
 const updateFor = (skill: Skill) =>
@@ -217,15 +219,15 @@ const toggleSortDir = () => {
 
 const openRepo = async () => {
   const opened = await openPath("skills");
-  ui.toast(opened ? "已在资源管理器中打开技能目录" : "无法打开技能目录", opened ? "ok" : "warn");
+  ui.toast(opened ? t("library.the_skills_directory_has_been_opened_in_the_resource_manager") : t("library.unable_to_open_skill_directory"), opened ? "ok" : "warn");
 };
 const distributeSelected = () => {
   if (!distributableCheckedCount.value) {
-    ui.toast("选中的技能都已被禁用，先启用再分发", "warn");
+    ui.toast(t("library.the_selected_skills_are_disabled_enable_them_before_distributing"), "warn");
     return;
   }
   if (distributableCheckedCount.value < checkedCount.value) {
-    ui.toast("已跳过禁用技能", "info");
+    ui.toast(t("library.disabled_skills_have_been_skipped"), "info");
   }
   ui.openDistribute(distributableChecked.value);
 };
@@ -268,21 +270,21 @@ watch(() => route.query.q, applyRouteQuery);
 
 const exportSelected = async () => {
   if (!checkedCount.value) {
-    ui.toast("先选择要导出的技能", "warn");
+    ui.toast(t("library.select_the_skills_to_be_exported_first"), "warn");
     return;
   }
   const result = await withBatchProgress(
-    "导出选中技能",
+    t("library.export_selected_skills"),
     () => vault.exportSkills({ skillIds: checkedSkills.value.map((s) => s.id) }),
     0,
-    "正在打包技能…",
+    t("library.packaging_skills"),
   );
   if (!result) {
-    ui.toast("浏览器预览无法导出技能，请在桌面端使用", "info");
+    ui.toast(t("library.browser_preview_cannot_export_skills_please_use_the_desktop_vers"), "info");
     return;
   }
   if (result.canceled) return;
-  ui.toast(`已导出 ${checkedSkills.value.length} 个技能：${result.path}`, "ok");
+  ui.toast(t("library.exported", { count: checkedSkills.value.length, path: result.path ?? "" }), "ok");
 };
 
 const openURLInstall = () => {
@@ -292,8 +294,8 @@ const openURLInstall = () => {
 const installFromURL = async () => {
   const url = urlInput.value.trim();
   if (!url || urlInstalling.value) return;
-  if (!/^https?:\/\//i.test(url)) {
-    urlStatus.value = { kind: "error", text: "请输入以 http:// 或 https:// 开头的 Skill 网址" };
+  if (!isSecureRemoteURL(url)) {
+    urlStatus.value = { kind: "error", text: t("library.please_enter_the_skill_url_starting_with_https") };
     return;
   }
   urlInstalling.value = true;
@@ -310,13 +312,13 @@ const installFromURL = async () => {
     if (!result) {
       urlStatus.value = {
         kind: "error",
-        text: serviceErrorText("安装失败，请检查网址、网络或日志"),
+        text: serviceErrorText(t("library.installation_failed_please_check_the_url_network_or_logs")),
       };
       return;
     }
     urlStatus.value = {
       kind: "success",
-      text: `已安装 ${result.name || result.slug}，已加入技能库；可清除或修改网址后继续安装。`,
+      text: t("library.installed_notice", { name: result.name || result.slug }),
     };
   } finally {
     urlInstalling.value = false;
@@ -330,16 +332,16 @@ watch(urlInput, () => {
 const importSkills = async () => {
   const path = await pickArchive();
   if (path === null) {
-    ui.toast("浏览器预览无法打开本地文件选择器", "info");
+    ui.toast(t("library.the_browser_preview_cannot_open_the_local_file_selector"), "info");
     return;
   }
   if (!path) return;
   const result = await vault.importArchive(path);
   if (!result) {
-    ui.toast(`导入失败：${serviceErrorText("压缩包无效、技能已存在或后端不可用")}`, "warn");
+    ui.toast(t("library.import_failed", { error: serviceErrorText(t("library.the_compressed_package_is_invalid_the_skill_already_exists_or_th")) }), "warn");
     return;
   }
-  ui.toast(`已加入技能库：${result.slug} · ${result.files} 个文件`, "ok");
+  ui.toast(t("library.added_to_vault", { slug: result.slug, files: result.files }), "ok");
 };
 const refresh = async () => {
   if (refreshing.value) return;
@@ -348,7 +350,7 @@ const refresh = async () => {
     await vault.refreshFromBackend(true);
     await checkSkillUpdates(true);
     ui.toast(
-      `已扫描本机：${detectedAgents.value} 个 Agent · ${nAll.value} 个技能 · ${nUpdate.value ? `${nUpdate.value} 个有更新` : "已经最新版"}`,
+      t("library.scan_done_toast", { agents: detectedAgents.value, skills: nAll.value, updates: nUpdate.value ? t("library.updates_count", { count: nUpdate.value }) : t("library.already_up_to_date") }),
     );
   } finally {
     refreshing.value = false;
@@ -383,13 +385,13 @@ const applySkillUpdate = async (skill: Skill) => {
   try {
     const ok = await vault.updateMarketItem(entry.item);
     if (!ok) {
-      ui.toast(`更新失败：${skill.name}`, "warn");
+      ui.toast(t("library.update_failed_named", { name: skill.name }), "warn");
       return;
     }
     marketUpdates.value = marketUpdates.value.filter((item) => item.skill.slug !== skill.slug);
     const current = skills.find((item) => item.slug === skill.slug);
     if (current) delete current.latest;
-    ui.toast(`已更新 ${skill.name}`, "ok");
+    ui.toast(t("library.updated_named", { name: skill.name }), "ok");
   } finally {
     updatingSkillId.value = "";
   }
@@ -408,96 +410,96 @@ const toggleFavorite = async (s: Skill) => {
   const next = !s.favorite;
   const ok = await vault.setSkillFavorite(s.id, next);
   if (!ok) {
-    ui.toast(`操作失败：${serviceErrorText("无法保存收藏状态")}`, "warn");
+    ui.toast(t("library.action_failed", { error: serviceErrorText(t("library.could_not_save_the_favorite_state")) }), "warn");
     return;
   }
-  ui.toast(next ? `已收藏 ${s.name}` : `已取消收藏 ${s.name}`, next ? "ok" : "info");
+  ui.toast(next ? t("library.favorited", { name: s.name }) : t("library.unfavorited", { name: s.name }), next ? "ok" : "info");
 };
 
 const toggleSkill = async (s: Skill) => {
   if (s.enabled) {
     const ok = await confirmAction(
-      `停用「${s.name}」会把技能目录移到 .disabled/，并解除它在 Agent / 项目中的分发。继续？`,
-      { title: "停用技能", confirmText: "停用", tone: "danger" },
+      t("library.disable_confirm", { name: s.name }),
+      { title: t("library.deactivate_skills"), confirmText: t("library.deactivate"), tone: "danger" },
     );
     if (!ok) return;
   }
   const next = !s.enabled;
   const saved = await vault.saveSkillEnabled(s.id, next);
   if (!saved) {
-    ui.toast(`操作失败：${serviceErrorText("无法保存技能状态")}`, "warn");
+    ui.toast(t("library.action_failed", { error: serviceErrorText(t("library.unable_to_save_skill_status")) }), "warn");
     return;
   }
-  ui.toast(next ? `已启用 ${s.name}` : `已停用 ${s.name}，目录已移到 .disabled/`, next ? "ok" : "info");
+  ui.toast(next ? t("library.enabled_named", { name: s.name }) : t("library.disabled_named", { name: s.name }), next ? "ok" : "info");
 };
 
 const deleteSkillFromVault = async (s: Skill) => {
-  if (!(await confirmAction(`删除「${s.name}」？技能会移到回收站，并解除所有分发。`, {
-    title: "删除技能",
-    confirmText: "删除",
+  if (!(await confirmAction(t("library.delete_confirm", { name: s.name }), {
+    title: t("library.delete_skill"),
+    confirmText: t("library.delete"),
     tone: "danger",
   }))) return;
   const result = await vault.deleteSkill(s.id);
   if (!result) {
-    ui.toast(`删除失败：${serviceErrorText("后端不可用")}`, "warn");
+    ui.toast(t("library.action_failed", { error: serviceErrorText(t("library.backend_is_unavailable")) }), "warn");
     return;
   }
   const errors = result.errors ?? [];
   if (errors.length) {
-    ui.toast(`删除失败：${errors[0]?.message ?? "技能仍被占用"}`, "warn");
+    ui.toast(t("library.action_failed", { error: errors[0]?.message ?? t("library.skills_are_still_occupied") }), "warn");
     return;
   }
-  ui.toast(`已删除 ${s.name}（可在回收站恢复）`, "ok");
+  ui.toast(t("library.deleted_named", { name: s.name }), "ok");
 };
 
 const bulkSetEnabled = async (enabled: boolean) => {
   if (!checkedCount.value) return;
-  if (!enabled && !(await confirmAction(`停用选中的 ${checkedCount.value} 个技能？目录会移到 .disabled/，并解除分发。`, {
-    title: "批量停用技能",
-    confirmText: "停用",
+  if (!enabled && !(await confirmAction(t("library.batch_disable_confirm", { count: checkedCount.value }), {
+    title: t("library.disable_skills_in_batches"),
+    confirmText: t("library.deactivate"),
     tone: "danger",
   }))) return;
   const result = await withBatchProgress(
-    enabled ? "批量启用技能" : "批量停用技能",
+    enabled ? t("library.enable_skills_in_batches") : t("library.disable_skills_in_batches"),
     () => vault.setSkillsEnabled(checkedSkills.value.map((s) => s.id), enabled),
     0,
-    "正在更新技能状态…",
+    t("library.updating_skill_status"),
   );
   if (!result) {
-    ui.toast(`批量操作失败：${serviceErrorText("后端不可用")}`, "warn");
+    ui.toast(t("library.batch_failed", { error: serviceErrorText(t("library.backend_is_unavailable")) }), "warn");
     return;
   }
   const errors = result.errors ?? [];
   if (errors.length) {
-    ui.toast(`已处理 ${result.removed ?? 0} 个，${errors.length} 个失败：${errors[0]?.message ?? "未知错误"}`, "warn");
+    ui.toast(t("library.batch_done", { count: result.removed ?? 0, failed: errors.length, error: errors[0]?.message ?? t("library.unknown_error") }), "warn");
   } else {
-    ui.toast(`已${enabled ? "启用" : "停用"} ${result.removed ?? 0} 个技能`, "ok");
+    ui.toast(enabled ? t("library.batch_enabled_count", { count: result.removed ?? 0 }) : t("library.batch_disabled_count", { count: result.removed ?? 0 }), "ok");
   }
   selectNone();
 };
 
 const bulkDelete = async () => {
   if (!checkedCount.value) return;
-  if (!(await confirmAction(`删除选中的 ${checkedCount.value} 个技能？技能会移到回收站，并解除所有分发。`, {
-    title: "批量删除技能",
-    confirmText: "删除",
+  if (!(await confirmAction(t("library.batch_delete_confirm", { count: checkedCount.value }), {
+    title: t("library.delete_skills_in_batches"),
+    confirmText: t("library.delete"),
     tone: "danger",
   }))) return;
   const result = await withBatchProgress(
-    "批量删除技能",
+    t("library.delete_skills_in_batches"),
     () => vault.deleteSkills(checkedSkills.value.map((s) => s.id)),
     0,
-    "正在移动到回收站…",
+    t("library.moving_to_trash"),
   );
   if (!result) {
-    ui.toast(`批量删除失败：${serviceErrorText("后端不可用")}`, "warn");
+    ui.toast(t("library.batch_failed", { error: serviceErrorText(t("library.backend_is_unavailable")) }), "warn");
     return;
   }
   const errors = result.errors ?? [];
   if (errors.length) {
-    ui.toast(`已删除 ${result.removed ?? 0} 个，${errors.length} 个失败：${errors[0]?.message ?? "未知错误"}`, "warn");
+    ui.toast(t("library.batch_done", { count: result.removed ?? 0, failed: errors.length, error: errors[0]?.message ?? t("library.unknown_error") }), "warn");
   } else {
-    ui.toast(`已删除 ${result.removed ?? 0} 个技能`, "ok");
+    ui.toast(t("library.batch_deleted", { count: result.removed ?? 0 }), "ok");
   }
   selectNone();
 };
@@ -505,20 +507,20 @@ const bulkDelete = async () => {
 const bulkTag = async () => {
   if (!checkedCount.value) return;
   const raw = await promptAction({
-    title: "批量设置标签",
-    message: `给已选 ${checkedCount.value} 个技能设置标签`,
-    label: "标签",
-    placeholder: "多个标签用逗号分隔",
+    title: t("library.set_tags_in_batches"),
+    message: t("library.set_tags_message", { count: checkedCount.value }),
+    label: t("library.tag"),
+    placeholder: t("library.multiple_tags_are_separated_by_commas"),
     maxLength: 200,
   });
   if (raw === null) return;
   const tags = raw.split(/[,，]/).map((t) => t.trim()).filter(Boolean);
   const targets = [...checkedSkills.value];
   let ok = 0;
-  beginBatchProgress("批量设置标签", targets.length, "准备更新…");
+  beginBatchProgress(t("library.set_tags_in_batches"), targets.length, t("library.preparing_update"));
   try {
     for (const [index, skill] of targets.entries()) {
-      updateBatchProgress(index, `正在更新 ${skill.name}`);
+      updateBatchProgress(index, t("library.updating_skill", { name: skill.name }));
       if (await vault.saveSkillTags(skill.id, tags, false)) ok += 1;
       updateBatchProgress(index + 1);
     }
@@ -526,7 +528,7 @@ const bulkTag = async () => {
     finishBatchProgress();
   }
   await vault.refreshAudit();
-  ui.toast(`已更新 ${ok}/${targets.length} 个技能的标签`, ok === targets.length ? "ok" : "warn");
+  ui.toast(t("library.tags_updated", { ok, total: targets.length }), ok === targets.length ? "ok" : "warn");
 };
 
 /* ---------------- 发现 ---------------- */
@@ -562,13 +564,13 @@ const openIgnoreRules = () => { ignoreOpen.value = true; };
 const restoreIgnored = (f: FindingRow) => {
   ignoredIds.value = ignoredIds.value.filter((id) => id !== f.id);
   persistIgnoredFindings();
-  ui.toast(`已恢复：${f.name}`);
+  ui.toast(t("library.restored_named", { name: f.name }));
 };
 const restoreAllIgnored = () => {
   const n = ignoredIds.value.length;
   ignoredIds.value = [];
   persistIgnoredFindings();
-  ui.toast(`已恢复 ${n} 条忽略记录`);
+  ui.toast(t("library.restored_ignored", { count: n }));
 };
 
 const isNewFinding = (f: FindingRow) => f.status === "new" || f.status === "unmanaged";
@@ -577,10 +579,10 @@ const isChangedFinding = (f: FindingRow) => ["changed", "missing", "source-moved
 const pendingFindings = computed(() => findings.value.filter((f) => f.status !== "ignored"));
 
 const scanFilters = computed<{ id: ScanFilter; label: string; n: number }[]>(() => [
-  { id: "all", label: "全部", n: findings.value.length },
-  { id: "new", label: "未入库", n: findings.value.filter(isNewFinding).length },
-  { id: "changed", label: "有变更", n: findings.value.filter(isChangedFinding).length },
-  { id: "ignored", label: "忽略", n: findings.value.filter((f) => f.status === "ignored").length },
+  { id: "all", label: t("library.filter_all"), n: findings.value.length },
+  { id: "new", label: t("library.filter_new"), n: findings.value.filter(isNewFinding).length },
+  { id: "changed", label: t("library.filter_changed"), n: findings.value.filter(isChangedFinding).length },
+  { id: "ignored", label: t("library.filter_ignored"), n: findings.value.filter((f) => f.status === "ignored").length },
 ]);
 
 const scanOrder: Record<string, number> = {
@@ -627,7 +629,7 @@ const scanAgents = async () => {
   try {
     const result = await vault.scanAgentDirs();
     if (!result) {
-      ui.toast("浏览器预览无法扫描本机目录", "info");
+      ui.toast(t("library.browser_preview_cannot_scan_the_local_directory"), "info");
       return;
     }
     const rawFindings = result.findings ?? [];
@@ -641,19 +643,19 @@ const scanAgents = async () => {
       status: f.status as FindingRow["status"],
       hash: f.hash || "",
       size: formatFindingSize(f.sizeBytes),
-      time: "刚刚",
-      diff: f.status === "changed" ? "内容不同" : undefined,
+      time: t("library.just"),
+      diff: f.status === "changed" ? t("library.different_content") : undefined,
     }));
     const targets = vault.agentDirs.filter((d) => d.enabled && d.detected && d.path).length;
     scanState.value = {
-      lastScan: "刚刚",
+      lastScan: t("library.just"),
       targets,
       same: result.same,
       duration: (performance.now() - started) / 1000,
       errors: errors.length,
     };
-    const suffix = errors.length ? ` · ${errors.length} 个目录读取失败` : "";
-    ui.toast(`扫描完成：${rawFindings.length} 项差异 · ${result.same} 项一致${suffix}`, errors.length ? "warn" : "ok");
+    const suffix = errors.length ? ` · ${t("library.scan_dir_errors", { count: errors.length })}` : "";
+    ui.toast(t("library.scan_finished", { diffs: rawFindings.length, same: result.same, extra: suffix }), errors.length ? "warn" : "ok");
   } finally {
     scanning.value = false;
     if (scanPending.value) {
@@ -672,14 +674,14 @@ const ignoreAll = () => {
     }
   });
   persistIgnoredFindings();
-  ui.toast(`已忽略 ${n} 项`);
+  ui.toast(t("library.ignored_count", { count: n }));
 };
 
 const findingAction = async (op: string, f: FindingRow) => {
   if (op === "diff") {
     const agentDir = vault.agentDirs.find((dir) => dir.id === f.agent);
     if (!agentDir) {
-      ui.toast("找不到对应的 Agent 目录", "warn");
+      ui.toast(t("library.the_corresponding_agent_directory_cannot_be_found"), "warn");
       return;
     }
     compareTarget.value = { finding: f, agentName: agentDir.name, agentPath: agentDir.path };
@@ -690,39 +692,39 @@ const findingAction = async (op: string, f: FindingRow) => {
       ignoredIds.value.push(f.id);
       persistIgnoredFindings();
     }
-    ui.toast(`已忽略（按 Agent + 技能记忆）：${f.name}`);
+    ui.toast(t("library.ignored_memory", { name: f.name }));
     return;
   }
   if (op === "restore") {
     ignoredIds.value = ignoredIds.value.filter((id) => id !== f.id);
     persistIgnoredFindings();
-    ui.toast(`已恢复：${f.name}`);
+    ui.toast(t("library.restored_named", { name: f.name }));
     return;
   }
 
   const agentDir = vault.agentDirs.find((dir) => dir.id === f.agent);
   if (!agentDir) {
-    ui.toast("找不到对应的 Agent 目录", "warn");
+    ui.toast(t("library.the_corresponding_agent_directory_cannot_be_found"), "warn");
     return;
   }
 
   if (op === "relocate" || op === "relocate-manual") {
     const skill = vault.skills.find((item) => item.slug === findingSlug(f));
     if (!skill) {
-      ui.toast("技能库里找不到对应技能，无法重新定位", "warn");
+      ui.toast(t("library.the_corresponding_skill_cannot_be_found_in_the_skill_library_and"), "warn");
       return;
     }
     const result = await vault.distributeToAgents([skill.id], [f.agent], "link");
     if (!result) {
-      ui.toast("重新定位失败，请查看错误中心", "warn");
+      ui.toast(t("library.relocation_failed_please_see_error_center"), "warn");
       return;
     }
     const errors = result.errors ?? [];
     if (errors.length) {
-      ui.toast(`重新定位失败：${errors[0]?.message ?? "未知错误"}`, "warn");
+      ui.toast(t("library.relocate_failed", { error: errors[0]?.message ?? t("library.unknown_error") }), "warn");
       return;
     }
-    ui.toast(`已重新定位并分发：${f.name}`, "ok");
+    ui.toast(t("library.relocated", { name: f.name }), "ok");
     await scanAgents();
     return;
   }
@@ -735,19 +737,19 @@ const findingAction = async (op: string, f: FindingRow) => {
       update: false,
     });
     if (!result) {
-      ui.toast(`接管失败：${serviceErrorText("请查看错误中心")}`, "warn");
+      ui.toast(t("library.takeover_failed", { error: serviceErrorText(t("library.check_the_error_center")) }), "warn");
       return;
     }
-    ui.toast(`已接管并记录分发：${f.name}`, "ok");
+    ui.toast(t("library.took_over", { name: f.name }), "ok");
     await scanAgents();
     return;
   }
 
   if (op === "import" || op === "update") {
     const update = op === "update";
-    if (update && !(await confirmAction(`用 Agent 目录中的「${f.name}」覆盖技能库副本？旧副本会进入回收站。`, {
-      title: "覆盖技能库副本",
-      confirmText: "覆盖",
+    if (update && !(await confirmAction(t("library.takeover_confirm", { name: f.name }), {
+      title: t("library.overwrite_skill_library_copy"),
+      confirmText: t("library.override"),
     }))) return;
     const result = await vault.importAgentSkill({
       agentId: f.agent,
@@ -757,36 +759,36 @@ const findingAction = async (op: string, f: FindingRow) => {
       recordDistribution: true,
     });
     if (!result) {
-      ui.toast(update ? "更新失败，请查看日志" : "导入失败，请查看日志", "warn");
+      ui.toast(update ? t("library.update_failed_please_check_the_log") : t("library.import_failed_please_check_the_log"), "warn");
       return;
     }
-    ui.toast(update ? `已用 Agent 里的版本更新技能库：${f.name}` : `已加入技能库：${f.name}`, "ok");
+    ui.toast(update ? t("library.updated_from_agent", { name: f.name }) : t("library.added_named", { name: f.name }), "ok");
     await scanAgents();
     return;
   }
 
   const skill = vault.skills.find((item) => item.slug === findingSlug(f));
   if (!skill) {
-    ui.toast("技能库里找不到对应技能", "warn");
+    ui.toast(t("library.the_corresponding_skill_cannot_be_found_in_the_skill_library"), "warn");
     return;
   }
   if (op === "redistribute") {
     const result = await vault.distributeToAgents([skill.id], [f.agent], "copy");
     if (!result) {
-      ui.toast("重新分发失败，请查看日志", "warn");
+      ui.toast(t("library.redistribution_failed_please_check_the_log"), "warn");
       return;
     }
-    ui.toast(`已重新分发：${f.name}`, "ok");
+    ui.toast(t("library.redistributed", { name: f.name }), "ok");
     await scanAgents();
     return;
   }
   if (op === "remove") {
     const result = await vault.removeFromAgent([skill.id], f.agent);
     if (!result) {
-      ui.toast("取消分配失败，请查看日志", "warn");
+      ui.toast(t("library.unallocation_failed_please_check_the_log"), "warn");
       return;
     }
-    ui.toast(`已取消分配：${f.name}`, "ok");
+    ui.toast(t("library.unassigned", { name: f.name }), "ok");
     await scanAgents();
     return;
   }
@@ -856,7 +858,7 @@ const editGroup = (g: SkillGroup) => {
 
 const saveGroup = async (draft: GroupDraft) => {
   if (!draft.name.trim()) {
-    ui.toast("组合名称不能为空", "warn");
+    ui.toast(t("library.combination_name_cannot_be_empty"), "warn");
     return;
   }
   const ok = await vault.saveGroup({
@@ -870,14 +872,14 @@ const saveGroup = async (draft: GroupDraft) => {
     agents: draft.agents,
   });
   if (!ok) {
-    ui.toast("保存组合失败：名称重复或后端不可用", "warn");
+    ui.toast(t("library.failed_to_save_the_combination_duplicate_name_or_backend_is_unav"), "warn");
     return;
   }
   groupEditor.value = null;
   if (groupDetail.value) {
     groupDetail.value = vault.groups.find((item) => item.id === groupDetail.value?.id) ?? groupDetail.value;
   }
-  ui.toast("组合已保存", "ok");
+  ui.toast(t("library.portfolio_saved"), "ok");
 };
 
 const openGroup = (g: SkillGroup) => {
@@ -914,7 +916,7 @@ const persistGroupSkills = async (group: SkillGroup, skillIds: string[]): Promis
     agents: group.agents ?? [],
   });
   if (!ok) {
-    ui.toast("保存组合技能失败", "warn");
+    ui.toast(t("library.failed_to_save_combined_skills"), "warn");
     return false;
   }
   if (groupDetail.value?.id === group.id) {
@@ -932,7 +934,7 @@ const saveGroupSkills = async (skillIds: string[]) => {
       groupPicker.value = null;
       const updated = vault.groups.find((item) => item.id === group.id);
       if (updated) groupDetail.value = updated;
-      ui.toast(`已更新「${group.name}」的技能`, "ok");
+      ui.toast(t("library.group_skills_updated", { name: group.name }), "ok");
     }
   } finally {
     groupPickerBusy.value = false;
@@ -947,23 +949,23 @@ const removeGroupSkill = async (skillId: string) => {
 };
 
 const deleteGroup = async (g: SkillGroup) => {
-  if (!(await confirmAction(`删除组合「${g.name}」？技能本身不会被删除。`, {
-    title: "删除组合",
-    confirmText: "删除",
+  if (!(await confirmAction(t("library.group_delete_confirm", { name: g.name }), {
+    title: t("library.delete_group"),
+    confirmText: t("library.delete"),
     tone: "danger",
   }))) return;
   const ok = await vault.removeGroup(g.id);
-  ui.toast(ok ? `已删除组合「${g.name}」` : "删除组合失败", ok ? "ok" : "warn");
+  ui.toast(ok ? t("library.group_deleted", { name: g.name }) : t("library.deletion_combination_failed"), ok ? "ok" : "warn");
 };
 const distributeGroup = (g: SkillGroup) => {
   const ids = groupSkillIds(g);
   if (!ids.length) {
-    ui.toast("这个组合还没有技能，先双击编辑添加", "warn");
+    ui.toast(t("library.this_group_has_no_skills_yet_double_click_to_edit_and_add_some"), "warn");
     return;
   }
   const list = ids.map((id) => skills.find((s) => s.id === id)).filter((s): s is Skill => !!s && s.enabled);
   if (!list.length) {
-    ui.toast("组合里的技能都已被禁用，先启用再分发", "warn");
+    ui.toast(t("library.the_skills_in_the_combination_have_been_disabled_enable_them_fir"), "warn");
     return;
   }
   ui.openDistribute(list);
@@ -972,41 +974,41 @@ const distributeGroup = (g: SkillGroup) => {
 const applyGroupToAgents = async (g: SkillGroup) => {
   const ids = groupSkillIds(g);
   if (!ids.length) {
-    ui.toast("这个组合还没有技能", "warn");
+    ui.toast(t("library.this_combination_does_not_have_skills_yet"), "warn");
     return;
   }
   const agentIds = (g.agents || []).filter((id) => vault.agents.some((a) => a.id === id));
   if (!agentIds.length) {
-    ui.toast("这个组合没有配置默认 Agent，先编辑组合", "warn");
+    ui.toast(t("library.this_combination_does_not_have_a_default_agent_configured_edit_t"), "warn");
     return;
   }
   const enabledIds = ids.filter((id) => skills.find((s) => s.id === id)?.enabled);
   if (!enabledIds.length) {
-    ui.toast("组合里的技能都已被禁用，先启用再分发", "warn");
+    ui.toast(t("library.the_skills_in_the_combination_have_been_disabled_enable_them_fir"), "warn");
     return;
   }
   const result = await withBatchProgress(
-    "应用组合到 Agent",
+    t("library.apply_group_to_agent"),
     () => vault.distributeToAgents(enabledIds, agentIds, vault.distributeMode),
     enabledIds.length,
-    "正在分发组合技能…",
+    t("library.distributing_group_skills"),
   );
   if (!result) {
-    ui.toast(`应用失败：${serviceErrorText("后端不可用")}`, "warn");
+    ui.toast(t("library.apply_failed", { error: serviceErrorText(t("library.backend_is_unavailable")) }), "warn");
     return;
   }
   if (result.errors?.length) {
-    ui.toast(`应用有 ${result.errors.length} 个失败：${result.errors[0]?.message ?? "未知错误"}`, "warn");
+    ui.toast(t("library.apply_partial", { count: result.errors.length, error: result.errors[0]?.message ?? t("library.unknown_error") }), "warn");
     return;
   }
-  ui.toast(`已把「${g.name}」应用到 ${agentIds.length} 个 Agent`, "ok");
+  ui.toast(t("library.applied_group", { name: g.name, count: agentIds.length }), "ok");
 };
 
 const libTabs = computed(() => [
-  { id: "mine" as LibTab, label: "技能库", n: skills.length },
-  { id: "favorites" as LibTab, label: "收藏", n: nFavorite.value },
-  { id: "scan" as LibTab, label: "发现", n: pendingFindings.value.length },
-  { id: "groups" as LibTab, label: "组合", n: groups.value.length },
+  { id: "mine" as LibTab, label: t("library.tab_vault"), n: skills.length },
+  { id: "favorites" as LibTab, label: t("library.tab_favorites"), n: nFavorite.value },
+  { id: "scan" as LibTab, label: t("library.tab_scan"), n: pendingFindings.value.length },
+  { id: "groups" as LibTab, label: t("library.tab_groups"), n: groups.value.length },
 ]);
 </script>
 
@@ -1015,19 +1017,19 @@ const libTabs = computed(() => [
     <div class="lib-head">
       <div class="lib-tabs">
         <button
-          v-for="t in libTabs"
-          :key="t.id"
+          v-for="tab in libTabs"
+          :key="tab.id"
           class="lib-tab"
-          :class="{ active: skillTab === t.id }"
+          :class="{ active: skillTab === tab.id }"
           type="button"
-          :data-tip="`${t.label}：${t.n} 项`"
-          @click="skillTab = t.id"
-              :aria-label="`${t.label}：${t.n} 项`">{{ t.label }}<i>{{ t.n }}</i></button>
+          :data-tip="$t('library.tab_tip', { label: tab.label, count: tab.n })"
+          @click="skillTab = tab.id"
+              :aria-label="$t('library.tab_tip', { label: tab.label, count: tab.n })">{{ tab.label }}<i>{{ tab.n }}</i></button>
       </div>
       <button
         class="repo-path"
         type="button"
-        title="在资源管理器中打开本地仓库"
+        :title="$t('library.open_the_local_warehouse_in_the_resource_manager')"
         @click="openRepo"
       ><AppIcon name="folder" :size="11" /><span class="mono">{{ VAULT_ROOT }}</span></button>
     </div>
@@ -1045,8 +1047,8 @@ const libTabs = computed(() => [
                 ref="searchEl"
                 v-model="query"
                 class="input"
-                :placeholder="tier === 2 ? '搜索技能名称、描述或标签…' : '搜索技能…'"
-                data-tip="搜索 · 按 / 或 Ctrl+F"
+                :placeholder="tier === 2 ? $t('library.search_long') : $t('library.search_short')"
+                :data-tip="$t('library.search_press_or_ctrl_f')"
                 @keydown.esc.prevent="closeSearch"
               />
             </div>
@@ -1054,27 +1056,27 @@ const libTabs = computed(() => [
               v-if="searchOpen && tier === 2"
               class="btn sm icon-only"
               type="button"
-              title="收起搜索并清空条件"
+              :title="$t('library.collapse_search_and_clear_conditions')"
               @click="closeSearch"
-              aria-label="收起搜索并清空条件"><AppIcon name="x" :size="12" /></button>
+              :aria-label="$t('library.collapse_search_and_clear_conditions')"><AppIcon name="x" :size="12" /></button>
           </template>
 
           <button
             v-else
             class="btn icon-only"
             type="button"
-            title="搜索（按 / 或 Ctrl+F）"
+            :title="$t('library.search_press_or_ctrl_f_2')"
             @click.stop="openSearch"
-              aria-label="搜索（按 / 或 Ctrl+F）"><AppIcon name="search" :size="14" /></button>
+              :aria-label="$t('library.search_press_or_ctrl_f_2')"><AppIcon name="search" :size="14" /></button>
 
           <div class="pop-wrap">
               <button
                 class="btn"
                 :class="[{ active: filterOpen }, tier === 2 ? 'icon-only' : '']"
                 type="button"
-                :title="`筛选与排序：当前 ${filterLabel}`"
+                :title="$t('library.filter_sort_title', { label: filterLabel })"
                 @click.stop="toggleFilter"
-              :aria-label="`筛选与排序：当前 ${filterLabel}`">
+              :aria-label="$t('library.filter_sort_title', { label: filterLabel })">
                 <AppIcon name="filter" :size="13" />
                 <span v-if="tier === 1" class="nowrap">{{ filterLabel }}</span>
                 <AppIcon v-if="tier === 1" name="chevronDown" :size="10" />
@@ -1082,7 +1084,7 @@ const libTabs = computed(() => [
 
               <div v-if="filterOpen" class="lib-pop" @click.stop>
                 <div class="lib-pop-group">
-                  <div class="lib-pop-label">筛选</div>
+                  <div class="lib-pop-label">{{ $t("library.filter") }}</div>
                   <LibraryFilterChips
                     v-if="skillTab === 'mine'"
                     :items="repoFilters"
@@ -1090,34 +1092,34 @@ const libTabs = computed(() => [
                     @select="pickFilter"
                   />
                   <div v-else class="lib-pop-row lib-fav-scope">
-                    <AppIcon name="star" :size="11" /> 只显示已收藏的技能 · {{ nFavorite }}
+                    <AppIcon name="star" :size="11" /> {{ $t("library.favorites_only", { count: nFavorite }) }}
                   </div>
                   <div class="lib-pop-row lib-tag-filter">
-                    <span class="muted">标签</span>
-                    <select v-model="tagFilter" class="input lib-tag-select" aria-label="按标签筛选">
-                      <option value="all">全部标签</option>
-                      <option v-for="t in tagOptions" :key="t" :value="t">{{ t }}</option>
+                    <span class="muted">{{ $t("library.tag") }}</span>
+                    <select v-model="tagFilter" class="input lib-tag-select" :aria-label="$t('library.filter_by_label')">
+                      <option value="all">{{ $t("library.all_tags") }}</option>
+                      <option v-for="tag in tagOptions" :key="tag" :value="tag">{{ tag }}</option>
                     </select>
                   </div>
                 </div>
 
                 <div class="lib-pop-group">
-                  <div class="lib-pop-label">视图与排序</div>
+                  <div class="lib-pop-label">{{ $t("library.view_and_sort") }}</div>
                   <div class="lib-pop-row">
                     <select v-model="sortBy" class="input lib-sort">
-                      <option value="name">名称</option>
-                      <option value="updated">更新时间</option>
-                      <option value="source">来源</option>
-                      <option value="agents">分发数</option>
+                      <option value="name">{{ $t("library.name") }}</option>
+                      <option value="updated">{{ $t("library.update_time") }}</option>
+                      <option value="source">{{ $t("library.source") }}</option>
+                      <option value="agents">{{ $t("library.number_of_distributions") }}</option>
                     </select>
                     <button class="btn sm sort-dir" :class="sortDir" type="button" @click="toggleSortDir">
-                      <AppIcon name="chevronDown" :size="11" /> {{ sortDir === "asc" ? "正序" : "倒序" }}
+                      <AppIcon name="chevronDown" :size="11" /> {{ sortDir === "asc" ? $t("library.sort_asc") : $t("library.sort_desc") }}
                     </button>
                   </div>
                   <div class="lib-pop-row">
-                    <button class="chip ghost-chip" type="button" @click="selectAll">全选</button>
-                    <button class="chip ghost-chip" type="button" :disabled="!checkedCount" @click="selectNone">全不选</button>
-                    <span class="sel-count" :class="{ zero: !checkedCount }">已选 {{ checkedCount }}</span>
+                    <button class="chip ghost-chip" type="button" @click="selectAll">{{ $t("library.select_all") }}</button>
+                    <button class="chip ghost-chip" type="button" :disabled="!checkedCount" @click="selectNone">{{ $t("library.unselect_all") }}</button>
+                    <span class="sel-count" :class="{ zero: !checkedCount }">{{ $t("library.selected_count", { count: checkedCount }) }}</span>
                   </div>
                 </div>
               </div>
@@ -1125,31 +1127,31 @@ const libTabs = computed(() => [
 
             <div class="grow"></div>
 
-            <span v-if="checkedCount" class="sel-count">已选 {{ checkedCount }}</span>
+            <span v-if="checkedCount" class="sel-count">{{ $t("library.selected_count", { count: checkedCount }) }}</span>
 
-            <div class="seg lib-view-switch" role="group" aria-label="视图切换">
+            <div class="seg lib-view-switch" role="group" :aria-label="$t('library.view_switching')">
               <button
                 type="button"
-                :title="autoGrid ? '页面较窄，自动使用卡片视图' : '列表视图：信息更紧凑'"
+                :title="autoGrid ? $t('library.auto_grid_hint') : $t('library.list_view_hint')"
                 :class="{ active: effectiveViewMode === 'list' }"
                 :disabled="autoGrid"
                 @click="viewMode = 'list'"
-                aria-label="列表视图：信息更紧凑"><AppIcon name="list" :size="12" /></button>
+                :aria-label="$t('library.list_view_information_is_more_compact')"><AppIcon name="list" :size="12" /></button>
               <button
                 type="button"
-                title="卡片视图"
+                :title="$t('library.card_view')"
                 :class="{ active: effectiveViewMode === 'grid' }"
                 @click="viewMode = 'grid'"
-                aria-label="卡片视图"><AppIcon name="grid" :size="12" /></button>
+                :aria-label="$t('library.card_view')"><AppIcon name="grid" :size="12" /></button>
             </div>
 
             <button
               class="btn primary"
               type="button"
               :disabled="!distributableCheckedCount"
-              :title="distributableCheckedCount ? '分发已选技能' : '选中的技能都已被禁用'"
+              :title="distributableCheckedCount ? $t('library.distribute_hint') : $t('library.distribute_disabled_hint')"
               @click="distributeSelected"
-            ><AppIcon name="distribute" :size="14" /> 分发{{ distributableCheckedCount ? ` ${distributableCheckedCount}` : "" }}</button>
+            ><AppIcon name="distribute" :size="14" /> {{ $t("library.distribute_skill") }}{{ distributableCheckedCount ? ` ${distributableCheckedCount}` : "" }}</button>
 
             <template v-if="tier === 1">
               <button
@@ -1159,18 +1161,18 @@ const libTabs = computed(() => [
                 @click="openURLInstall"
               >
                 <AppIcon name="link" :size="14" />
-                {{ urlInstalling ? "安装中…" : "网址安装" }}
+                {{ urlInstalling ? $t("library.installing") : $t("library.url_install") }}
                 <span v-if="urlStatus?.kind === 'error' && !urlInstalling" class="url-error-dot" />
               </button>
-              <button class="btn" type="button" title="从市场、网址、压缩包或本地目录导入" @click="importSkills">
-                <AppIcon name="upload" :size="14" /> 导入
+              <button class="btn" type="button" :title="$t('library.import_from_the_market_url_compressed_package_or_local_directory')" @click="importSkills">
+                <AppIcon name="upload" :size="14" /> {{ $t("library.import") }}
               </button>
-              <button class="btn" type="button" :disabled="refreshing" :title="checkingUpdates ? '正在检查市场更新…' : '重新扫描本机 Agent 并检查更新'" @click="refresh" aria-label="重新扫描本机 Agent">
+              <button class="btn" type="button" :disabled="refreshing" :title="checkingUpdates ? $t('library.checking_updates') : $t('library.rescan_hint')" @click="refresh" :aria-label="$t('library.rescan_the_local_agent')">
                 <span :class="refreshing ? 'spin' : ''"><AppIcon name="refresh" :size="14" /></span>
-                {{ refreshing ? "刷新中…" : "刷新" }}
+                {{ refreshing ? $t("library.refreshing") : $t("library.refresh") }}
               </button>
-              <button class="btn" type="button" :disabled="!checkedCount" title="打包已选技能为 .zip" @click="exportSelected">
-                <AppIcon name="download" :size="14" /> 导出{{ checkedCount ? ` ${checkedCount}` : "" }}
+              <button class="btn" type="button" :disabled="!checkedCount" :title="$t('library.package_the_selected_skills_into_zip')" @click="exportSelected">
+                <AppIcon name="download" :size="14" /> {{ $t("library.export") }}{{ checkedCount ? ` ${checkedCount}` : "" }}
               </button>
             </template>
 
@@ -1187,10 +1189,10 @@ const libTabs = computed(() => [
                   <AppIcon v-else name="link" :size="14" />
                   <span v-if="urlStatus?.kind === 'error' && !urlInstalling" class="url-error-dot" />
                 </button>
-                <button class="btn icon-only" type="button" title="从市场、网址、压缩包或本地目录导入" @click="importSkills" aria-label="从市场、网址、压缩包或本地目录导入">
+                <button class="btn icon-only" type="button" :title="$t('library.import_from_the_market_url_compressed_package_or_local_directory')" @click="importSkills" :aria-label="$t('library.import_from_the_market_url_compressed_package_or_local_directory')">
                   <AppIcon name="upload" :size="14" />
                 </button>
-                <button class="btn icon-only" type="button" :disabled="refreshing" :title="checkingUpdates ? '正在检查市场更新…' : '重新扫描本机 Agent 并检查更新'" @click="refresh" aria-label="重新扫描本机 Agent">
+                <button class="btn icon-only" type="button" :disabled="refreshing" :title="checkingUpdates ? $t('library.checking_updates') : $t('library.rescan_hint')" @click="refresh" :aria-label="$t('library.rescan_the_local_agent')">
                   <span :class="refreshing ? 'spin' : ''"><AppIcon name="refresh" :size="14" /></span>
                 </button>
               </template>
@@ -1199,9 +1201,9 @@ const libTabs = computed(() => [
                 class="btn icon-only"
                 type="button"
                 :disabled="!checkedCount"
-                title="打包已选技能为 .zip"
+                :title="$t('library.package_the_selected_skills_into_zip')"
                 @click="exportSelected"
-              aria-label="打包已选技能为 .zip"><AppIcon name="download" :size="14" /></button>
+              :aria-label="$t('library.package_the_selected_skills_into_zip')"><AppIcon name="download" :size="14" /></button>
             </template>
         </div>
 
@@ -1210,31 +1212,31 @@ const libTabs = computed(() => [
         <div class="lib-row lib-row-1">
           <div class="input-wrap lib-search">
             <AppIcon name="search" :size="14" />
-            <input v-model="query" class="input" placeholder="搜索技能名称、描述或标签…" />
+            <input v-model="query" class="input" :placeholder="$t('library.search_skill_name_description_or_label')" />
           </div>
           <div class="grow"></div>
-          <div class="seg lib-view-switch" role="group" aria-label="视图切换">
+          <div class="seg lib-view-switch" role="group" :aria-label="$t('library.view_switching')">
             <button
               type="button"
-              :title="autoGrid ? '页面较窄，自动使用卡片视图' : '列表视图：信息更紧凑'"
+              :title="autoGrid ? $t('library.auto_grid_hint') : $t('library.list_view_hint')"
               :class="{ active: effectiveViewMode === 'list' }"
               :disabled="autoGrid"
               @click="viewMode = 'list'"
-              aria-label="列表视图：信息更紧凑"><AppIcon name="list" :size="12" /></button>
+              :aria-label="$t('library.list_view_information_is_more_compact')"><AppIcon name="list" :size="12" /></button>
             <button
               type="button"
-              title="卡片视图"
+              :title="$t('library.card_view')"
               :class="{ active: effectiveViewMode === 'grid' }"
               @click="viewMode = 'grid'"
-              aria-label="卡片视图"><AppIcon name="grid" :size="12" /></button>
+              :aria-label="$t('library.card_view')"><AppIcon name="grid" :size="12" /></button>
           </div>
           <button
             class="btn primary lg"
             type="button"
-            :title="distributableCheckedCount ? '分发已选技能到 Agent、项目或目录' : '选中的技能都已被禁用'"
+            :title="distributableCheckedCount ? $t('library.distribute_hint') : $t('library.distribute_disabled_hint')"
             :disabled="!distributableCheckedCount"
             @click="distributeSelected"
-          ><AppIcon name="distribute" :size="15" /> 分发{{ distributableCheckedCount ? ` ${distributableCheckedCount}` : "" }}</button>
+          ><AppIcon name="distribute" :size="15" /> {{ $t("library.distribute_skill") }}{{ distributableCheckedCount ? ` ${distributableCheckedCount}` : "" }}</button>
           <button
             class="btn url-install-btn"
             type="button"
@@ -1242,32 +1244,32 @@ const libTabs = computed(() => [
             @click="openURLInstall"
           >
             <AppIcon name="link" :size="14" />
-            {{ urlInstalling ? "安装中…" : "网址安装" }}
+            {{ urlInstalling ? $t("library.installing") : $t("library.url_install") }}
             <span v-if="urlStatus?.kind === 'error' && !urlInstalling" class="url-error-dot" />
           </button>
           <button
             class="btn"
             type="button"
-            title="从市场、网址、压缩包或本地目录导入"
+            :title="$t('library.import_from_the_market_url_compressed_package_or_local_directory')"
             @click="importSkills"
-          ><AppIcon name="upload" :size="14" /> 导入</button>
+          ><AppIcon name="upload" :size="14" /> {{ $t("library.import") }}</button>
           <button
             class="btn"
             type="button"
-            title="重新扫描本机 Agent，并检查市场更新"
+            :title="$t('library.rescan_the_local_agent_and_check_for_market_updates')"
             :disabled="refreshing"
             @click="refresh"
-              aria-label="重新扫描本机 Agent，并检查市场更新">
+              :aria-label="$t('library.rescan_the_local_agent_and_check_for_market_updates')">
             <span :class="refreshing ? 'spin' : ''"><AppIcon name="refresh" :size="14" /></span>
-            {{ refreshing ? "刷新中…" : "刷新" }}
+            {{ refreshing ? $t("library.refreshing") : $t("library.refresh") }}
           </button>
           <button
             class="btn"
             type="button"
-            title="打包已选技能为 .zip"
+            :title="$t('library.package_the_selected_skills_into_zip')"
             :disabled="!checkedCount"
             @click="exportSelected"
-          ><AppIcon name="download" :size="14" /> 导出{{ checkedCount ? ` ${checkedCount}` : "" }}</button>
+          ><AppIcon name="download" :size="14" /> {{ $t("library.export") }}{{ checkedCount ? ` ${checkedCount}` : "" }}</button>
         </div>
         </template>
 
@@ -1280,47 +1282,47 @@ const libTabs = computed(() => [
             @select="filter = $event"
           />
           <span v-else class="lib-fav-scope">
-            <AppIcon name="star" :size="12" /> 只显示已收藏的技能 · {{ nFavorite }}
+            <AppIcon name="star" :size="12" /> {{ $t("library.favorites_only", { count: nFavorite }) }}
           </span>
           <select
             v-if="tier !== 0 && skillTab === 'mine'"
             v-model="filter"
             class="input lib-filter-select"
-            title="筛选技能"
-            aria-label="筛选技能"
+            :title="$t('library.filter_skills')"
+            :aria-label="$t('library.filter_skills')"
           >
-            <option v-for="f in repoFilters" :key="f.id" :value="f.id">{{ translateText(f.label) }} · {{ f.n }}</option>
+            <option v-for="f in repoFilters" :key="f.id" :value="f.id">{{ f.label }} · {{ f.n }}</option>
           </select>
           <div class="grow"></div>
           <div class="lib-right">
-            <select v-model="sortBy" class="input lib-sort" title="排序字段">
-              <option value="name">名称</option>
-              <option value="updated">更新时间</option>
-              <option value="source">来源</option>
-              <option value="agents">分发数</option>
+            <select v-model="sortBy" class="input lib-sort" :title="$t('library.sort_field')">
+              <option value="name">{{ $t("library.name") }}</option>
+              <option value="updated">{{ $t("library.update_time") }}</option>
+              <option value="source">{{ $t("library.source") }}</option>
+              <option value="agents">{{ $t("library.number_of_distributions") }}</option>
             </select>
             <button
               class="btn sm sort-dir"
               :class="sortDir"
               type="button"
-              title="切换正序 / 倒序"
+              :title="$t('library.switch_forward_reverse_order')"
               @click="toggleSortDir"
-              aria-label="切换正序 / 倒序"><AppIcon name="chevronDown" :size="11" /> {{ sortDir === "asc" ? "正序" : "倒序" }}</button>
+              :aria-label="$t('library.switch_forward_reverse_order')"><AppIcon name="chevronDown" :size="11" /> {{ sortDir === "asc" ? $t("library.sort_asc") : $t("library.sort_desc") }}</button>
             <span class="lib-divider"></span>
             <button
               class="chip ghost-chip"
               type="button"
-              title="全选当前筛选结果"
+              :title="$t('library.select_all_current_filter_results')"
               @click="selectAll"
-            >全选</button>
+            >{{ $t("library.select_all") }}</button>
             <button
               class="chip ghost-chip"
               type="button"
-              title="清空选择"
+              :title="$t('library.clear_selections')"
               :disabled="!checkedCount"
               @click="selectNone"
-            >全不选</button>
-            <span class="sel-count" :class="{ zero: !checkedCount }">已选 {{ checkedCount }}</span>
+            >{{ $t("library.unselect_all") }}</button>
+            <span class="sel-count" :class="{ zero: !checkedCount }">{{ $t("library.selected_count", { count: checkedCount }) }}</span>
           </div>
         </div>
       </div>
@@ -1330,14 +1332,14 @@ const libTabs = computed(() => [
           <!-- 后端还没读完时先提示正在加载，避免一闪而过的「没有匹配」 -->
           <div v-if="!vault.backendLoaded" class="lib-loading">
             <span class="spin"><AppIcon name="refresh" :size="16" /></span>
-            <span>正在读取技能库…</span>
+            <span>{{ $t("library.reading_the_skill_vault") }}</span>
           </div>
 
           <EmptyState
             v-else-if="!visibleSkills.length"
             icon="search"
-            title="没有匹配的技能"
-            desc="试试其他关键词，或清空筛选条件。"
+            :title="$t('library.no_matching_skills')"
+            :desc="$t('library.empty_search_desc')"
           />
 
           <div v-else-if="effectiveViewMode === 'grid'" class="lib-grid">
@@ -1361,13 +1363,13 @@ const libTabs = computed(() => [
               @toggle-agent="toggleAgent(s, $event)"
             />
             <button v-if="remainingSkills" class="btn sm load-more" type="button" @click="loadMore">
-              显示更多（剩余 {{ remainingSkills }} 个）
+              {{ $t("library.show_more", { count: remainingSkills }) }}
             </button>
           </div>
 
           <div v-else class="rows">
             <div class="table-head">
-              <span class="c-idx">#</span><span></span><span></span><span>技能</span><span class="c-status">状态</span><span class="c-source">来源</span><span class="c-agents">分发</span><span class="c-time th-time">更新</span><span class="th-actions">操作</span>
+              <span class="c-idx">#</span><span></span><span></span><span>{{ $t("library.skills") }}</span><span class="c-status">{{ $t("library.status") }}</span><span class="c-source">{{ $t("library.source") }}</span><span class="c-agents">{{ $t("library.distribute") }}</span><span class="c-time th-time">{{ $t("library.update") }}</span><span class="th-actions">{{ $t("library.actions") }}</span>
             </div>
             <SkillRow
               v-for="(s, i) in displayedSkills"
@@ -1388,7 +1390,7 @@ const libTabs = computed(() => [
               @distribute="ui.openDistribute([s])"
             />
             <button v-if="remainingSkills" class="btn sm load-more rows-more" type="button" @click="loadMore">
-              显示更多（剩余 {{ remainingSkills }} 个）
+              {{ $t("library.show_more", { count: remainingSkills }) }}
             </button>
           </div>
         </div>

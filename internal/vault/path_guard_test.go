@@ -69,6 +69,25 @@ func TestConfigSnapshotIsIsolated(t *testing.T) {
 	}
 }
 
+func TestSaveConfigRejectsInsecureUpdateSources(t *testing.T) {
+	paths := appdir.At(t.TempDir())
+	svc := NewService()
+	if err := svc.startupAt(paths); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.ServiceShutdown()
+
+	cases := []ipc.AppConfigDTO{
+		{UpdateMirrors: []string{"http://example.com/release"}},
+		{UpdateManifests: []string{"ftp://example.com/latest.json"}},
+	}
+	for _, req := range cases {
+		if _, err := svc.SaveConfig(req); err == nil {
+			t.Fatalf("insecure update source was accepted: %+v", req)
+		}
+	}
+}
+
 func TestSaveConfigRejectsUnsafePromptRoot(t *testing.T) {
 	home := t.TempDir()
 	paths := appdir.At(home)

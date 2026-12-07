@@ -6,11 +6,11 @@
 2. GitHub 加速前缀
 3. 自定义更新清单
 
-单个请求超时 10 秒，整体最长 20 秒。
+单个请求超时 10 秒，整体最长 20 秒。更新安装包下载后会校验 SHA-256：GitHub API 自动读取 Release 里的 `SHA256SUMS.txt`，Atom 兜底按发布约定拼出同一地址；校验不通过时不会保存或运行安装包。自定义清单也可以直接提供 `checksumUrl` 或 `sha256`。更新源、加速前缀与校验地址都只接受 HTTPS（本机测试地址除外）。
 
 ## GitHub 仓库
 
-在「设置 → 关于 → 更新仓库」填写：
+官方安装包默认使用 `oscar-wang-xin/xin-skill-vault`。需要覆盖时，编辑 `~/.xin-skill-vault/config.json` 的 `updateRepo`：
 
 ```text
 owner/repo
@@ -24,7 +24,7 @@ oscar-wang-xin/xin-skill-vault
 
 ## GitHub 加速前缀
 
-每行一个前缀。程序会把它拼在 GitHub API 地址前面：
+编辑 `~/.xin-skill-vault/config.json` 的 `updateMirrors`，每行一个前缀。程序会把它拼在 GitHub API 地址前面：
 
 ```text
 https://ghfast.top/
@@ -41,7 +41,7 @@ https://proxy.example/{url}
 
 ## 自定义更新清单
 
-自定义源适合放在 Gitee、对象存储或自己的服务器。返回 JSON：
+自定义源适合放在 Gitee、对象存储或自己的服务器。把地址写进 `~/.xin-skill-vault/config.json` 的 `updateManifests`（数组，每项一个地址）。返回 JSON：
 
 ```json
 {
@@ -50,6 +50,8 @@ https://proxy.example/{url}
   "downloadUrl": "https://example.com/xinskillvault-0.2.0-setup.exe",
   "assetName": "xinskillvault-0.2.0-setup.exe",
   "assetSize": 12345678,
+  "checksumUrl": "https://example.com/releases/v0.2.0/SHA256SUMS.txt",
+  "sha256": "可选：直接写 64 位十六进制摘要",
   "notes": "本次更新内容",
   "publishedAt": "2026-11-28T00:00:00Z"
 }
@@ -87,7 +89,7 @@ python -m http.server 8000 --directory /tmp
 }
 ```
 
-把清单地址填进「自定义更新清单」，检查更新后点击「下载更新」即可验证下载。假包不应当点击「运行安装包」。
+把清单地址填进 `updateManifests`，检查更新后点击「下载更新」即可验证下载。假包不应当点击「运行安装包」。
 
 ## 最低要求
 

@@ -13,9 +13,9 @@
 同步版本：
 
 ```bash
-python dev/tools/sync-version.py 0.2.7
+python dev/tools/sync-version.py 0.5.0
 cd frontend
-npm version 0.2.7 --no-git-tag-version
+npm version 0.5.0 --no-git-tag-version
 cd ..
 
 # 更新 Windows/macOS/iOS 构建资源里的版本号
@@ -58,10 +58,10 @@ npm run build
 ```bash
 wails3 task build
 
-PATH="/c/Program Files (x86)/NSIS:$PATH" wails3 task package INSTALL_SCOPE=user
+bash dev/tools/package-official.sh INSTALL_SCOPE=user
 cp bin/xinskillvault-amd64-installer.exe bin/xinskillvault-<version>-user-setup.exe
 
-PATH="/c/Program Files (x86)/NSIS:$PATH" wails3 task package
+bash dev/tools/package-official.sh
 cp bin/xinskillvault-amd64-installer.exe bin/xinskillvault-<version>-system-setup.exe
 ```
 
@@ -109,7 +109,7 @@ sha256sum \
   > SHA256SUMS.txt
 ```
 
-把 `SHA256SUMS.txt` 附在发布说明中。所有平台产物均未签名；发布说明必须明确提示：
+把 `SHA256SUMS.txt` 作为 Release 附件上传（客户端更新会下载它校验安装包；只写在发布说明正文里不够）。所有平台产物均未签名；发布说明必须明确提示：
 
 > 安装包未做代码签名，Windows SmartScreen 可能提示未知发布者；macOS Gatekeeper 可能拦截首次启动。请核对来源和 SHA-256。
 
@@ -119,8 +119,8 @@ sha256sum \
 
 ```bash
 git add .
-git commit -m "release: v0.2.7"
-git tag -a v0.2.7 -m "Xin Skill Vault v0.2.7"
+git commit -m "release: v0.5.0"
+git tag -a v0.5.0 -m "Xin Skill Vault v0.5.0"
 ```
 
 远程推送和 Release 创建由维护者确认后执行，不在构建脚本中自动完成。

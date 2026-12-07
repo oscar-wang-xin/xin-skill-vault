@@ -5,28 +5,29 @@
  */
 import { computed, ref, type ComputedRef } from "vue";
 
+import { t } from "@/i18n";
 import type { AgentDirEntry } from "@/services/vault";
 
 export type EntrySort = "name" | "status" | "size" | "path";
 export type VaultFilter = "all" | "managed" | "unmanaged";
 export type LinkFilter = "all" | "linked" | "unlinked" | "invalid";
 
-export const ENTRY_SORT_OPTIONS: { value: EntrySort; label: string }[] = [
-  { value: "name", label: "名称" },
-  { value: "status", label: "状态" },
-  { value: "size", label: "大小" },
-  { value: "path", label: "路径" },
+export const entrySortOptions = (): { value: EntrySort; label: string }[] => [
+  { value: "name", label: t("agents.sort_name") },
+  { value: "status", label: t("agents.sort_status") },
+  { value: "size", label: t("agents.sort_size") },
+  { value: "path", label: t("agents.sort_path") },
 ];
 
 const nameCollator = new Intl.Collator("zh-Hans-CN", { numeric: true, sensitivity: "base" });
 
-export const entryVaultLabel = (entry: AgentDirEntry) => (entry.managed ? "已入库" : "未入库");
+export const entryVaultLabel = (entry: AgentDirEntry) => (entry.managed ? t("agents.vault_managed") : t("agents.vault_unmanaged"));
 export const entryVaultClass = (entry: AgentDirEntry) => (entry.managed ? "success" : "outline");
 
 export const entryLinkLabel = (entry: AgentDirEntry) => {
-  if (entry.status === "invalid") return "无效链接";
-  if (entry.status === "foreign-link") return "非技能库链接";
-  return entry.linked ? "已链接" : "未连接";
+  if (entry.status === "invalid") return t("agents.link_invalid");
+  if (entry.status === "foreign-link") return t("agents.link_foreign");
+  return entry.linked ? t("agents.link_linked") : t("agents.link_unlinked");
 };
 
 export const entryLinkClass = (entry: AgentDirEntry) => {

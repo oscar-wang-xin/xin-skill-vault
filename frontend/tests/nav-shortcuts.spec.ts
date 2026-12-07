@@ -23,7 +23,7 @@ const buildMap = () => {
 describe("navigation shortcuts", () => {
   it("exposes a second key for every navigable route", () => {
     const map = buildMap();
-    const navigable = routes.filter((r) => r.meta?.title && !r.meta?.hidden);
+    const navigable = routes.filter((r) => r.meta?.titleKey && !r.meta?.hidden);
     expect(map.size).toBe(navigable.length);
   });
 

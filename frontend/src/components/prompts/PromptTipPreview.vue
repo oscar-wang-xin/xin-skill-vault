@@ -1,13 +1,15 @@
 <script setup lang="ts">
+
 /**
  * 技巧预览图弹窗。
  *
  * 清单里的 preview 既可能是图片地址，也可能是内联 SVG 源码，
  * 所以按传入的 kind 分别渲染：svg 用 v-html，url 用 <img>。
  */
-import { computed, watch } from "vue";
+import { computed, ref, watch } from "vue";
 
 import AppIcon from "@/components/AppIcon.vue";
+import { useFocusTrap } from "@/composables/useFocusTrap";
 import type { PromptTipDTO } from "@/services/vault";
 
 const props = defineProps<{
@@ -17,6 +19,8 @@ const props = defineProps<{
 const emit = defineEmits<{ close: [] }>();
 
 const open = computed(() => !!props.tip && props.kind !== "");
+const modalEl = ref<HTMLElement | null>(null);
+useFocusTrap(open, modalEl);
 const svg = computed(() => (props.kind === "svg" ? (props.tip?.preview || "") : ""));
 const url = computed(() => (props.kind === "url" ? (props.tip?.preview || "").trim() : ""));
 
@@ -41,17 +45,17 @@ const onBackdrop = () => {
 <template>
   <Teleport to="body">
     <div v-if="open && tip" class="overlay tip-preview-overlay" @click.self="onBackdrop">
-      <div class="modal tip-preview" role="dialog" aria-modal="true" :aria-label="`${tip.title} 预览图`">
+      <div ref="modalEl" tabindex="-1" class="modal tip-preview" role="dialog" aria-modal="true" :aria-label="$t('prompts.preview_aria', { title: tip.title })">
         <header class="tp-head">
           <b>{{ tip.title }}</b>
-          <button class="btn sm tp-close" type="button" data-tip="关闭预览图（Esc）" @click="close">
+          <button class="btn sm tp-close" type="button" :data-tip="$t('prompts.close_preview_esc')" @click="close">
             <AppIcon name="x" :size="13" />
-            <span>关闭</span>
+            <span>{{ $t("prompts.close") }}</span>
           </button>
         </header>
         <div class="tp-body">
           <div v-if="kind === 'svg'" class="tp-svg" v-html="svg"></div>
-          <img v-else :src="url" :alt="`${tip.title} 预览图`" />
+          <img v-else :src="url" :alt="$t('prompts.preview_aria', { title: tip.title })" />
         </div>
       </div>
     </div>

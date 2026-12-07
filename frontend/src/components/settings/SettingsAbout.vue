@@ -1,19 +1,20 @@
 <script setup lang="ts">
+
 import { inject } from "vue";
 import type { SettingsContext } from "./context";
 import AppIcon from "@/components/AppIcon.vue";
-const { APP_META, brand, settings, releaseURL, updateNote, hasUpdateSource, checking, updateInfo, downloading, downloaded, checkUpdate, downloadUpdate, runDownloadedUpdate, openGiteeMirror, openDonate, save } = inject<SettingsContext>("settingsCtx")!;
+const { APP_META, brand, releaseURL, updateNote, hasUpdateSource, checking, updateInfo, downloading, downloaded, checkUpdate, downloadUpdate, runDownloadedUpdate, openGiteeMirror, openDonate } = inject<SettingsContext>("settingsCtx")!;
 </script>
 
 <template>
-          <h2>关于</h2>
-          <p>版本、项目与支持作者。</p>
+          <h2>{{ $t("settings.about") }}</h2>
+          <p>{{ $t("settings.version_project_and_supporting_author") }}</p>
 
           <div class="about-hero">
             <span class="about-logo" v-html="brand"></span>
             <div class="about-copy">
               <div class="about-name">{{ APP_META.name }}</div>
-              <p class="about-tagline">{{ APP_META.tagline }}</p>
+              <p class="about-tagline">{{ $t("settings.tagline") }}</p>
               <div class="about-badges">
                 <span class="badge accent">v{{ APP_META.version }}</span>
                 <span class="badge outline">{{ APP_META.license }}</span>
@@ -22,90 +23,57 @@ const { APP_META, brand, settings, releaseURL, updateNote, hasUpdateSource, chec
           </div>
 
           <div class="set-group">
-            <h3>版本</h3>
+            <h3>{{ $t("settings.version") }}</h3>
             <div class="set-row">
-              <div class="sr-text"><b>当前版本</b><span>v{{ APP_META.version }}</span></div>
+              <div class="sr-text"><b>{{ $t("settings.current_version") }}</b><span>v{{ APP_META.version }}</span></div>
               <div class="sr-ctl">
-                <a v-if="releaseURL" class="btn sm about-link" :href="releaseURL" target="_blank" rel="noreferrer" data-tip="查看历史版本与更新说明">
-                  <AppIcon name="external" :size="13" /> 更新日志
+                <a v-if="releaseURL" class="btn sm about-link" :href="releaseURL" target="_blank" rel="noreferrer" :data-tip="$t('settings.view_version_history_and_update_notes')">
+                  <AppIcon name="external" :size="13" /> {{ $t("settings.update_log") }}
                 </a>
               </div>
             </div>
             <div class="set-row">
               <div class="sr-text">
-                <b>更新仓库</b>
-                <span>填写 GitHub 的 owner/repo；留空则使用构建时配置</span>
-              </div>
-              <div class="sr-ctl">
-                <input
-                  v-model="settings.updateRepo"
-                  class="input mono update-repo"
-                  placeholder="owner/repo"
-                  aria-label="更新仓库"
-                  @change="save('已保存 · 更新仓库')"
-                />
-              </div>
-            </div>
-            <div class="set-row">
-              <div class="sr-text">
-                <b>GitHub 加速前缀</b>
-                <span>每行一个；会自动拼在 GitHub API 前面，例如 https://ghfast.top/</span>
-              </div>
-              <div class="sr-ctl sr-ctl-textarea">
-                <textarea v-model="settings.updateMirrors" class="input mono update-lines" rows="3" placeholder="https://ghfast.top/" @change="save('已保存 · GitHub 加速前缀')"></textarea>
-              </div>
-            </div>
-            <div class="set-row">
-              <div class="sr-text">
-                <b>自定义更新清单</b>
-                <span>每行一个 JSON 地址；国内可放 Gitee / 自己的服务器</span>
-              </div>
-              <div class="sr-ctl sr-ctl-textarea">
-                <textarea v-model="settings.updateManifests" class="input mono update-lines" rows="3" placeholder="https://example.com/xin-skill-vault-update.json" @change="save('已保存 · 自定义更新清单')"></textarea>
-              </div>
-            </div>
-            <div class="set-row">
-              <div class="sr-text">
-                <b>检查更新</b>
+                <b>{{ $t("settings.check_for_updates") }}</b>
                 <span>{{ updateNote }}</span>
               </div>
               <div class="sr-ctl">
-                <button class="btn sm" type="button" :disabled="checking || !hasUpdateSource" :data-tip="hasUpdateSource ? '按顺序检查更新源' : '先填写更新仓库、加速前缀或自定义清单'" @click="checkUpdate">
+                <button class="btn sm" type="button" :disabled="checking || !hasUpdateSource" :data-tip="$t('settings.check_for_a_new_version')" @click="checkUpdate">
                   <span v-if="checking" class="about-spin"><AppIcon name="refresh" :size="13" /></span>
                   <AppIcon v-else name="download" :size="13" />
-                  {{ checking ? "检查中…" : "检查更新" }}
+                  {{ checking ? $t("settings.checking") : $t("settings.check_updates") }}
                 </button>
-                <button class="btn sm" type="button" data-tip="用系统默认浏览器打开 Gitee 国内镜像" @click="openGiteeMirror">
-                  <AppIcon name="external" :size="13" /> Gitee 镜像
+                <button class="btn sm" type="button" :data-tip="$t('settings.open_the_gitee_domestic_image_with_the_system_default_browser')" @click="openGiteeMirror">
+                  <AppIcon name="external" :size="13" /> {{ $t("settings.gitee_image") }}
                 </button>
               </div>
             </div>
             <div v-if="updateInfo?.hasUpdate" class="set-row">
               <div class="sr-text">
-                <b>更新包</b>
-                <span v-if="updateInfo.downloadUrl">已找到 {{ updateInfo.assetName || "安装包" }}，可下载后运行</span>
-                <span v-else>当前更新源没有提供直接安装包，请打开 Release 页面手动下载</span>
+                <b>{{ $t("settings.update_package") }}</b>
+                <span v-if="updateInfo.downloadUrl">{{ $t("settings.found_package", { name: updateInfo.assetName || $t("settings.installer_package") }) }}</span>
+                <span v-else>{{ $t("settings.the_current_update_source_does_not_provide_a_direct_installation") }}</span>
               </div>
               <div class="sr-ctl">
-                <button v-if="updateInfo.downloadUrl" class="btn sm" type="button" :disabled="downloading" data-tip="下载 Windows 安装包" @click="downloadUpdate">
+                <button v-if="updateInfo.downloadUrl" class="btn sm" type="button" :disabled="downloading" :data-tip="$t('settings.download_the_windows_installation_package')" @click="downloadUpdate">
                   <span v-if="downloading" class="about-spin"><AppIcon name="refresh" :size="13" /></span>
                   <AppIcon v-else name="download" :size="13" />
-                  {{ downloading ? "下载中…" : "下载更新" }}
+                  {{ downloading ? $t("settings.downloading") : $t("settings.download_update") }}
                 </button>
-                <button v-if="downloaded" class="btn sm" type="button" data-tip="运行已下载的安装包" @click="runDownloadedUpdate">
-                  <AppIcon name="play" :size="13" /> 运行安装包
+                <button v-if="downloaded" class="btn sm" type="button" :data-tip="$t('settings.run_the_downloaded_installation_package')" @click="runDownloadedUpdate">
+                  <AppIcon name="play" :size="13" /> {{ $t("settings.run_the_installation_package") }}
                 </button>
               </div>
             </div>
           </div>
 
           <div class="set-group">
-            <h3>支持</h3>
+            <h3>{{ $t("settings.support") }}</h3>
             <div class="set-row">
-              <div class="sr-text"><b>打赏</b><span>如果这个工具帮到了你，可以请作者喝杯咖啡</span></div>
+              <div class="sr-text"><b>{{ $t("settings.reward") }}</b><span>{{ $t("settings.if_this_tool_helps_you_you_can_ask_the_author_for_a_cup_of_coffe") }}</span></div>
               <div class="sr-ctl">
-                <button class="btn sm" type="button" data-tip="打开微信支付二维码" @click="openDonate">
-                  <AppIcon name="heart" :size="13" /> 打赏
+                <button class="btn sm" type="button" :data-tip="$t('settings.open_wechat_pay_qr_code')" @click="openDonate">
+                  <AppIcon name="heart" :size="13" /> {{ $t("settings.reward") }}
                 </button>
               </div>
             </div>

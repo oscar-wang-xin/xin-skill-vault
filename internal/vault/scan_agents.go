@@ -41,7 +41,7 @@ func (s *Service) ScanAgentDirs(req ipc.ScanAgentDirsRequest) (ipc.ScanAgentDirs
 		}
 	}
 	prefetchDone := trackOp("agent scan/read")
-	cache := newSkillReadCache(skillDirsToScan(scanPaths))
+	cache := s.newSkillReadCache(skillDirsToScan(scanPaths))
 	prefetchDone("dirs", len(cache))
 
 	for _, target := range req.Targets {

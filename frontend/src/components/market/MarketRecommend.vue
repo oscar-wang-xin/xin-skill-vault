@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { t } from "@/i18n";
+
 /**
  * 资源页的「推荐」页签：展示远程推荐清单。
  *
@@ -89,7 +91,7 @@ const selectCategory = (name: string) => {
 /** 清单版本号，例如「清单 v2026-12-04」。 */
 const feedVersion = computed(() => {
   const version = (feed.value?.version || "").trim();
-  return version ? `清单 v${version}` : "";
+  return version ? t("market.version_tag", { version }) : "";
 });
 
 /** 推荐理由：新版清单写 note，旧版写 reason，两者都认。 */
@@ -133,7 +135,7 @@ const load = async (refresh = false) => {
   loading.value = false;
   loaded.value = true;
   if (!result) {
-    error.value = serviceErrorText("读取推荐清单失败");
+    error.value = serviceErrorText(t("market.failed_to_read_the_recommendation_feed"));
     return;
   }
   feed.value = result;
@@ -144,11 +146,11 @@ const load = async (refresh = false) => {
 const install = async (item: RecommendSkillDTO) => {
   const url = installSource(item);
   if (!url) {
-    ui.toast("这条推荐没有提供下载地址", "warn");
+    ui.toast(t("market.this_recommendation_has_no_download_url"), "warn");
     return;
   }
   const label = item.title || item.name;
-  if (!(await confirmAction(`安装「${label}」到技能库？`, { title: "安装推荐技能", confirmText: "安装" }))) return;
+  if (!(await confirmAction(t("market.install_confirm", { name: label }), { title: t("market.install_recommended_skill"), confirmText: t("market.install") }))) return;
   installing.value = label;
   const result = await installFromURL({
     url,
@@ -160,10 +162,10 @@ const install = async (item: RecommendSkillDTO) => {
   });
   installing.value = "";
   if (!result) {
-    ui.toast(`安装失败：${serviceErrorText("请检查下载地址")}`, "warn");
+    ui.toast(t("market.install_failed", { error: serviceErrorText(t("market.check_the_download_url")) }), "warn");
     return;
   }
-  ui.toast(`已安装 ${label}`, "ok");
+  ui.toast(t("market.installed", { name: label }), "ok");
   await vault.refreshFromBackend(true);
   void load(true);
 };
@@ -172,7 +174,7 @@ const openHomepage = async (item: RecommendSkillDTO) => {
   const target = item.homepage || item.installUrl || item.url;
   if (!target) return;
   const opened = await openExternalURL(target);
-  if (!opened) ui.toast(`无法打开链接：${serviceErrorText("请检查系统浏览器")}`, "warn");
+  if (!opened) ui.toast(t("market.open_link_failed", { error: serviceErrorText(t("market.please_check_the_system_browser")) }), "warn");
 };
 
 const openInstalled = (item: RecommendSkillDTO) => {
@@ -192,22 +194,22 @@ defineExpose({ load, loading });
     <!-- 页签已经表明了「推荐」，这里不再重复标题，只留更新信息与操作。 -->
     <div class="mrec-head">
       <div class="mrec-meta">
-        <span v-if="skills.length" class="mrec-chip">{{ countLabel }} 个技能</span>
+        <span v-if="skills.length" class="mrec-chip">{{ $t("market.skill_count", { count: countLabel }) }}</span>
         <span v-if="feedVersion" class="mrec-chip mrec-chip-version">{{ feedVersion }}</span>
-        <span v-if="updatedAt !== '—'" class="mrec-sub" data-tip="清单本身的更新时间">更新于 {{ updatedAt }}</span>
-        <span v-if="fetchedAt !== '—'" class="mrec-sub" data-tip="本机最近一次获取时间">获取于 {{ fetchedAt }}</span>
-        <span v-if="error" class="mrec-chip warn" data-tip="下载失败，正在显示上次缓存的内容">离线 · 显示上次缓存</span>
+        <span v-if="updatedAt !== '—'" class="mrec-sub" :data-tip="$t('market.when_the_feed_itself_was_updated')">{{ $t("market.updated_at", { time: updatedAt }) }}</span>
+        <span v-if="fetchedAt !== '—'" class="mrec-sub" :data-tip="$t('market.last_time_this_computer_fetched_it')">{{ $t("market.fetched_at", { time: fetchedAt }) }}</span>
+        <span v-if="error" class="mrec-chip warn" :data-tip="$t('market.download_failed_showing_the_last_cached_copy')">{{ $t("market.offline_show_last_cache") }}</span>
       </div>
-      <FeedToolbar v-model:query="query" v-model:sort="sort" placeholder="搜索推荐技能…" />
+      <FeedToolbar v-model:query="query" v-model:sort="sort" :placeholder="$t('market.search_recommended_skills')" />
       <button
         class="btn sm primary mrec-refresh"
         type="button"
         :disabled="loading"
-        data-tip="重新下载推荐清单"
+        :data-tip="$t('market.download_the_recommendation_feed_again')"
         @click="load(true)"
       >
         <span :class="loading ? 'spin' : ''"><AppIcon name="refresh" :size="12" /></span>
-        <span class="btn-label">{{ loading ? "获取中…" : "获取更新" }}</span>
+        <span class="btn-label">{{ loading ? $t("market.fetching") : $t("market.fetch_updates") }}</span>
       </button>
     </div>
 
@@ -217,14 +219,14 @@ defineExpose({ load, loading });
     <CardGridSkeleton
       v-if="loading && !loaded"
       :count="6"
-      label="正在拉取推荐清单"
+      :label="$t('market.loading_recommend')"
     />
 
     <EmptyState
       v-else-if="loaded && !skills.length && !error"
       icon="sparkles"
-      title="还没有推荐内容"
-      desc="在「设置 → 市场源」填写推荐清单地址后，这里会显示精选技能。"
+      :title="$t('market.no_recommendations_yet')"
+      :desc="$t('market.recommend_missing')"
     />
 
     <template v-else>
@@ -240,8 +242,8 @@ defineExpose({ load, loading });
           v-if="!visibleSkills.length"
           class="mrec-empty"
           icon="search"
-          title="没有匹配的推荐"
-          desc="换个关键词，或清空搜索再看看。"
+          :title="$t('market.no_matching_recommendations')"
+          :desc="$t('market.search_empty')"
         />
         <article v-for="item in visibleSkills" :key="item.id" class="mrec-card">
           <header class="mrec-card-head">
@@ -272,7 +274,7 @@ defineExpose({ load, loading });
           <!-- 推荐说明固定在卡片下部、等高对齐；没有说明时只留高度，不画底色。 -->
           <div class="mrec-reason" :class="{ empty: !reasonOf(item) }">
             <template v-if="reasonOf(item)">
-              <span class="mrec-reason-label">推荐说明</span>
+              <span class="mrec-reason-label">{{ $t("market.why_it_s_recommended") }}</span>
               <p>{{ reasonOf(item) }}</p>
             </template>
           </div>
@@ -282,33 +284,33 @@ defineExpose({ load, loading });
               <span v-if="item.stars" class="mrec-stat" data-tip="GitHub Stars">
                 <AppIcon name="star" :size="11" /> {{ compactNumber(item.stars) }}
               </span>
-              <span v-if="item.downloads" class="mrec-stat" data-tip="下载量">
+              <span v-if="item.downloads" class="mrec-stat" :data-tip="$t('market.downloads')">
                 <AppIcon name="download" :size="11" /> {{ compactNumber(item.downloads) }}
               </span>
-              <span v-if="item.updatedAt" class="mrec-stat" data-tip="最近更新">{{ formatDate(item.updatedAt) }}</span>
+              <span v-if="item.updatedAt" class="mrec-stat" :data-tip="$t('market.last_updated')">{{ formatDate(item.updatedAt) }}</span>
             </span>
             <div class="mrec-actions">
               <button
                 v-if="item.homepage || item.installUrl || item.url"
                 class="btn sm"
                 type="button"
-                data-tip="在浏览器中打开来源"
+                :data-tip="$t('market.open_the_source_in_the_browser')"
                 @click="openHomepage(item)"
-              ><AppIcon name="external" :size="12" /> 来源</button>
+              ><AppIcon name="external" :size="12" /> {{ $t("market.source") }}</button>
               <button
                 v-if="isInstalled(item)"
                 class="btn sm"
                 type="button"
                 @click="openInstalled(item)"
-              ><AppIcon name="check" :size="12" /> 已安装</button>
+              ><AppIcon name="check" :size="12" /> {{ $t("market.installed") }}</button>
               <button
                 v-else
                 class="btn sm primary"
                 type="button"
                 :disabled="!installSource(item) || installing === (item.title || item.name)"
-                :data-tip="installSource(item) ? '安装到技能库' : '这条推荐没有下载地址'"
+                :data-tip="installSource(item) ? $t('market.install_to_vault') : $t('market.no_download')"
                 @click="install(item)"
-              ><AppIcon name="download" :size="12" /> {{ installing === (item.title || item.name) ? "安装中…" : "安装" }}</button>
+              ><AppIcon name="download" :size="12" /> {{ installing === (item.title || item.name) ? $t("market.installing") : $t("market.install") }}</button>
             </div>
           </footer>
         </article>

@@ -131,6 +131,13 @@ export function CreateSkillGroup(req: ipc$0.SkillGroupRequest): $CancellableProm
 }
 
 /**
+ * DefaultPromptRoot 返回默认提示词目录的绝对路径。
+ */
+export function DefaultPromptRoot(): $CancellablePromise<string> {
+    return $Call.ByID(3332701510);
+}
+
+/**
  * DeleteAgentSkill 删除指定 Agent 目录中的链接或副本，技能库源目录保持不动。
  */
 export function DeleteAgentSkill(req: ipc$0.AgentSkillDeleteRequest): $CancellablePromise<void> {
@@ -358,7 +365,8 @@ export function InstallArchive(req: ipc$0.InstallArchiveRequest): $CancellablePr
 }
 
 /**
- * InstallFromURL 下载 ZIP 后复用 InstallArchive。只允许 http/https，拒绝重定向到其他协议。
+ * InstallFromURL 下载 ZIP 后复用 InstallArchive。只允许 HTTPS，本机测试地址可用 HTTP；
+ * 重定向同样按这条规则校验，避免 HTTPS 被降级。
  */
 export function InstallFromURL(req: ipc$0.InstallURLRequest): $CancellablePromise<ipc$0.InstallResult> {
     return $Call.ByID(1681766263, req);

@@ -5,13 +5,16 @@
  * 方向合成在排序值里，工具栏因此只需要一个控件。
  */
 
+import { t } from "@/i18n";
+
 export type FeedSort = "created-desc" | "created-asc" | "name-asc" | "name-desc";
 
-export const FEED_SORT_OPTIONS: ReadonlyArray<{ value: FeedSort; label: string }> = [
-  { value: "created-desc", label: "最近添加" },
-  { value: "created-asc", label: "最早添加" },
-  { value: "name-asc", label: "名称 A→Z" },
-  { value: "name-desc", label: "名称 Z→A" },
+/** 选项标签随语言变化，因此用函数而不是常量。 */
+export const feedSortOptions = (): ReadonlyArray<{ value: FeedSort; label: string }> => [
+  { value: "created-desc", label: t("market.sort_recent") },
+  { value: "created-asc", label: t("market.sort_oldest") },
+  { value: "name-asc", label: t("market.sort_name_asc") },
+  { value: "name-desc", label: t("market.sort_name_desc") },
 ];
 
 export const DEFAULT_FEED_SORT: FeedSort = "created-desc";

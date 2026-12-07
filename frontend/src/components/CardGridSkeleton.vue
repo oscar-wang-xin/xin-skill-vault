@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { t } from "@/i18n";
+
 /**
  * 卡片网格的加载占位。
  *
@@ -13,7 +15,7 @@ withDefaults(
     /** 给读屏软件的说明。 */
     label?: string;
   }>(),
-  { count: 6, label: "正在加载内容" },
+  { count: 6, label: t("ui.loading_content") },
 );
 </script>
 

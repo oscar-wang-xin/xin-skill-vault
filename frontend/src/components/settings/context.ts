@@ -1,6 +1,6 @@
 import type { ComputedRef, Ref } from "vue";
 
-import type { MarketSource } from "@/lib/types";
+import type { MessageKey } from "@/i18n";
 import type { Density } from "@/stores/ui";
 import type {
   DownloadedUpdate,
@@ -38,7 +38,7 @@ export interface SettingsToggleState {
 
 export interface SettingsOption {
   id: string;
-  label: string;
+  key: MessageKey;
 }
 
 /** 设置页子组件共享的父级状态与动作。 */
@@ -47,26 +47,21 @@ export interface SettingsContext {
   vault: ReturnType<typeof import("@/stores/vault").useVault>;
   settings: SettingsForm;
   toggles: SettingsToggleState;
-  marketSources: Ref<MarketSource[]>;
-
-  densityOptions: { id: Density; label: string }[];
+  densityOptions: { id: Density; key: MessageKey }[];
   fontOptions: string[];
   startupOptions: SettingsOption[];
   closeOptions: SettingsOption[];
-  shortcuts: { action: string; keys: string[] }[];
-  pickTheme: (id: string, name: string) => void;
+  shortcuts: { key: MessageKey; keys: string[] }[];
+  pickTheme: (id: string) => void;
   pickDensity: (id: Density) => void;
   onFontSize: (event: Event) => void;
   onMotion: () => void;
-  dialogModeOptions: { id: "modal" | "backdrop"; label: string; hint: string }[];
+  dialogModeOptions: { id: "modal" | "backdrop"; key: MessageKey; hintKey: MessageKey }[];
   pickDialogMode: (mode: "modal" | "backdrop") => void;
   pickLinkMode: (mode: "junction" | "symlink") => Promise<void>;
-  flip: (key: keyof SettingsToggleState, label: string) => void;
+  flip: (key: keyof SettingsToggleState, labelKey: MessageKey) => void;
   /** 保存全部设置，返回是否成功；需要「先落盘再继续」的流程据此决定是否往下走。 */
   save: (text?: string) => Promise<boolean>;
-
-  sourceKindLabel: (kind: string) => string;
-  toggleSource: (source: MarketSource) => Promise<void>;
 
   repoPath: string;
   appDir: string;

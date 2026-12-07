@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { t } from "@/i18n";
+
 /**
  * 市场页：来源筛选、搜索、排序、列表/卡片视图与安装/卸载。
  * 示例数据来自 lib/sample-data；安装状态由仓库 store 统一维护。
@@ -13,6 +15,7 @@ import type { MarketItem } from "@/lib/types";
 import { checkMarketUpdates, getMarketDetails, lastServiceError, listMarket, serviceErrorText, type MarketItemDTO } from "@/services/vault";
 import { setMarketSkillCount } from "@/lib/market-count";
 import { loadMarketSources, marketSources, persistMarketSources } from "@/lib/market-sources";
+import { isSecureRemoteURL } from "@/lib/url";
 import { marketFavoriteIds, marketNote, setMarketFavorite } from "@/lib/market-favorites";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
@@ -73,7 +76,7 @@ const items = ref<MarketItem[]>(cachedMarket?.items ?? []);
  * setup 阶段调用，如果这里晚于调用点，空队列分支会读到未初始化的绑定
  * （Cannot access 'lastSync' before initialization）。
  */
-const lastSync = ref(cachedMarket?.lastSync || "刚刚");
+const lastSync = ref(cachedMarket?.lastSync || t("market.just"));
 const fromMarketDTO = (dto: MarketItemDTO, sourceName: string): MarketItem => ({
   id: dto.id,
   name: dto.name,
@@ -101,7 +104,7 @@ const fromMarketDTO = (dto: MarketItemDTO, sourceName: string): MarketItem => ({
  * 这条市场条目对应的库内技能。
  *
  * 只认同源的技能：slug 相同但上游对不上的，是用户自己写的同名技能
- * （安装时会自动加来源后缀避开），不能当成"已安装"去谈更新。
+ * （安装时会自动加来源后缀避开），不能当成t("market.installed")去谈更新。
  */
 const sameUpstream = (skill: { sourceRepo?: string }, m: MarketItem) => {
   if (!skill.sourceRepo || !m.repo) return false;
@@ -145,9 +148,9 @@ const updateHint = (m: MarketItem) => {
   const skill = installedSkill(m);
   if (!skill) return "";
   const hint = upstreamHints.value.get(skill.slug);
-  if (!hint) return "上游有新内容";
+  if (!hint) return t("market.new_content_upstream");
   const when = hint.date ? `（${hint.date.slice(0, 10)}）` : "";
-  return hint.message ? `上游新提交${when}：${hint.message}` : `上游有新提交${when}`;
+  return hint.message ? t("market.upstream_commit_msg", { when, message: hint.message }) : t("market.upstream_commit", { when });
 };
 const hasUpdate = (m: MarketItem) => {
   const skill = installedSkill(m);
@@ -163,10 +166,10 @@ const sortBy = ref<SortBy>("installs");
 const sortDir = ref<1 | -1>(-1);
 
 const sortOptions: { key: SortBy; label: string }[] = [
-  { key: "installs", label: "安装量" },
-  { key: "name", label: "名称" },
+  { key: "installs", label: t("market.installation_volume") },
+  { key: "name", label: t("market.name") },
 ];
-const sortLabel = computed(() => sortOptions.find((o) => o.key === sortBy.value)?.label || "排序");
+const sortLabel = computed(() => sortOptions.find((o) => o.key === sortBy.value)?.label || t("market.sort"));
 const setSort = (key: SortBy) => {
   if (sortBy.value === key) {
     sortDir.value = sortDir.value === 1 ? -1 : 1;
@@ -249,11 +252,11 @@ const toggleFavorite = (item: MarketItem) => {
   favoriteIds.value = new Set(marketFavoriteIds());
 };
 const installTabs = computed(() => [
-  { id: "all" as const, label: "全部", count: items.value.length },
-  { id: "installed" as const, label: "已安装", count: installedCount.value },
-  { id: "updatable" as const, label: "可更新", count: updatableCount.value },
-  { id: "uninstalled" as const, label: "未安装", count: Math.max(0, items.value.length - installedCount.value) },
-  { id: "favorite" as const, label: "收藏", count: favoriteCount.value },
+  { id: "all" as const, label: t("market.all"), count: items.value.length },
+  { id: "installed" as const, label: t("market.installed"), count: installedCount.value },
+  { id: "updatable" as const, label: t("market.updatable"), count: updatableCount.value },
+  { id: "uninstalled" as const, label: t("market.not_installed"), count: Math.max(0, items.value.length - installedCount.value) },
+  { id: "favorite" as const, label: t("market.favorites"), count: favoriteCount.value },
 ]);
 
 const PAGE_SIZE = 100;
@@ -617,17 +620,17 @@ const checkRepos = async (force = false) => {
     const fetched = lastResult?.fetchedAt ? new Date(lastResult.fetchedAt) : null;
     lastSync.value = fetched && !Number.isNaN(fetched.getTime())
       ? fetched.toLocaleString("zh-CN", { hour12: false })
-      : "刚刚";
+      : t("market.just");
     writeMarketCache(merged, lastSync.value);
-    ui.toast(`已从 ${sources.length} 个市场源载入 ${merged.length} 个技能`, "ok");
+    ui.toast(t("market.loaded", { sources: sources.length, items: merged.length }), "ok");
     return;
   }
   if (errors.length) {
     offline.value = true;
-    ui.toast(`市场源不可用：${errors.join(", ")}；保留当前列表`, "warn");
+    ui.toast(t("market.sources_unavailable", { errors: errors.join(", ") }), "warn");
     return;
   }
-  ui.toast("还没有可用的静态市场源，请先在「市场源」里添加 index.json 地址", "info");
+  ui.toast(t("market.there_is_no_static_market_source_available_yet_please_add_the_in"), "info");
 };
 const manageRepos = () => (sourcesOpen.value = true);
 
@@ -638,17 +641,17 @@ const urlInstallSuccess = ref<UrlInstallSuccess | null>(null);
 const installByURL = async () => {
   if (urlInstalling.value) return;
   const raw = await promptAction({
-    title: "网址安装",
-    message: "支持 GitHub 仓库、技能目录、SKILL.md 或 ZIP 下载地址",
-    label: "Skill 网址",
+    title: t("market.install_from_url"),
+    message: t("market.supports_github_repository_skill_catalog_skill_md_or_zip_downloa"),
+    label: t("market.skill_url"),
     placeholder: "https://github.com/owner/repo/tree/main/skills/name",
-    confirmText: "安装",
+    confirmText: t("market.install"),
     maxLength: 2048,
   });
   if (!raw) return;
   const url = raw.trim();
-  if (!/^https?:\/\//i.test(url)) {
-    ui.toast("安装失败：只支持 http/https 网址", "warn");
+  if (!isSecureRemoteURL(url)) {
+    ui.toast(t("market.installation_failed_only_https_urls_are_supported"), "warn");
     return;
   }
   urlInstallSuccess.value = null;
@@ -656,13 +659,13 @@ const installByURL = async () => {
   try {
     const result = await vault.installMarket({ url, slug: "", name: "", version: "", sourceUrl: url, update: false });
     if (!result) {
-      ui.toast(`安装失败：${serviceErrorText("无法安装该网址")}`, "warn");
+      ui.toast(t("market.install_failed", { error: serviceErrorText(t("market.unable_to_install_the_url")) }), "warn");
       return;
     }
     const name = result.name || result.slug;
     const version = result.version ? ` v${result.version}` : "";
     urlInstallSuccess.value = { name, slug: result.slug };
-    ui.toast(`已安装 ${name}${version}`, "ok");
+    ui.toast(t("market.installed_named", { name, version }), "ok");
   } finally {
     urlInstalling.value = false;
   }
@@ -678,10 +681,10 @@ const updateItem = async (m: MarketItem) => {
   if (m.site) {
     const result = await vault.installSiteSkill({ url: m.homepage || `https://skills.sh/site/${m.id}`, update: true });
     if (result) {
-      ui.toast(`已更新站点技能 ${m.name} 到 v${result.version}，旧版本已进回收站`, "ok");
+      ui.toast(t("market.site_updated", { name: m.name, version: result.version }), "ok");
       return;
     }
-    ui.toast(`站点技能更新失败：${serviceErrorText(m.name)}`, "warn");
+    ui.toast(t("market.site_update_failed", { error: serviceErrorText(m.name) }), "warn");
     return;
   }
   if (m.repo) {
@@ -693,10 +696,10 @@ const updateItem = async (m: MarketItem) => {
       update: true,
     });
     if (result) {
-      ui.toast(`已更新 ${m.name} 到 v${result.version}，旧版本已进回收站`, "ok");
+      ui.toast(t("market.updated_market", { name: m.name, version: result.version }), "ok");
       return;
     }
-    ui.toast(`skills.sh 更新失败：${serviceErrorText(`仓库里找不到 ${m.slug || m.name}`)}`, "warn");
+    ui.toast(t("market.skillssh_update_failed", { error: serviceErrorText(t("market.repo_missing", { name: m.slug || m.name })) }), "warn");
     return;
   }
   if (m.downloadUrl) {
@@ -709,11 +712,11 @@ const updateItem = async (m: MarketItem) => {
       update: true,
     });
     if (result) {
-      ui.toast(`已更新 ${m.name} 到 v${result.version}，旧版本已进回收站`, "ok");
+      ui.toast(t("market.updated_market", { name: m.name, version: result.version }), "ok");
       return;
     }
   }
-  ui.toast(`${m.name} 没有可用于更新的市场下载地址`, "warn");
+  ui.toast(t("market.no_update_url", { name: m.name }), "warn");
 };
 
 const update = async (m: MarketItem) => {
@@ -729,12 +732,12 @@ const update = async (m: MarketItem) => {
 const updateAll = async () => {
   const list = items.value.filter((m) => hasUpdate(m));
   if (!list.length) {
-    ui.toast("当前没有可更新的技能", "info");
+    ui.toast(t("market.there_are_currently_no_skills_that_can_be_updated"), "info");
     return;
   }
-  if (!(await confirmAction(`更新 ${list.length} 个已安装技能？每个旧版本都会先进入回收站。`, {
-    title: "更新已安装技能",
-    confirmText: "更新",
+  if (!(await confirmAction(t("market.update_confirm", { count: list.length }), {
+    title: t("market.update_installed_skills"),
+    confirmText: t("market.update"),
   }))) return;
   let failed = 0;
   for (const item of list) {
@@ -744,13 +747,13 @@ const updateAll = async () => {
       failed++;
     }
   }
-  ui.toast(failed ? `更新完成，${failed} 个失败` : `已更新 ${list.length} 个技能`, failed ? "warn" : "ok");
+  ui.toast(failed ? t("market.update_partial", { count: failed }) : t("market.updated_count", { count: list.length }), failed ? "warn" : "ok");
 };
 
 const install = async (m: MarketItem) => {
   if (busyMarketId.value) return;
   if (isInstalled(m)) {
-    ui.toast(`${m.name} 已在技能库中`, "warn");
+    ui.toast(t("market.already_in_vault", { name: m.name }), "warn");
     return;
   }
   busyMarketId.value = m.id;
@@ -764,21 +767,21 @@ const install = async (m: MarketItem) => {
 /** 同名冲突时问用户：覆盖库里的那份，还是并存到带来源后缀的目录。 */
 const askCollision = async (m: MarketItem, suggested: string) => {
   const choice = await choiceAction(
-    `技能库里已经有一个叫「${m.slug || m.name}」的技能，但不是从这条来源装的。\n要覆盖它，还是并存成另一个名字？`,
+    t("market.name_conflict", { name: m.slug || m.name }),
     [
       {
         value: "suffix",
-        label: `并存为 ${suggested || `${m.slug || m.name}_来源后缀`}`,
-        hint: "保留原有技能，市场版本另存一份",
+        label: t("market.keep_as", { name: suggested || `${m.slug || m.name}_${t("market.source_suffix")}` }),
+        hint: t("market.keep_the_existing_skill_and_save_the_market_version_separately"),
       },
       {
         value: "overwrite",
-        label: `覆盖 ${m.slug || m.name}`,
-        hint: "原技能会先进回收站，可随时还原",
+        label: t("market.overwrite", { name: m.slug || m.name }),
+        hint: t("market.the_existing_skill_moves_to_the_trash_first_and_can_be_restored_"),
         tone: "danger",
       },
     ],
-    { title: "技能同名" },
+    { title: t("market.name_conflict") },
   );
   return choice as "suffix" | "overwrite" | null;
 };
@@ -825,27 +828,27 @@ const finishInstall = async (m: MarketItem) => {
     const suggested = lastServiceError.value.detail || "";
     const choice = await askCollision(m, suggested);
     if (!choice) {
-      ui.toast("已取消安装", "info");
+      ui.toast(t("market.installation_cancelled"), "info");
       return;
     }
-    resolved = choice === "suffix" ? "并存安装" : "覆盖安装";
+    resolved = choice === "suffix" ? t("market.install_alongside") : t("market.install_and_replace");
     result = await installOnce(m, choice);
   }
 
   if (result) {
     const how = resolved ? `（${resolved}）` : "";
-    ui.toast(`已安装 ${result.name || m.name} · v${result.version}${how}，未分发`, "ok");
+    ui.toast(t("market.installed_undistributed", { name: result.name || m.name, version: result.version, how }), "ok");
     return;
   }
   if (m.site) {
-    ui.toast(`站点技能安装失败：${serviceErrorText(`${m.name} 的 well-known 索引不可用`)}`, "warn");
+    ui.toast(t("market.site_install_failed", { error: serviceErrorText(t("market.well_known_unavailable", { name: m.name })) }), "warn");
     return;
   }
   if (m.repo) {
-    ui.toast(`skills.sh 安装失败：${serviceErrorText(`仓库里找不到 ${m.slug || m.name} 或网络错误`)}`, "warn");
+    ui.toast(t("market.skillssh_install_failed", { error: serviceErrorText(t("market.repo_missing", { name: m.slug || m.name })) }), "warn");
     return;
   }
-  ui.toast(`${m.name} 安装失败：${serviceErrorText("没有可用的市场下载地址")}`, "warn");
+  ui.toast(t("market.install_failed_named", { name: m.name, error: serviceErrorText(t("market.no_market_download_url_available")) }), "warn");
 };
 
 const askUninstall = (m: MarketItem) => {
@@ -868,17 +871,17 @@ const confirmUninstall = async () => {
   try {
     const result = await vault.uninstallMarket(skill.id);
     if (!result) {
-      ui.toast(`卸载失败：无法修改技能库`, "warn");
+      ui.toast(t("market.uninstall_failed_vault"), "warn");
       return;
     }
     const errors = result.errors ?? [];
     if (errors.length) {
-      ui.toast(`卸载失败：${errors[0]?.message ?? "未知错误"}`, "warn");
+      ui.toast(t("market.uninstall_failed", { error: errors[0]?.message ?? t("market.unknown_error") }), "warn");
       return;
     }
     uninstalling.value = null;
     if (detailItem.value?.id === m.id) detailItem.value = null;
-    ui.toast(`已卸载 ${m.name}`, "ok");
+    ui.toast(t("market.uninstalled", { name: m.name }), "ok");
   } finally {
     busyMarketId.value = null;
   }
@@ -909,7 +912,7 @@ const uninstallFromDetail = () => {
 </script>
 
 <template>
-  <div class="res-panel" role="tabpanel" aria-label="市场">
+  <div class="res-panel" role="tabpanel" :aria-label="$t('market.market')">
     <!-- 第一行：搜索（左）+ 网址安装等动作（右） -->
     <div ref="toolbarEl" class="mk-bar mk-bar-1" :class="`mk-t${toolbarTier}`">
       <div class="mk-search-wrap">
@@ -919,8 +922,8 @@ const uninstallFromDetail = () => {
             ref="searchInput"
             v-model="query"
             class="input"
-            :placeholder="toolbarTier === 0 ? '搜索…' : '搜索市场…'"
-            aria-label="搜索市场"
+            :placeholder="toolbarTier === 0 ? $t('market.search_short') : $t('market.search_market')"
+            :aria-label="$t('market.search_market')"
             @keydown.esc="query = ''"
           />
         </div>
@@ -928,11 +931,11 @@ const uninstallFromDetail = () => {
 
       <div v-if="urlInstallSuccess" class="mk-install-ok" role="status">
         <AppIcon name="check" :size="12" />
-        <span v-if="toolbarTier > 0">安装成功</span>
+        <span v-if="toolbarTier > 0">{{ $t("market.installation_successful") }}</span>
         <RouterLink
           class="mk-install-link"
           :to="{ path: '/library', query: { q: urlInstallSuccess.slug } }"
-        >{{ toolbarTier > 0 ? "打开技能库查看" : "查看" }}</RouterLink>
+        >{{ toolbarTier > 0 ? $t("market.open_vault_view") : $t("market.view") }}</RouterLink>
       </div>
 
       <div class="grow"></div>
@@ -942,48 +945,48 @@ const uninstallFromDetail = () => {
         class="btn"
         type="button"
         :class="{ 'icon-only': toolbarTier === 0 }"
-        :data-tip="`更新所有已安装且有新版本的技能（${updatableCount}）`"
-        :aria-label="`全部更新 ${updatableCount}`"
+        :data-tip="$t('market.update_all_tip', { count: updatableCount })"
+        :aria-label="$t('market.update_all_aria', { count: updatableCount })"
         @click="updateAll"
       >
-        <AppIcon name="download" :size="15" /><span v-if="toolbarTier > 0">全部更新 {{ updatableCount }}</span>
+        <AppIcon name="download" :size="15" /><span v-if="toolbarTier > 0">{{ $t("market.update_all", { count: updatableCount }) }}</span>
       </button>
       <button
         class="btn"
         type="button"
         :class="{ 'icon-only': toolbarTier === 0 }"
-        data-tip="从 GitHub 仓库、技能目录或 ZIP 网址安装 Skill"
-        aria-label="网址安装"
+        :data-tip="$t('market.install_a_skill_from_a_github_repository_skills_directory_or_zip')"
+        :aria-label="$t('market.install_from_url')"
         :disabled="urlInstalling"
         @click="installByURL"
       >
-        <AppIcon name="link" :size="15" /><span v-if="toolbarTier > 0">{{ urlInstalling ? "安装中…" : "网址安装" }}</span>
+        <AppIcon name="link" :size="15" /><span v-if="toolbarTier > 0">{{ urlInstalling ? $t("market.installing") : $t("market.install_from_url") }}</span>
       </button>
       <button
         class="btn"
         type="button"
         :class="{ 'icon-only': toolbarTier === 0 }"
-        data-tip="检查各市场源是否可用，并刷新缓存"
-        aria-label="检查仓库"
+        :data-tip="$t('market.fetch_updates_from_remote_markets')"
+        :aria-label="$t('market.update_market')"
         @click="checkRepos(true)"
       >
-        <AppIcon name="refresh" :size="15" /><span v-if="toolbarTier > 0">检查仓库</span>
+        <AppIcon name="refresh" :size="15" /><span v-if="toolbarTier > 0">{{ $t("market.update_market") }}</span>
       </button>
       <button
         class="btn"
         type="button"
         :class="{ 'icon-only': toolbarTier === 0 }"
-        data-tip="管理市场源与预置来源"
-        aria-label="管理市场"
+        :data-tip="$t('market.manage_market_sources_and_preset_sources')"
+        :aria-label="$t('market.manage_market')"
         @click="manageRepos"
       >
-        <AppIcon name="settings" :size="15" /><span v-if="toolbarTier > 0">管理市场</span>
+        <AppIcon name="settings" :size="15" /><span v-if="toolbarTier > 0">{{ $t("market.manage_market") }}</span>
       </button>
     </div>
 
     <!-- 第二行：安装状态（左）+ 排序、视图（右） -->
     <div class="mk-bar mk-bar-2" :class="`mk-t${toolbarTier}`">
-      <div class="mk-subtabs" role="tablist" aria-label="安装状态">
+      <div class="mk-subtabs" role="tablist" :aria-label="$t('market.install_status')">
         <button
           v-for="tab in installTabs"
           :key="tab.id"
@@ -1008,8 +1011,8 @@ const uninstallFromDetail = () => {
           class="btn sm mk-sel-btn"
           type="button"
           :aria-expanded="menu === 'sort'"
-          data-tip="排序字段与方向"
-          aria-label="排序"
+          :data-tip="$t('market.sort_field_and_direction')"
+          :aria-label="$t('market.sort')"
           @click.stop="toggleMenu('sort')"
         >
           <AppIcon name="filter" :size="13" />
@@ -1041,19 +1044,19 @@ const uninstallFromDetail = () => {
           </button>
           <div class="mk-menu-sep"></div>
           <button class="mk-menu-item" type="button" role="menuitem" @click.stop="flipSortDir">
-            <span>{{ sortDir === -1 ? "改为正序" : "改为倒序" }}</span>
+            <span>{{ sortDir === -1 ? $t("market.change_to_asc") : $t("market.change_to_desc") }}</span>
           </button>
         </div>
       </div>
 
       <!-- 视图：列表 / 卡片 -->
-      <div class="mk-view" role="group" aria-label="显示方式">
+      <div class="mk-view" role="group" :aria-label="$t('market.display_mode')">
         <button
           class="icon-btn sm"
           :class="{ on: view === 'list' }"
           type="button"
-          aria-label="列表视图"
-          data-tip="列表视图"
+          :aria-label="$t('market.list_view')"
+          :data-tip="$t('market.list_view')"
           @click="view = 'list'"
         >
           <AppIcon name="library" :size="14" />
@@ -1062,8 +1065,8 @@ const uninstallFromDetail = () => {
           class="icon-btn sm"
           :class="{ on: view === 'cards' }"
           type="button"
-          aria-label="卡片视图"
-          data-tip="卡片视图"
+          :aria-label="$t('market.card_view')"
+          :data-tip="$t('market.card_view')"
           @click="view = 'cards'"
         >
           <AppIcon name="overview" :size="14" />
@@ -1073,22 +1076,22 @@ const uninstallFromDetail = () => {
     </div>
 
     <div class="cache-note">
-      <span v-if="offline" class="offline-chip">离线 · 显示上次缓存</span>
-      <span v-else-if="syncing">正在同步…</span>
-      <span v-else>{{ marketSources.filter((s) => s.enabled).length }} 个源 · 上次同步 {{ lastSync }}</span>
+      <span v-if="offline" class="offline-chip">{{ $t("market.offline_show_last_cache") }}</span>
+      <span v-else-if="syncing">{{ $t("market.syncing") }}</span>
+      <span v-else>{{ $t("market.sources_sync", { count: marketSources.filter((s) => s.enabled).length, time: lastSync }) }}</span>
       <span class="cache-note-sep">·</span>
-      启动优先本地缓存 · 检查仓库时更新 · 安装只写入「技能库」，不会自动分发
+      {{ $t("market.starts_from_the_local_cache_refreshes_when_updating_the_market_i") }}
     </div>
 
     <div v-if="offline" class="offline-bar">
       <AppIcon name="alert" :size="13" />
-      <span class="offline-text">网络不可用，显示上一次缓存的列表。</span>
-      <button class="btn sm offline-retry" type="button" data-tip="重新尝试同步市场源" @click="checkRepos(true)">
-        <AppIcon name="refresh" :size="12" /> 重试
+      <span class="offline-text">{{ $t("market.network_unavailable_showing_the_previous_cached_list") }}</span>
+      <button class="btn sm offline-retry" type="button" :data-tip="$t('market.retry_synchronizing_market_sources')" @click="checkRepos(true)">
+        <AppIcon name="refresh" :size="12" /> {{ $t("market.retry") }}
       </button>
     </div>
 
-    <div v-if="loading" class="sk-rows mk-skeleton" aria-busy="true" aria-label="正在拉取市场索引">
+    <div v-if="loading" class="sk-rows mk-skeleton" aria-busy="true" :aria-label="$t('market.pulling_market_index')">
       <div v-for="n in 4" :key="n" class="sk-row">
         <div class="sk-ico" />
         <div class="sk-meta">
@@ -1102,10 +1105,10 @@ const uninstallFromDetail = () => {
     <EmptyState
       v-else-if="!visibleItems.length"
       icon="search"
-      title="没有符合条件的技能"
-      desc="换个关键词，或把来源切回「全部来源」。"
+      :title="$t('market.there_are_no_skills_that_meet_the_criteria')"
+      :desc="$t('market.empty_filter_desc')"
     >
-      <button class="btn sm empty-action" type="button" @click="resetFilters">清空筛选</button>
+      <button class="btn sm empty-action" type="button" @click="resetFilters">{{ $t("market.clear_filters") }}</button>
     </EmptyState>
 
     <div v-else ref="bodyEl" class="mk-body" :class="{ narrow: listNarrow, tiny: listTiny }">
@@ -1115,12 +1118,12 @@ const uninstallFromDetail = () => {
           <AppIcon name="trash" :size="13" />
         </span>
         <div class="mk-confirm-copy">
-          <strong>卸载 {{ uninstalling.name }}</strong>
-          <p class="mk-uninstall-text">卸载会删除技能库和所有已分配的对应 Skill。</p>
+          <strong>{{ $t("market.uninstall_named", { name: uninstalling.name }) }}</strong>
+          <p class="mk-uninstall-text">{{ $t("market.uninstalling_deletes_the_skill_library_and_all_assigned_correspo") }}</p>
         </div>
         <div class="mk-confirm-actions">
-          <button class="btn sm" type="button" :disabled="busyMarketId !== null" @click="cancelUninstall">取消</button>
-          <button class="btn sm primary" type="button" :disabled="busyMarketId !== null" @click="confirmUninstall">{{ busyMarketId ? "卸载中…" : "卸载" }}</button>
+          <button class="btn sm" type="button" :disabled="busyMarketId !== null" @click="cancelUninstall">{{ $t("market.cancel") }}</button>
+          <button class="btn sm primary" type="button" :disabled="busyMarketId !== null" @click="confirmUninstall">{{ busyMarketId ? $t("market.uninstalling") : $t("market.uninstall") }}</button>
         </div>
       </div>
 
@@ -1143,7 +1146,7 @@ const uninstallFromDetail = () => {
           @favorite="toggleFavorite(m)"
           @uninstall="askUninstall(m)"
         />
-        <div v-if="remainingItems" class="mk-load-hint">继续滚动加载 · 剩余 {{ remainingItems }} 个</div>
+        <div v-if="remainingItems" class="mk-load-hint">{{ $t("market.load_more", { count: remainingItems }) }}</div>
       </div>
 
       <!-- 卡片视图 -->
@@ -1165,7 +1168,7 @@ const uninstallFromDetail = () => {
           @favorite="toggleFavorite(m)"
           @uninstall="askUninstall(m)"
         />
-        <div v-if="remainingItems" class="mk-load-hint">继续滚动加载 · 剩余 {{ remainingItems }} 个</div>
+        <div v-if="remainingItems" class="mk-load-hint">{{ $t("market.load_more", { count: remainingItems }) }}</div>
       </div>
     </div>
     <MarketDetailModal

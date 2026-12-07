@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { t } from "@/i18n";
+
 /**
  * 提示词页的「技巧」页签：展示远程技巧清单。
  *
@@ -102,7 +104,7 @@ const load = async (refresh = false) => {
   loading.value = false;
   loaded.value = true;
   if (!result) {
-    error.value = serviceErrorText("读取技巧清单失败");
+    error.value = serviceErrorText(t("prompts.failed_to_read_the_tips_feed"));
     return;
   }
   feed.value = result;
@@ -121,10 +123,10 @@ const add = async (tip: PromptTipDTO) => {
   });
   adding.value = "";
   if (!result) {
-    ui.toast(`加入失败：${serviceErrorText("请稍后重试")}`, "warn");
+    ui.toast(t("prompts.add_failed", { error: serviceErrorText(t("prompts.please_try_again_later")) }), "warn");
     return;
   }
-  ui.toast(`已加入「${tip.category || "未分类"}」：${tip.title}`, "ok");
+  ui.toast(t("prompts.added_to_category", { category: tip.category || t("prompts.uncategorized"), title: tip.title }), "ok");
   // 就地更新标记，不必整份重新下载。
   const current = feed.value;
   if (current) {
@@ -141,9 +143,9 @@ const add = async (tip: PromptTipDTO) => {
 const copy = async (tip: PromptTipDTO) => {
   try {
     await navigator.clipboard.writeText(tip.content);
-    ui.toast("提示词已复制到剪贴板", "ok");
+    ui.toast(t("prompts.prompt_copied_to_the_clipboard"), "ok");
   } catch {
-    ui.toast("复制失败，请手动选择文本", "warn");
+    ui.toast(t("prompts.copy_failed_select_the_text_manually"), "warn");
   }
 };
 
@@ -180,14 +182,14 @@ defineExpose({ load, loading });
   <div class="ptips">
     <div class="ptips-head">
       <div class="ptips-meta">
-        <span v-if="tips.length" class="ptips-chip">{{ countLabel }} 条技巧</span>
-        <span v-if="updatedAt" class="ptips-sub" data-tip="清单本身的更新时间">更新于 {{ updatedAt }}</span>
-        <span v-if="error" class="ptips-chip warn" data-tip="下载失败，正在显示上次缓存的内容">离线 · 显示上次缓存</span>
+        <span v-if="tips.length" class="ptips-chip">{{ $t("prompts.tips_count", { count: countLabel }) }}</span>
+        <span v-if="updatedAt" class="ptips-sub" :data-tip="$t('prompts.when_the_feed_itself_was_updated')">{{ $t("prompts.updated_at", { time: updatedAt }) }}</span>
+        <span v-if="error" class="ptips-chip warn" :data-tip="$t('prompts.download_failed_showing_the_last_cached_copy')">{{ $t("prompts.offline_show_last_cache") }}</span>
       </div>
-      <FeedToolbar v-model:query="query" v-model:sort="sort" placeholder="搜索技巧标题或内容…" />
-      <button class="btn sm primary ptips-refresh" type="button" :disabled="loading" data-tip="重新下载技巧清单" @click="load(true)">
+      <FeedToolbar v-model:query="query" v-model:sort="sort" :placeholder="$t('prompts.search_tips_by_title_or_content')" />
+      <button class="btn sm primary ptips-refresh" type="button" :disabled="loading" :data-tip="$t('prompts.download_the_tips_feed_again')" @click="load(true)">
         <span :class="loading ? 'spin' : ''"><AppIcon name="refresh" :size="12" /></span>
-        <span class="btn-label">{{ loading ? "获取中…" : "获取更新" }}</span>
+        <span class="btn-label">{{ loading ? $t("prompts.fetching") : $t("prompts.fetch_updates") }}</span>
       </button>
     </div>
 
@@ -197,14 +199,14 @@ defineExpose({ load, loading });
     <CardGridSkeleton
       v-if="loading && !loaded"
       :count="6"
-      label="正在拉取技巧清单"
+      :label="$t('prompts.loading_tips')"
     />
 
     <EmptyState
       v-else-if="loaded && !tips.length && !error"
       icon="sparkles"
-      title="还没有技巧内容"
-      desc="在「设置 → 市场源」填写技巧清单地址后，这里会显示提示词技巧。"
+      :title="$t('prompts.no_tips_yet')"
+      :desc="$t('prompts.feed_missing')"
     />
 
     <template v-else>
@@ -220,8 +222,8 @@ defineExpose({ load, loading });
           v-if="!visibleTips.length"
           class="ptips-empty"
           icon="search"
-          title="没有匹配的技巧"
-          desc="换个关键词，或清空搜索再看看。"
+          :title="$t('prompts.no_matching_tips')"
+          :desc="$t('prompts.search_empty')"
         />
         <article
           v-for="tip in visibleTips"
@@ -229,7 +231,7 @@ defineExpose({ load, loading });
           class="ptips-card"
           role="button"
           tabindex="0"
-          :aria-label="`查看技巧详情：${tip.title}`"
+          :aria-label="$t('prompts.view_tip_aria', { title: tip.title })"
           @click="openDetail(tip)"
           @keydown.enter.prevent="openDetail(tip)"
           @keydown.space.prevent="openDetail(tip)"
@@ -250,7 +252,7 @@ defineExpose({ load, loading });
           <div class="ptips-prompt" v-html="promptPreview(tip)"></div>
 
           <!-- 4. 介绍说明：固定高度、宽松行距，不与提示词挤压 -->
-          <p class="ptips-summary" :class="{ empty: !tip.summary }">{{ tip.summary || "暂无说明" }}</p>
+          <p class="ptips-summary" :class="{ empty: !tip.summary }">{{ tip.summary || $t("prompts.no_summary") }}</p>
 
           <!-- 5. 操作栏：预览图标靠左，按钮靠右 -->
           <footer class="ptips-card-foot" @click.stop>
@@ -258,12 +260,12 @@ defineExpose({ load, loading });
               v-if="canPreview(tip)"
               class="ptips-preview-btn"
               type="button"
-              data-tip="查看预览图"
-              :aria-label="`查看 ${tip.title} 的预览图`"
+              :data-tip="$t('prompts.view_preview_image')"
+              :aria-label="$t('prompts.view_preview_aria', { title: tip.title })"
               @click="openPreview(tip)"
             >
               <AppIcon name="eye" :size="13" />
-              <span>预览图</span>
+              <span>{{ $t("prompts.preview_image") }}</span>
             </button>
             <span v-else class="ptips-foot-spacer"></span>
 
@@ -273,22 +275,22 @@ defineExpose({ load, loading });
                 class="btn sm"
                 type="button"
                 disabled
-                data-tip="这条技巧已在「我的」里"
-              ><AppIcon name="check" :size="12" /> 已加入</button>
+                :data-tip="$t('prompts.this_tip_is_already_in_mine')"
+              ><AppIcon name="check" :size="12" /> {{ $t("prompts.added") }}</button>
               <button
                 v-else
                 class="btn sm"
                 type="button"
                 :disabled="adding === tip.id"
-                data-tip="加入我的提示词，分类不存在会自动创建"
+                :data-tip="$t('prompts.add_to_my_prompts_the_category_is_created_if_missing')"
                 @click="add(tip)"
-              ><AppIcon name="plus" :size="12" /> {{ adding === tip.id ? "加入中…" : "加入我的" }}</button>
+              ><AppIcon name="plus" :size="12" /> {{ adding === tip.id ? $t("prompts.adding") : $t("prompts.add_mine") }}</button>
               <button
                 class="btn sm primary"
                 type="button"
-                data-tip="复制提示词到剪贴板"
+                :data-tip="$t('prompts.copy_the_prompt_to_the_clipboard')"
                 @click="copy(tip)"
-              ><AppIcon name="copy" :size="12" /> 复制提示词</button>
+              ><AppIcon name="copy" :size="12" /> {{ $t("prompts.copy_prompt") }}</button>
             </div>
           </footer>
         </article>

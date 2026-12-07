@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { t } from "@/i18n";
+
 /**
  * 提示词页：分类、搜索、编辑与版本记录。
  * 类名沿用 .view / .view-head / .prompt-layout / .pcat-* / .prompt-card / .pd-* / .pv-* 。
@@ -38,6 +40,8 @@ import {
 
 const ui = useUiStore();
 const vault = useVault();
+/** 内置分类的规范值；界面显示时按语言翻译，存储始终用它。 */
+const UNCATEGORIZED = "未分类";
 
 type CatNode = PromptCategory & { depth: number };
 type SortBy = "updated" | "created" | "name" | "category";
@@ -61,7 +65,7 @@ const toPromptRecord = (dto: PromptDTO): PromptRecord => {
   return {
     id: dto.id,
     title: dto.title,
-    category: dto.category || "未分类",
+    category: dto.category || t("prompts.uncategorized"),
     created: at(dto.createdAt),
     body: dto.body,
     tags: [...(dto.tags ?? [])],
@@ -70,7 +74,7 @@ const toPromptRecord = (dto: PromptDTO): PromptRecord => {
       tag: v.tag,
       at: at(v.at),
       title: v.title,
-      category: v.category || "未分类",
+      category: v.category || UNCATEGORIZED,
       tags: [...(v.tags ?? [])],
       body: v.body,
       note: v.note,
@@ -138,7 +142,7 @@ const open = ref(false);
 const editId = ref<string | null>(null);
 const versionIdx = ref(0);
 const closeArmed = ref(false);
-const draft = ref({ title: "", category: "未分类", tags: "", body: "" });
+const draft = ref({ title: "", category: UNCATEGORIZED, tags: "", body: "" });
 const bodyPreview = ref(false);
 const previewHtml = computed(() => renderMarkdown(draft.value.body));
 const openPreviewLink = async (event: MouseEvent) => {
@@ -165,7 +169,9 @@ const parseTags = (raw: string) =>
     .map((t) => t.trim())
     .filter(Boolean);
 
-const categoryOf = (p: PromptRecord) => p.category || "未分类";
+/** 分类名是用户数据；只有内置的「未分类」在界面显示时翻译。 */
+const categoryLabel = (name: string) => (name === UNCATEGORIZED ? t("prompts.uncategorized") : name);
+const categoryOf = (p: PromptRecord) => categoryLabel(p.category || UNCATEGORIZED);
 const bodyOf = (p: PromptRecord) => p.versions[0]?.body || "";
 const versionTagOf = (p: PromptRecord) => p.versions[0]?.tag || "—";
 const snippetOf = (text: string) => {
@@ -204,9 +210,13 @@ const categoryTree = computed<CatNode[]>(() => {
 
 /** 编辑器里的分类下拉：全部已知分类 + 未分类 */
 const categoryNames = computed<string[]>(() => {
+  // 这里必须是规范值，不能放翻译后的显示名，否则「未分类」会出现两次。
   const names = categoryList.value.map((c) => c.name);
-  for (const p of list.value) if (!names.includes(categoryOf(p))) names.push(categoryOf(p));
-  if (!names.includes("未分类")) names.push("未分类");
+  for (const p of list.value) {
+    const name = p.category || UNCATEGORIZED;
+    if (!names.includes(name)) names.push(name);
+  }
+  if (!names.includes(UNCATEGORIZED)) names.push(UNCATEGORIZED);
   return names;
 });
 
@@ -256,7 +266,7 @@ const dirty = computed(() => {
   if (!v) return Boolean(d.title.trim() || d.body.trim());
   return (
     v.title !== d.title ||
-    (v.category || "未分类") !== (d.category || "未分类") ||
+    (v.category || UNCATEGORIZED) !== (d.category || UNCATEGORIZED) ||
     (v.tags || []).join(",") !== parseTags(d.tags).join(",") ||
     v.body !== d.body
   );
@@ -284,7 +294,7 @@ const openEditor = (p: PromptRecord) => {
 const openNew = () => {
   editId.value = null;
   versionIdx.value = 0;
-  draft.value = { title: "", category: "未分类", tags: "", body: "" };
+  draft.value = { title: "", category: t("prompts.uncategorized"), tags: "", body: "" };
   bodyPreview.value = false;
   open.value = true;
   closeArmed.value = false;
@@ -300,7 +310,7 @@ const requestClose = () => {
   if (!open.value) return;
   if (dirty.value && !closeArmed.value) {
     closeArmed.value = true;
-    ui.toast("有未保存修改：再点一次关闭会放弃修改", "warn");
+    ui.toast(t("prompts.there_are_unsaved_changes_clicking_close_again_will_abandon_the_"), "warn");
     return;
   }
   open.value = false;
@@ -314,11 +324,11 @@ const persist = (asNew: boolean): string | null => {
   const title = draft.value.title.trim();
   const body = draft.value.body.trim();
   if (!title || !body) {
-    ui.toast("标题和正文不能为空", "warn");
+    ui.toast(t("prompts.title_and_text_cannot_be_empty"), "warn");
     return null;
   }
   const tags = parseTags(draft.value.tags);
-  const cat = draft.value.category || "未分类";
+  const cat = draft.value.category || t("prompts.uncategorized");
   const at = stamp();
 
   let p = editId.value ? list.value.find((x) => x.id === editId.value) : null;
@@ -328,7 +338,7 @@ const persist = (asNew: boolean): string | null => {
       title,
       category: cat,
       tags,
-      updated: "刚刚",
+      updated: t("prompts.just"),
       created: at,
       versions: [],
     };
@@ -339,7 +349,7 @@ const persist = (asNew: boolean): string | null => {
   p.title = title;
   p.category = cat;
   p.tags = tags;
-  p.updated = "刚刚";
+  p.updated = t("prompts.just");
 
   let tag: string;
   if (asNew || !p.versions.length) {
@@ -355,7 +365,7 @@ const persist = (asNew: boolean): string | null => {
       category: cat,
       tags: [...tags],
       body,
-      note: p.versions.length ? "新版本" : "初稿",
+      note: p.versions.length ? t("prompts.new_version") : t("prompts.first_draft"),
     });
     versionIdx.value = 0;
   } else {
@@ -382,21 +392,21 @@ const saveDraft = async () => {
           category: p.category,
           body: draft.value.body.trim(),
           tags: p.tags,
-          note: "保存修改",
+          note: t("prompts.save_modifications"),
         });
     if (saved) {
       await refreshPrompts();
       editId.value = saved.id;
-      ui.toast(`已保存为 ${saved.versions?.[0]?.tag ?? tag}`, "ok");
+      ui.toast(t("prompts.saved_as", { tag: saved.versions?.[0]?.tag ?? tag }), "ok");
       return;
     }
   }
   if (vault.backendLoaded) {
     await refreshPrompts();
-    ui.toast(`保存失败：${serviceErrorText("后端不可用")}`, "warn");
+    ui.toast(t("prompts.save_failed", { error: serviceErrorText(t("prompts.backend_is_unavailable")) }), "warn");
     return;
   }
-  ui.toast(`已保存 · ${tag}`, "ok");
+  ui.toast(t("prompts.saved_with_tag", { tag }), "ok");
 };
 
 const saveAsNew = async () => {
@@ -413,46 +423,46 @@ const saveAsNew = async () => {
           category: p.category,
           body: draft.value.body.trim(),
           tags: p.tags,
-          note: "新版本",
+          note: t("prompts.new_version"),
         });
     if (saved) {
       await refreshPrompts();
       editId.value = saved.id;
-      ui.toast(`已保存为新版本 ${saved.versions?.[0]?.tag ?? tag}`, "ok");
+      ui.toast(t("prompts.saved_new_version", { tag: saved.versions?.[0]?.tag ?? tag }), "ok");
       return;
     }
   }
   if (vault.backendLoaded) {
     await refreshPrompts();
-    ui.toast(`保存失败：${serviceErrorText("后端不可用")}`, "warn");
+    ui.toast(t("prompts.save_failed", { error: serviceErrorText(t("prompts.backend_is_unavailable")) }), "warn");
     return;
   }
-  ui.toast(`已保存为新版本 ${tag}`, "ok");
+  ui.toast(t("prompts.saved_new_version", { tag }), "ok");
 };
 
 const deleteCurrentPrompt = async () => {
   const p = current.value;
   if (!p) return;
-  if (!(await confirmAction(`删除提示词「${p.title}」及其全部版本？文件会从提示词目录移除。`, {
-    title: "删除提示词",
-    confirmText: "删除",
+  if (!(await confirmAction(t("prompts.confirm_delete_prompt", { title: p.title }), {
+    title: t("prompts.delete_prompt_words"),
+    confirmText: t("prompts.delete"),
     tone: "danger",
   }))) return;
   const ok = await deletePrompt(p.id);
   if (!ok) {
-    ui.toast(`删除失败：${serviceErrorText("后端不可用或提示词不存在")}`, "warn");
+    ui.toast(t("prompts.delete_failed", { error: serviceErrorText(t("prompts.the_backend_is_unavailable_or_the_prompt_word_does_not_exist")) }), "warn");
     return;
   }
   list.value = list.value.filter((item) => item.id !== p.id);
   open.value = false;
   editId.value = null;
-  ui.toast(`已删除提示词：${p.title}`, "ok");
+  ui.toast(t("prompts.deleted_prompt", { title: p.title }), "ok");
 };
 
 const deleteVersion = async () => {
   const p = current.value;
   if (!p || p.versions.length <= 1) {
-    ui.toast("至少保留一个版本", "warn");
+    ui.toast(t("prompts.keep_at_least_one_version"), "warn");
     return;
   }
   const removed = p.versions[versionIdx.value];
@@ -462,13 +472,13 @@ const deleteVersion = async () => {
     const mapped = toPromptRecord(saved);
     list.value = list.value.map((item) => (item.id === mapped.id ? mapped : item));
     draftFromVersion(mapped, 0);
-    ui.toast(`已删除版本 ${removed.tag}`, "ok");
+    ui.toast(t("prompts.version_deleted", { tag: removed.tag }), "ok");
     return;
   }
   p.versions.splice(versionIdx.value, 1);
   versionIdx.value = Math.min(versionIdx.value, p.versions.length - 1);
   draftFromVersion(p, versionIdx.value);
-  ui.toast(`已删除版本 ${removed.tag}`, "ok");
+  ui.toast(t("prompts.version_deleted", { tag: removed.tag }), "ok");
 };
 
 const copyText = (text: string) => {
@@ -490,12 +500,12 @@ const copyText = (text: string) => {
 
 const copyDraft = () => {
   copyText(draft.value.body);
-  ui.toast("已复制当前版本正文", "ok");
+  ui.toast(t("prompts.the_current_version_text_has_been_copied"), "ok");
 };
 
 const copyCurrent = (p: PromptRecord) => {
   copyText(bodyOf(p));
-  ui.toast(`已复制：${p.title}（${versionTagOf(p)}）`, "ok");
+  ui.toast(t("prompts.copied", { title: p.title, tag: versionTagOf(p) }), "ok");
 };
 
 /** Markdown 工具栏：直接改 textarea 的选区，再同步回 draft */
@@ -509,10 +519,10 @@ const applyMd = (kind: string) => {
   const wrap = (a: string, b: string, holder: string) =>
     ta.setRangeText(a + (sel || holder) + b, start, end, "end");
 
-  if (kind === "bold") wrap("**", "**", "文本");
-  else if (kind === "italic") wrap("*", "*", "文本");
+  if (kind === "bold") wrap("**", "**", t("prompts.text"));
+  else if (kind === "italic") wrap("*", "*", t("prompts.text"));
   else if (kind === "code") wrap("`", "`", "code");
-  else if (kind === "link") wrap("[", "](url)", "文本");
+  else if (kind === "link") wrap("[", "](url)", t("prompts.text"));
   else if (kind === "codeblock") ta.setRangeText(`${NL}\`\`\`${NL}${sel || "code"}${NL}\`\`\`${NL}`, start, end, "end");
   else {
     const lineStart = ta.value.lastIndexOf(NL, Math.max(0, start - 1)) + 1;
@@ -527,59 +537,59 @@ const applyMd = (kind: string) => {
 /* ---------- 分类动作 ---------- */
 const editCategory = async (c: CatNode) => {
   const raw = await promptAction({
-    title: "重命名分类",
-    message: `修改「${c.name}」的名称`,
-    label: "分类名称",
+    title: t("prompts.rename_category"),
+    message: t("prompts.rename_category_message", { name: c.name }),
+    label: t("prompts.category_name"),
     value: c.name,
-    placeholder: "支持 父级/子级",
+    placeholder: t("prompts.support_parent_child"),
     maxLength: 80,
   });
   if (raw === null || raw.trim() === c.name) return;
   const next = raw.trim();
   const data = await renamePromptCategory({ name: c.name, newName: next.trim() });
   if (data === null) {
-    ui.toast("重命名失败：目标分类已存在或目录不可写", "warn");
+    ui.toast(t("prompts.rename_failed_the_target_category_already_exists_or_the_director"), "warn");
     return;
   }
   categoryList.value = data.map(toCategory);
   if (category.value === c.name) category.value = next.trim();
-  ui.toast(`已重命名为「${next.trim()}」`, "ok");
+  ui.toast(t("prompts.renamed", { name: next.trim() }), "ok");
 };
 
 const addCategory = async (selectForDraft = false) => {
   const raw = await promptAction({
-    title: "新建分类",
-    message: "支持用「父级/子级」创建层级分类",
-    label: "分类名称",
-    placeholder: "例如 写作/长文",
+    title: t("prompts.new_category"),
+    message: t("prompts.support_using_parent_child_to_create_hierarchical_classification"),
+    label: t("prompts.category_name"),
+    placeholder: t("prompts.for_example_writing_long_article"),
     maxLength: 80,
   });
   if (!raw) return;
   const name = raw.trim();
   const data = await createPromptCategory(name);
   if (data === null) {
-    ui.toast("新建分类失败：分类已存在或名称不合法", "warn");
+    ui.toast(t("prompts.failed_to_create_a_new_category_the_category_already_exists_or_t"), "warn");
     return;
   }
   categoryList.value = data.map(toCategory);
   if (selectForDraft) draft.value.category = name;
-  ui.toast(`已创建分类「${name}」`, "ok");
+  ui.toast(t("prompts.category_created", { name }), "ok");
 };
 
 const deleteCategory = async (c: CatNode) => {
-  if (!(await confirmAction(`删除空分类「${c.name}」？分类里还有提示词时不会删除。`, {
-    title: "删除分类",
-    confirmText: "删除",
+  if (!(await confirmAction(t("prompts.confirm_delete_category", { name: c.name }), {
+    title: t("prompts.delete_category"),
+    confirmText: t("prompts.delete"),
     tone: "danger",
   }))) return;
   const data = await deletePromptCategory(c.name);
   if (data === null) {
-    ui.toast("分类里还有提示词，不能删除", "warn");
+    ui.toast(t("prompts.there_are_prompt_words_in_the_category_and_cannot_be_deleted"), "warn");
     return;
   }
   categoryList.value = data.map(toCategory);
   if (category.value === c.name) category.value = "all";
-  ui.toast(`已删除分类「${c.name}」`, "ok");
+  ui.toast(t("prompts.category_deleted", { name: c.name }), "ok");
 };
 
 /* ---------- 列宽拖拽 ---------- */
@@ -630,7 +640,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   <div class="view">
     <!-- 提示词页第一层控制：我的 / 技巧，固定在页面最顶部 -->
     <div class="prompt-tabbar">
-      <div class="prompt-tabs" role="tablist" aria-label="提示词视图">
+      <div class="prompt-tabs" role="tablist" :aria-label="$t('prompts.prompt_views')">
         <button
           class="prompt-tab"
           :class="{ active: promptTab === 'mine' }"
@@ -639,7 +649,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           :aria-selected="promptTab === 'mine'"
           @click="promptTab = 'mine'"
         >
-          <AppIcon name="file" :size="13" /> 我的
+          <AppIcon name="file" :size="13" /> {{ $t("prompts.mine") }}
         </button>
         <button
           class="prompt-tab"
@@ -649,7 +659,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           :aria-selected="promptTab === 'tips'"
           @click="promptTab = 'tips'"
         >
-          <AppIcon name="sparkles" :size="13" /> 技巧
+          <AppIcon name="sparkles" :size="13" /> {{ $t("prompts.tips") }}
         </button>
       </div>
     </div>
@@ -659,15 +669,15 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
 
     <template v-else>
       <ViewHead>
-        {{ list.length }} 条 · 按分类整理提示词，版本可回溯与复制
+        {{ $t("prompts.list_summary", { count: list.length }) }}
         <template #actions>
           <button
             class="btn primary"
             type="button"
-            data-tip="新建一条提示词，首次保存生成 v1"
+            :data-tip="$t('prompts.create_a_new_prompt_word_and_save_it_for_the_first_time_to_gener')"
             @click="openNew"
           >
-            <AppIcon name="plus" :size="15" /> 新建提示词
+            <AppIcon name="plus" :size="15" /> {{ $t("prompts.new_prompt_word") }}
           </button>
         </template>
       </ViewHead>
@@ -675,7 +685,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
       <div class="prompt-layout" :style="{ '--prompt-side-w': `${sideW}px` }">
           <aside class="prompt-side">
             <div class="prompt-side-head">
-              <span class="prompt-side-label">分类</span>
+              <span class="prompt-side-label">{{ $t("prompts.category") }}</span>
             </div>
 
           <ViewSkeleton
@@ -683,17 +693,17 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
             variant="rows"
             :count="4"
             class="pcat-boot"
-            label="正在载入分类"
+            :label="$t('prompts.loading_categories')"
           />
 
           <div
             v-if="!booting"
             class="pcat-item fixed"
             :class="{ active: category === 'all' }"
-            data-tip="显示全部提示词"
+            :data-tip="$t('prompts.show_all_prompt_words')"
             @click="category = 'all'"
           >
-            <span class="pcat-name">全部</span>
+            <span class="pcat-name">{{ $t("prompts.all") }}</span>
             <i>{{ list.length }}</i>
           </div>
 
@@ -704,42 +714,42 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
               class="pcat-item"
               :class="{ active: category === c.name }"
               :style="{ paddingLeft: `${8 + c.depth * 14}px` }"
-              :data-tip="`保存目录：${c.path}`"
+              :data-tip="$t('prompts.category_dir_tip', { path: c.path })"
               @click="category = c.name"
             >
               <div class="pcat-main">
                 <span class="pcat-name">
-                  <span v-if="c.depth" class="pcat-branch">└</span>{{ c.name }}
+                  <span v-if="c.depth" class="pcat-branch">└</span>{{ categoryLabel(c.name) }}
                 </span>
               </div>
               <i>{{ counts[c.name] || 0 }}</i>
               <button
                 class="pcat-edit"
                 type="button"
-                data-tip="编辑分类"
+                :data-tip="$t('prompts.edit_category')"
                 @click.stop="editCategory(c)"
-                aria-label="编辑分类">
+                :aria-label="$t('prompts.edit_category')">
                 <AppIcon name="settings" :size="12" />
               </button>
               <button
                 class="pcat-edit pcat-del"
                 type="button"
-                data-tip="删除空分类"
+                :data-tip="$t('prompts.delete_empty_categories')"
                 @click.stop="deleteCategory(c)"
-                aria-label="删除分类">
+                :aria-label="$t('prompts.delete_category')">
                 <AppIcon name="trash" :size="12" />
               </button>
             </div>
           </div>
 
-          <button class="pcat-add" type="button" data-tip="新建分类并指定父级与保存目录" @click="addCategory()">
-            <AppIcon name="plus" :size="13" /> 添加分类
+          <button class="pcat-add" type="button" :data-tip="$t('prompts.create_a_new_category_and_specify_the_parent_and_save_directory')" @click="addCategory()">
+            <AppIcon name="plus" :size="13" /> {{ $t("prompts.add_categories") }}
           </button>
         </aside>
 
         <div
           class="prompt-resizer"
-          data-tip="拖动调整分类列宽度，双击复位"
+          :data-tip="$t('prompts.drag_to_adjust_the_width_of_the_category_column_double_click_to_')"
           @pointerdown="startSideDrag"
           @dblclick="sideW = SIDE_W_DEFAULT"
         ></div>
@@ -748,25 +758,25 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           <div class="prompt-toolbar">
             <div class="input-wrap prompt-search">
               <AppIcon name="search" :size="14" />
-              <input v-model="query" class="input" placeholder="搜索标题、正文或标签…" />
+              <input v-model="query" class="input" :placeholder="$t('prompts.search_title_text_or_tags')" />
             </div>
-            <span class="muted prompt-count">{{ visiblePrompts.length }} 条</span>
+            <span class="muted prompt-count">{{ $t("prompts.item_count", { count: visiblePrompts.length }) }}</span>
             <div class="grow"></div>
 
-            <select v-model="sortBy" class="input prompt-sort" data-tip="排序字段">
-              <option value="updated">更新时间</option>
-              <option value="created">创建时间</option>
-              <option value="name">名称</option>
-              <option value="category">分类</option>
+            <select v-model="sortBy" class="input prompt-sort" :data-tip="$t('prompts.sort_field')">
+              <option value="updated">{{ $t("prompts.update_time") }}</option>
+              <option value="created">{{ $t("prompts.creation_time") }}</option>
+              <option value="name">{{ $t("prompts.name") }}</option>
+              <option value="category">{{ $t("prompts.category") }}</option>
             </select>
             <button
               class="btn sort-dir"
               :class="sortDir"
               type="button"
-              data-tip="切换正序 / 倒序"
+              :data-tip="$t('prompts.switch_forward_reverse_order')"
               @click="sortDir = sortDir === 'asc' ? 'desc' : 'asc'"
-                aria-label="切换正序 / 倒序">
-              <AppIcon name="chevronDown" :size="12" /> {{ sortDir === "asc" ? "正序" : "倒序" }}
+                :aria-label="$t('prompts.switch_forward_reverse_order')">
+              <AppIcon name="chevronDown" :size="12" /> {{ sortDir === "asc" ? $t("prompts.sort_asc") : $t("prompts.sort_desc") }}
             </button>
           </div>
 
@@ -776,13 +786,13 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
               variant="cards"
               :count="6"
               class="empty-span"
-              label="正在载入提示词"
+              :label="$t('prompts.loading_prompts')"
             />
             <div
               v-for="p in visiblePrompts"
               :key="p.id"
               class="prompt-card"
-              data-tip="打开编辑"
+              :data-tip="$t('prompts.open_editing')"
               @click="openEditor(p)"
             >
               <div class="pc-head">
@@ -792,19 +802,19 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
               <div class="pc-body">{{ bodyOf(p) }}</div>
               <div class="rowflex pc-tags">
                 <span
-                  v-for="t in p.tags"
-                  :key="t"
+                  v-for="tag in p.tags"
+                  :key="tag"
                   class="tag"
-                  :style="{ '--tag-c': tagOf(t).color }"
-                  :data-tip="`标签：${t}`"
-                >{{ tagOf(t).name }}</span>
+                  :style="{ '--tag-c': tagOf(tag).color }"
+                  :data-tip="$t('prompts.tags_tip', { tag })"
+                >{{ tagOf(tag).name }}</span>
               </div>
               <div class="pc-foot">
-                <span class="badge outline" :data-tip="`当前版本 · 共 ${p.versions.length} 个`">{{ versionTagOf(p) }}</span>
+                <span class="badge outline" :data-tip="$t('prompts.versions_tip', { count: p.versions.length })">{{ versionTagOf(p) }}</span>
                 <span class="muted pc-time">{{ p.updated }}</span>
                 <div class="grow"></div>
-                <button class="btn sm" type="button" data-tip="复制当前版本正文" @click.stop="copyCurrent(p)">
-                  <AppIcon name="copy" :size="12" /> 复制
+                <button class="btn sm" type="button" :data-tip="$t('prompts.copy_the_text_of_the_current_version')" @click.stop="copyCurrent(p)">
+                  <AppIcon name="copy" :size="12" /> {{ $t("prompts.copy") }}
                 </button>
               </div>
             </div>
@@ -813,11 +823,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
               v-if="!booting && !visiblePrompts.length"
               class="empty-span"
               icon="sparkles"
-              title="这个分类还没有提示词"
-              desc="把常用的提示词存进来，下次直接调用。"
+              :title="$t('prompts.there_is_no_prompt_word_for_this_category')"
+              :desc="$t('prompts.empty_desc')"
             >
-              <button class="btn sm empty-action" type="button" data-tip="在这个分类下新建提示词" @click="openNew">
-                <AppIcon name="plus" :size="12" /> 新建提示词
+              <button class="btn sm empty-action" type="button" :data-tip="$t('prompts.create_a_new_prompt_word_under_this_category')" @click="openNew">
+                <AppIcon name="plus" :size="12" /> {{ $t("prompts.new_prompt_word") }}
               </button>
             </EmptyState>
           </div>
@@ -826,16 +836,16 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
     </template>
 
     <Teleport to="body">
-      <aside v-if="open" class="prompt-drawer" role="dialog" aria-label="提示词编辑器">
+      <aside v-if="open" class="prompt-drawer" role="dialog" :aria-label="$t('prompts.prompt_word_editor')">
         <div class="pd-head">
           <div class="pd-title">
-            <h3>{{ current ? "编辑提示词" : "新建提示词" }}</h3>
-            <span class="pd-file" data-tip="每个版本保存为独立 Markdown 文档（.md）">
+            <h3>{{ current ? $t("prompts.edit_prompt") : $t("prompts.new_prompt") }}</h3>
+            <span class="pd-file" :data-tip="$t('prompts.each_version_is_saved_as_an_independent_markdown_document_md')">
               <AppIcon name="file" :size="10" /> .md
             </span>
-            <span class="pd-dirty" :class="{ on: dirty }">{{ dirty ? "有未保存修改" : "已保存" }}</span>
+            <span class="pd-dirty" :class="{ on: dirty }">{{ dirty ? $t("prompts.dirty") : $t("prompts.saved_state") }}</span>
           </div>
-          <button class="icon-btn" type="button" data-tip="关闭编辑器" @click="requestClose" aria-label="关闭编辑器">
+          <button class="icon-btn" type="button" :data-tip="$t('prompts.close_editor')" @click="requestClose" :aria-label="$t('prompts.close_editor')">
             <AppIcon name="x" :size="16" />
           </button>
         </div>
@@ -843,31 +853,31 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
         <div class="pd-body" :style="{ '--prompt-split': `${splitPct}%` }">
           <div class="pd-left">
             <div class="pd-version-bar">
-              <span class="badge accent">{{ currentVersions[versionIdx]?.tag || "新" }}</span>
+              <span class="badge accent">{{ currentVersions[versionIdx]?.tag || $t("prompts.version_new") }}</span>
               <span class="muted">
-                第 {{ currentVersions.length ? versionIdx + 1 : 0 }} / {{ currentVersions.length }} 个版本
+                {{ $t("prompts.version_position", { current: currentVersions.length ? versionIdx + 1 : 0, total: currentVersions.length }) }}
               </span>
               <div class="grow"></div>
               <span class="muted mono pd-stamp">{{ currentVersions[versionIdx]?.at || "" }}</span>
             </div>
 
             <div class="pd-field">
-              <label>标题</label>
-              <input v-model="draft.title" class="input" placeholder="给这条提示词起个名字" />
+              <label>{{ $t("prompts.title") }}</label>
+              <input v-model="draft.title" class="input" :placeholder="$t('prompts.give_this_prompt_word_a_name')" />
             </div>
 
             <div class="pd-row">
               <div class="pd-field">
-                <label>分类</label>
+                <label>{{ $t("prompts.category") }}</label>
                 <div class="pd-cat-picker">
                   <select v-model="draft.category" class="input">
-                    <option v-for="c in categoryNames" :key="c" :value="c">{{ c }}</option>
+                    <option v-for="c in categoryNames" :key="c" :value="c">{{ categoryLabel(c) }}</option>
                   </select>
                   <button
                     class="icon-btn sm"
                     type="button"
-                    data-tip="新建分类"
-                    aria-label="新建分类"
+                    :data-tip="$t('prompts.new_category')"
+                    :aria-label="$t('prompts.new_category')"
                     @click="addCategory(true)"
                   >
                     <AppIcon name="plus" :size="14" />
@@ -875,41 +885,41 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                 </div>
               </div>
               <div class="pd-field">
-                <label>标签</label>
-                <input v-model="draft.tags" class="input" placeholder="用逗号分隔" />
+                <label>{{ $t("prompts.tag") }}</label>
+                <input v-model="draft.tags" class="input" :placeholder="$t('prompts.separate_by_commas')" />
               </div>
             </div>
 
             <div class="pd-field pd-body-field">
               <div class="pd-content-head">
-                <label>内容</label>
+                <label>{{ $t("prompts.content") }}</label>
                 <div class="pd-content-actions">
-                  <button class="btn sm ghost" type="button" data-tip="复制当前版本内容" @click="copyDraft">
-                    <AppIcon name="copy" :size="12" /> 复制
+                  <button class="btn sm ghost" type="button" :data-tip="$t('prompts.copy_the_content_of_the_current_version')" @click="copyDraft">
+                    <AppIcon name="copy" :size="12" /> {{ $t("prompts.copy") }}
                   </button>
-                  <div class="md-view-switch" role="group" aria-label="编辑与预览">
+                  <div class="md-view-switch" role="group" :aria-label="$t('prompts.edit_preview')">
                     <button type="button" :class="{ active: !bodyPreview }" @click="bodyPreview = false">
-                      <AppIcon name="edit" :size="11" />编辑
+                      <AppIcon name="edit" :size="11" />{{ $t("prompts.edit") }}
                     </button>
                     <button type="button" :class="{ active: bodyPreview }" @click="bodyPreview = true">
-                      <AppIcon name="eye" :size="11" />预览
+                      <AppIcon name="eye" :size="11" />{{ $t("prompts.preview") }}
                     </button>
                   </div>
                 </div>
               </div>
               <div v-if="!bodyPreview" class="md-toolbar">
                 <template v-if="!bodyPreview">
-                  <button class="md-btn" type="button" data-tip="加粗 **文本**" @click="applyMd('bold')">B</button>
-                  <button class="md-btn" type="button" data-tip="斜体 *文本*" @click="applyMd('italic')"><i>I</i></button>
-                  <button class="md-btn" type="button" data-tip="二级标题" @click="applyMd('h2')">H2</button>
+                  <button class="md-btn" type="button" :data-tip="$t('prompts.bold_text')" @click="applyMd('bold')">B</button>
+                  <button class="md-btn" type="button" :data-tip="$t('prompts.italic_text')" @click="applyMd('italic')"><i>I</i></button>
+                  <button class="md-btn" type="button" :data-tip="$t('prompts.secondary_title')" @click="applyMd('h2')">H2</button>
                   <span class="md-sep"></span>
-                  <button class="md-btn" type="button" data-tip="无序列表" @click="applyMd('ul')">• 列表</button>
-                  <button class="md-btn" type="button" data-tip="有序列表" @click="applyMd('ol')">1. 列表</button>
-                  <button class="md-btn" type="button" data-tip="引用" @click="applyMd('quote')">&gt;</button>
+                  <button class="md-btn" type="button" :data-tip="$t('prompts.unordered_list')" @click="applyMd('ul')">{{ $t("prompts.list") }}</button>
+                  <button class="md-btn" type="button" :data-tip="$t('prompts.ordered_list')" @click="applyMd('ol')">{{ $t("prompts.1_list") }}</button>
+                  <button class="md-btn" type="button" :data-tip="$t('prompts.quote')" @click="applyMd('quote')">&gt;</button>
                   <span class="md-sep"></span>
-                  <button class="md-btn" type="button" data-tip="行内代码" @click="applyMd('code')">&lt;/&gt;</button>
-                  <button class="md-btn" type="button" data-tip="代码块" @click="applyMd('codeblock')">```</button>
-                  <button class="md-btn" type="button" data-tip="链接 [文本](url)" @click="applyMd('link')">🔗</button>
+                  <button class="md-btn" type="button" :data-tip="$t('prompts.inline_code')" @click="applyMd('code')">&lt;/&gt;</button>
+                  <button class="md-btn" type="button" :data-tip="$t('prompts.code_blocks')" @click="applyMd('codeblock')">```</button>
+                  <button class="md-btn" type="button" :data-tip="$t('prompts.link_text_url')" @click="applyMd('link')">🔗</button>
                 </template>
               </div>
               <textarea
@@ -917,11 +927,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                 ref="bodyEl"
                 v-model="draft.body"
                 class="pd-textarea"
-                placeholder="支持 Markdown，写下提示词内容…"
+                :placeholder="$t('prompts.support_markdown_write_down_the_content_of_the_prompt_word')"
               ></textarea>
-              <div v-else class="pd-preview" aria-label="Markdown 预览" @click="openPreviewLink">
+              <div v-else class="pd-preview" :aria-label="$t('prompts.markdown_preview')" @click="openPreviewLink">
                 <div v-if="draft.body.trim()" class="pd-preview-body" v-html="previewHtml"></div>
-                <div v-else class="pd-preview-empty">还没有内容，切回编辑开始写。</div>
+                <div v-else class="pd-preview-empty">{{ $t("prompts.there_is_no_content_yet_switch_back_to_editing_and_start_writing") }}</div>
               </div>
             </div>
 
@@ -930,38 +940,38 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                 v-if="current"
                 class="btn danger"
                 type="button"
-                data-tip="删除整条提示词与全部版本"
+                :data-tip="$t('prompts.delete_the_entire_prompt_word_and_all_versions')"
                 @click="deleteCurrentPrompt"
               >
-                <AppIcon name="trash" :size="12" /> 删除提示词
+                <AppIcon name="trash" :size="12" /> {{ $t("prompts.delete_prompt_words") }}
               </button>
               <button
                 v-if="current"
                 class="btn ghost"
                 type="button"
                 :disabled="currentVersions.length <= 1"
-                :data-tip="currentVersions.length <= 1 ? '至少保留一个版本' : '删除当前版本'"
+                :data-tip="currentVersions.length <= 1 ? $t('prompts.tip_keep_one') : $t('prompts.tip_delete_version')"
                 @click="deleteVersion"
               >
-                <AppIcon name="trash" :size="12" /> 删除当前版本
+                <AppIcon name="trash" :size="12" /> {{ $t("prompts.delete_current_version") }}
               </button>
               <div class="grow"></div>
-              <button class="btn" type="button" data-tip="覆盖当前选中的版本" @click="saveDraft">保存</button>
-              <button class="btn primary" type="button" data-tip="生成新版本，保留历史" @click="saveAsNew">
-                <AppIcon name="plus" :size="12" /> 保存为新版本
+              <button class="btn" type="button" :data-tip="$t('prompts.overwrite_the_currently_selected_version')" @click="saveDraft">{{ $t("prompts.save") }}</button>
+              <button class="btn primary" type="button" :data-tip="$t('prompts.generate_a_new_version_retain_history')" @click="saveAsNew">
+                <AppIcon name="plus" :size="12" /> {{ $t("prompts.save_as_new_version") }}
               </button>
             </div>
           </div>
 
           <div
             class="pd-splitter"
-            data-tip="拖动调整左右宽度，双击复位"
+            :data-tip="$t('prompts.drag_to_adjust_the_left_and_right_width_double_click_to_reset')"
             @pointerdown="startSplitDrag"
             @dblclick="splitPct = 66"
           ></div>
 
           <div class="pd-right">
-            <div class="pd-right-head">版本历史 <span>{{ currentVersions.length }}</span></div>
+            <div class="pd-right-head">{{ $t("prompts.version_history") }} <span>{{ currentVersions.length }}</span></div>
             <div class="pv-list">
               <button
                 v-for="(v, i) in currentVersions"
@@ -973,15 +983,15 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
               >
                 <div class="pv-top">
                   <b>{{ v.tag }}</b>
-                  <span>{{ v.title || draft.title || "未命名" }}</span>
-                  <em>{{ v.category || "未分类" }}</em>
+                  <span>{{ v.title || draft.title || $t("prompts.untitled") }}</span>
+                  <em>{{ categoryLabel(v.category || "未分类") }}</em>
                 </div>
                 <div class="pv-snippet">{{ snippetOf(v.body) }}</div>
                 <div class="pv-meta">
                   {{ (v.tags || []).map((t) => `#${t}`).join(" ") }}<span>{{ v.at }}</span>
                 </div>
               </button>
-              <EmptyState v-if="!currentVersions.length" class="empty-tight" desc="保存后生成 v1" />
+              <EmptyState v-if="!currentVersions.length" class="empty-tight" :desc="$t('prompts.versions_created_hint')" />
             </div>
           </div>
         </div>

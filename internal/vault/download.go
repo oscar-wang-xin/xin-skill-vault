@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,16 +14,16 @@ import (
 
 const maxDownloadBytes = 200 << 20
 
-// InstallFromURL 下载 ZIP 后复用 InstallArchive。只允许 http/https，拒绝重定向到其他协议。
+// InstallFromURL 下载 ZIP 后复用 InstallArchive。只允许 HTTPS，本机测试地址可用 HTTP；
+// 重定向同样按这条规则校验，避免 HTTPS 被降级。
 func (s *Service) InstallFromURL(req ipc.InstallURLRequest) (ipc.InstallResult, error) {
 	s.beginOp()
 	defer s.endOp()
 	if strings.TrimSpace(req.URL) == "" {
 		return ipc.InstallResult{}, ipc.NewError(ipc.CodeInvalidArg, "缺少下载地址")
 	}
-	parsed, err := url.Parse(req.URL)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		return ipc.InstallResult{}, ipc.NewError(ipc.CodeInvalidArg, "只支持 http/https 下载地址")
+	if !isUpdateURL(req.URL) {
+		return ipc.InstallResult{}, ipc.NewError(ipc.CodeInvalidArg, "只支持 HTTPS 下载地址（本机测试地址除外）")
 	}
 	if ref, isGitHub, parseErr := parseGitHubSkillURL(req.URL); parseErr != nil {
 		return ipc.InstallResult{}, ipc.NewError(ipc.CodeInvalidArg, parseErr.Error())
@@ -35,8 +34,8 @@ func (s *Service) InstallFromURL(req ipc.InstallURLRequest) (ipc.InstallResult, 
 	client := &http.Client{
 		Timeout: 60 * time.Second,
 		CheckRedirect: func(next *http.Request, via []*http.Request) error {
-			if next.URL.Scheme != "http" && next.URL.Scheme != "https" {
-				return fmt.Errorf("redirect to unsupported scheme")
+			if !isUpdateURL(next.URL.String()) {
+				return fmt.Errorf("redirect to an unsupported URL")
 			}
 			if len(via) >= 5 {
 				return fmt.Errorf("too many redirects")

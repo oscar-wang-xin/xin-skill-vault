@@ -2,6 +2,8 @@ package vault
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
@@ -53,6 +55,14 @@ func (s *Service) DownloadUpdate(req ipc.DownloadUpdateRequest) (ipc.DownloadedU
 	if name == "" || !isUpdatePackage(name) {
 		return result, ipc.NewError(ipc.CodeInvalidArg, "更新包必须是 exe 或 msi")
 	}
+	checksumURL := strings.TrimSpace(req.ChecksumURL)
+	if checksumURL != "" && !isUpdateURL(checksumURL) {
+		return result, ipc.NewError(ipc.CodeInvalidArg, "校验文件地址必须使用 HTTPS（本机测试地址除外）")
+	}
+	expected := normalizeSHA256(req.SHA256)
+	if strings.TrimSpace(req.SHA256) != "" && expected == "" {
+		return result, ipc.NewError(ipc.CodeInvalidArg, "更新包 SHA-256 格式不正确")
+	}
 	dir := filepath.Join(s.paths.AppDir, "updates")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return result, ipc.Wrap(ipc.CodeIO, "创建更新目录失败", err)
@@ -96,8 +106,9 @@ func (s *Service) DownloadUpdate(req ipc.DownloadUpdateRequest) (ipc.DownloadedU
 	partName := part.Name()
 	defer os.Remove(partName)
 	emitUpdateProgress("downloading", 0, response.ContentLength)
+	digest := sha256.New()
 	writer := &updateProgressWriter{
-		writer: part,
+		writer: io.MultiWriter(part, digest),
 		total:  response.ContentLength,
 		onUpdate: func(done, total int64) {
 			emitUpdateProgress("downloading", done, total)
@@ -113,6 +124,16 @@ func (s *Service) DownloadUpdate(req ipc.DownloadUpdateRequest) (ipc.DownloadedU
 	}
 	if size > maxUpdateSize {
 		return result, ipc.NewError(ipc.CodeDownload, "更新包超过 200 MB，已拒绝")
+	}
+	actual := hex.EncodeToString(digest.Sum(nil))
+	if expected == "" && checksumURL != "" {
+		expected, err = fetchUpdateChecksum(ctx, checksumURL, name)
+		if err != nil {
+			return result, ipc.Wrap(ipc.CodeDownload, "读取更新校验文件失败", err)
+		}
+	}
+	if expected != "" && !strings.EqualFold(expected, actual) {
+		return result, ipc.NewError(ipc.CodeDownload, "更新包校验失败：SHA-256 不匹配")
 	}
 	dest := filepath.Join(dir, name)
 	_ = os.Remove(dest)
@@ -225,6 +246,55 @@ func writeUpdateScript(packagePath string) (string, error) {
 		return "", ipc.Wrap(ipc.CodeIO, "关闭更新脚本失败", err)
 	}
 	return name, nil
+}
+
+func normalizeSHA256(raw string) string {
+	value := strings.ToLower(strings.TrimSpace(raw))
+	if len(value) != 64 {
+		return ""
+	}
+	if _, err := hex.DecodeString(value); err != nil {
+		return ""
+	}
+	return value
+}
+
+func fetchUpdateChecksum(ctx context.Context, checksumURL, assetName string) (string, error) {
+	if !isUpdateURL(checksumURL) {
+		return "", fmt.Errorf("unsupported checksum URL")
+	}
+	client := &http.Client{Timeout: 15 * time.Second}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, checksumURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "XinSkillVault/"+version.AppVersion)
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("checksum HTTP %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return "", err
+	}
+	for _, line := range strings.Split(string(body), "\n") {
+		fields := strings.Fields(strings.TrimSpace(line))
+		if len(fields) < 2 {
+			continue
+		}
+		// GNU sha256sum 的二进制模式会在文件名前加 `*`。
+		if filepath.Base(strings.TrimPrefix(fields[1], "*")) != assetName {
+			continue
+		}
+		if digest := normalizeSHA256(fields[0]); digest != "" {
+			return digest, nil
+		}
+	}
+	return "", fmt.Errorf("no checksum for %s", assetName)
 }
 
 func safeUpdateName(raw string) string {

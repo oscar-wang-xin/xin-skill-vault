@@ -43,8 +43,8 @@ const showNameTag = computed(() => !!props.skill.name && props.skill.name !== fo
       :class="{ active, disabled: !skill.enabled }"
       role="button"
       tabindex="0"
-      :aria-label="`查看技能详情：${skill.name}${skill.enabled ? '' : '（已禁用）'}`"
-      :title="`查看技能详情${skill.enabled ? '' : '（已禁用）'}`"
+      :aria-label="$t('library.view_skill_title', { disabled: skill.enabled ? '' : $t('library.disabled_suffix') }) + skill.name"
+      :title="$t('library.view_skill_title', { disabled: skill.enabled ? '' : $t('library.disabled_suffix') })"
       @click="emit('open')"
       @keydown.enter.prevent="emit('open')"
       @keydown.space.prevent="emit('open')"
@@ -59,12 +59,12 @@ const showNameTag = computed(() => !!props.skill.name && props.skill.name !== fo
               :class="{ on: skill.favorite }"
               type="button"
               :aria-pressed="!!skill.favorite"
-              :aria-label="skill.favorite ? `取消收藏 ${skill.name}` : `收藏 ${skill.name}`"
-              :title="skill.favorite ? '取消收藏' : '收藏'"
+              :aria-label="skill.favorite ? $t('library.unfavorite_named', { name: skill.name }) : $t('library.favorite_named', { name: skill.name })"
+              :title="skill.favorite ? $t('library.unfavorite') : $t('library.favorite')"
               @click.stop="emit('favorite')"
               @keydown.stop
             ><AppIcon name="star" :size="12" /></button>
-            <span v-if="showNameTag" class="lg-skillname" :title="`SKILL.md 名称：${skillName(skill)}`">{{ skillName(skill) }}</span>
+            <span v-if="showNameTag" class="lg-skillname" :title="$t('library.skill_md_name', { name: skillName(skill) })">{{ skillName(skill) }}</span>
           </div>
         </div>
         <button
@@ -72,12 +72,12 @@ const showNameTag = computed(() => !!props.skill.name && props.skill.name !== fo
           class="badge update-badge"
           type="button"
           :disabled="updating"
-          :title="`更新 ${skill.name}`"
-          :aria-label="`更新 ${skill.name}`"
+          :title="$t('library.update_named', { name: skill.name })"
+          :aria-label="$t('library.update_named', { name: skill.name })"
           @click.stop="emit('update')"
           @keydown.stop
-        >{{ updating ? "更新中…" : "有更新" }}</button>
-        <span v-if="!skill.enabled" class="badge">禁用</span>
+        >{{ updating ? $t("library.updating") : $t("library.has_update") }}</button>
+        <span v-if="!skill.enabled" class="badge">{{ $t("library.disable") }}</span>
       </div>
       <div class="lg-desc">{{ skill.desc }}</div>
       <div class="rowflex lg-tags">
@@ -89,7 +89,7 @@ const showNameTag = computed(() => !!props.skill.name && props.skill.name !== fo
           :key="tag"
           class="tag"
           :style="{ '--tag-c': tagOf(tag).color }"
-          :title="`标签：${tag}`"
+          :title="$t('library.tags_tip', { tag })"
         >{{ tag }}</span>
         <span class="badge outline">v{{ skill.version }}</span>
       </div>
@@ -100,15 +100,15 @@ const showNameTag = computed(() => !!props.skill.name && props.skill.name !== fo
           @toggle="emit('toggleAgent', $event)"
           @open="emit('distribute')"
         />
-        <span class="lg-time" :title="`最后更新：${absDate(skill)}`">{{ absDate(skill) }}</span>
+        <span class="lg-time" :title="$t('library.last_updated', { date: absDate(skill) })">{{ absDate(skill) }}</span>
       </div>
     </div>
     <button
       class="lg-check"
       :class="{ on: checked }"
       type="button"
-      title="选择此技能"
-      aria-label="选择此技能"
+      :title="$t('library.select_this_skill')"
+      :aria-label="$t('library.select_this_skill')"
       @click.stop="emit('check')"
     ><AppIcon name="check" :size="10" /></button>
     <div class="lg-actions" @click.stop>
@@ -118,25 +118,25 @@ const showNameTag = computed(() => !!props.skill.name && props.skill.name !== fo
         type="button"
         role="switch"
         :aria-checked="skill.enabled"
-        :data-tip="skill.enabled ? '已启用，点击停用' : '已停用，点击启用'"
-        :aria-label="skill.enabled ? '停用技能' : '启用技能'"
+        :data-tip="skill.enabled ? $t('library.enabled_disable_hint') : $t('library.disabled_enable_hint')"
+        :aria-label="skill.enabled ? $t('library.disable_skill') : $t('library.enable_skill')"
         @click.stop="emit('toggle')"
       ><span></span></button>
       <button
         class="btn sm lg-action"
         type="button"
         :disabled="!skill.enabled"
-        :data-tip="skill.enabled ? '分发技能' : '技能已禁用，先启用再分发'"
-        :aria-label="skill.enabled ? '分发技能' : '技能已禁用，先启用再分发'"
+        :data-tip="skill.enabled ? $t('library.distribute_skill') : $t('library.skill_disabled_hint')"
+        :aria-label="skill.enabled ? $t('library.distribute_skill') : $t('library.skill_disabled_hint')"
         @click.stop="skill.enabled && emit('distribute')"
-      ><AppIcon name="distribute" :size="11" /><span class="lg-action-label">分发</span></button>
+      ><AppIcon name="distribute" :size="11" /><span class="lg-action-label">{{ $t("library.distribute") }}</span></button>
       <button
         class="btn sm danger-hover lg-action"
         type="button"
-        data-tip="删除技能"
-        aria-label="删除技能"
+        :data-tip="$t('library.delete_skill')"
+        :aria-label="$t('library.delete_skill')"
         @click.stop="emit('remove')"
-      ><AppIcon name="trash" :size="11" /><span class="lg-action-label">删除</span></button>
+      ><AppIcon name="trash" :size="11" /><span class="lg-action-label">{{ $t("library.delete") }}</span></button>
     </div>
   </div>
 </template>

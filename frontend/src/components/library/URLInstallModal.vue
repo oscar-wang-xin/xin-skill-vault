@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 
 import AppIcon from "@/components/AppIcon.vue";
+import { useFocusTrap } from "@/composables/useFocusTrap";
 
 export interface URLInstallStatus {
   kind: "success" | "error";
   text: string;
 }
+
+const modalEl = ref<HTMLElement | null>(null);
+useFocusTrap(computed(() => props.open), modalEl);
 
 const props = defineProps<{
   open: boolean;
@@ -41,19 +45,19 @@ const submit = () => {
 
 <template>
   <div v-if="open" class="overlay" @click.self="emit('close')">
-    <section class="modal url-install" role="dialog" aria-modal="true" aria-labelledby="url-install-title">
+    <section ref="modalEl" tabindex="-1" class="modal url-install" role="dialog" aria-modal="true" aria-labelledby="url-install-title">
       <header class="modal-head">
         <div>
-          <h3 id="url-install-title">网址安装</h3>
-          <p>支持 GitHub 仓库、技能目录、SKILL.md 或 ZIP 下载地址。</p>
+          <h3 id="url-install-title">{{ $t("library.install_from_url") }}</h3>
+          <p>{{ $t("library.supports_github_repositories_skill_directories_skill_md_or_zip_d") }}</p>
         </div>
-        <button class="icon-btn" type="button" data-tip="关闭" aria-label="关闭" @click="emit('close')">
+        <button class="icon-btn" type="button" :data-tip="$t('library.close')" :aria-label="$t('library.close')" @click="emit('close')">
           <AppIcon name="x" :size="16" />
         </button>
       </header>
 
       <form class="url-install-body" @submit.prevent="submit">
-        <label class="url-install-label" for="url-install-input">Skill 网址</label>
+        <label class="url-install-label" for="url-install-input">{{ $t("library.skill_url") }}</label>
         <div class="url-install-input">
           <AppIcon name="link" :size="14" />
           <input
@@ -72,8 +76,8 @@ const submit = () => {
             v-if="url"
             class="url-install-clear"
             type="button"
-            title="清除网址"
-            aria-label="清除网址"
+            :title="$t('library.clear_url')"
+            :aria-label="$t('library.clear_url')"
             @click="emit('update:url', '')"
           >
             <AppIcon name="x" :size="12" />
@@ -82,7 +86,7 @@ const submit = () => {
 
         <div v-if="installing" class="url-install-status is-installing" role="status">
           <span class="spin"><AppIcon name="refresh" :size="13" /></span>
-          正在下载并安装，关闭窗口不会中断。
+          {{ $t("library.downloading_and_installing_closing_the_window_will_not_interrupt") }}
         </div>
         <div v-else-if="status" class="url-install-status" :class="`is-${status.kind}`" role="status">
           <AppIcon :name="status.kind === 'success' ? 'check' : 'alert'" :size="13" />
@@ -90,12 +94,12 @@ const submit = () => {
         </div>
 
         <div class="url-install-actions">
-          <span class="muted">安装后只加入技能库，不会自动分发。</span>
+          <span class="muted">{{ $t("library.only_added_to_the_skill_library_after_installation_will_not_be_a") }}</span>
           <div class="grow"></div>
-          <button class="btn" type="button" @click="emit('close')">关闭</button>
+          <button class="btn" type="button" @click="emit('close')">{{ $t("library.close") }}</button>
           <button class="btn primary" type="submit" :disabled="installing || !url.trim()">
             <span v-if="installing" class="spin"><AppIcon name="refresh" :size="13" /></span>
-            {{ installing ? "安装中…" : "安装" }}
+            {{ installing ? $t("library.installing") : $t("library.install") }}
           </button>
         </div>
       </form>

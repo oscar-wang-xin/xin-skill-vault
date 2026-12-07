@@ -21,11 +21,11 @@ const current = computed(() => (updates.info?.current || "").replace(/^v/i, ""))
         <AppIcon name="download" :size="15" />
       </div>
       <button class="update-notice-body" type="button" @click="updates.openModal">
-        <span class="update-notice-kicker">软件更新</span>
-        <b>发现新版本 v{{ latest }}</b>
-        <small>当前 v{{ current }} · 点击查看更新内容</small>
+        <span class="update-notice-kicker">{{ $t("update.kicker") }}</span>
+        <b>{{ $t("update.found", { version: latest }) }}</b>
+        <small>{{ $t("update.current_hint", { current }) }}</small>
       </button>
-      <button class="update-notice-close" type="button" aria-label="关闭更新提示" @click="updates.dismissNotice">
+      <button class="update-notice-close" type="button" :aria-label="$t('update.close')" @click="updates.dismissNotice">
         ×
       </button>
     </aside>

@@ -85,6 +85,8 @@ npm run build
 
 `internal/vault` 全量测试约 10 分钟（本机实测 590 秒上下），日常按改动范围跑相关用例；发版前跑一次全量，并补 `go test -race ./internal/vault`。前端全量测试约 15 秒，每次提交都可以跑。
 
+CI（`.github/workflows/ci.yml`）已经包含一条覆盖率门槛：`go test ./internal/... -coverprofile` 后要求总覆盖率 ≥ 50%。本地要看数字时跑同一条命令，再 `go tool cover -func=coverage.out | tail -1`。
+
 ## 编码约定
 
 ### Go
@@ -114,6 +116,20 @@ npm run build
 - 浮层关闭统一用 `useDismissable`，它监听 `pointerdown`。测试「点外部关闭」要派发 `PointerEvent`，`.click()` 不会触发。
 - 以下位置经过评估保持单文件：`LibraryView` 的工具栏（三档结构共 30 多个绑定，强拆会让两侧都难读）、`AgentsView` 的批处理动作。新增功能优先按上述边界拆，不为了行数拆。
 
+### Store 分域
+
+`stores/vault.ts` 只保留 state、getters 与尚未迁出的动作；按域拆出的动作以对象形式导出，`vault.ts` 用展开合并：
+
+```text
+vault-support.ts   存储键、示例数据、目录存档、DTO → 模型
+vault-groups.ts    组合的增删改查
+vault-projects.ts  项目、关系、分发
+vault-content.ts   SKILL.md、备注、版本、对比
+vault-trash.ts     回收站统计与清空
+```
+
+新动作优先放进对应域文件；方法用 `this: VaultXxxContext` 显式声明所需状态，避免把整个 Store 类型引进来造成循环依赖。剩余域（Agent、安装/市场、技能启停）仍在 `vault.ts`，迁移时沿用同一模式。
+
 ### 私有清单地址
 
 「资源 → 推荐」与「提示词 → 技巧」的默认清单地址不进公开仓：
@@ -121,12 +137,68 @@ npm run build
 - 源码默认值为空（`internal/config/config.go` 的 `DefaultRecommendURL` / `DefaultPromptTipsURL`）；
 - 官方打包用 `bash dev/tools/package-official.sh [INSTALL_SCOPE=user]`：它先从 `dev/config/feeds.env` 生成 `internal/config/private_feeds.go`（已 gitignore，`git archive` 不会带走），校验后再调用 `wails3 task package`；
 - 漏掉这一步的安装包没有默认清单，所以脚本里带 `--check` 断言；手动打包时也要先跑生成命令；
-- 从源码自行构建的版本默认空，用户在设置里填写自己的地址。
+- 从源码自行构建的版本默认空，用户在 `~/.xin-skill-vault/config.json` 中填写自己的地址。
+
+### 扫描缓存
+
+技能扫描与 Agent 扫描都先比对目录指纹（文件数、总大小、最大 mtime），一致就复用已存的内容哈希：
+
+- 技能库：`skills.dir_fingerprint`（schema 17）；
+- Agent 目录：`scan_cache` 表（schema 18），键是扫描时看到的目录路径。
+
+两张缓存都只服务性能。指纹读失败、为空或哈希缺失时自动退回全量读取；缓存表丢失最坏只是下一次扫描变慢。
+
+### 导航
+
+侧栏与命令面板共用 `frontend/src/lib/nav.ts`；导航项只从路由的 `titleKey` / `groupKey` 生成，`hidden` 路由不进导航。新增页面时必须在 `router/index.ts` 的 `RouteMeta` 里同时给出这两个 key，`nav.spec.ts` 会检查非隐藏路由是否真的出现在导航里。
+
+### 弹窗与焦点
+
+- 全部 `aria-modal="true"` 弹窗都已接入 `useFocusTrap(active, container)`。「打开时才挂载」的弹窗在 `onMounted` 接管焦点；常驻挂载、靠 `open` 切换的弹窗走 `watch(active)`，打开时聚焦第一个控件，关闭时把焦点还给触发元素。
+- 容器加 `tabindex="-1"`，保证没有可聚焦控件时也能接收焦点。
+- 新增弹窗必须同时具备：`role="dialog"`、`aria-modal="true"`、可读的 `aria-label(ledby)`、焦点陷阱、Esc 关闭。
+- `frontend/tests/focus-trap.spec.ts` 会扫描 `src/components`，任何含 `aria-modal="true"` 的组件缺少 `useFocusTrap` 或 `tabindex="-1"` 都会失败；同时覆盖挂载即打开与 `active` 切换两条路径。
 
 ### 英文文案
 
-- 新增界面文案必须同时补 `frontend/src/lib/i18n-en.json`；`node dev/i18n-audit.js` 的未收录数应为 0。
-- `lib/sample-data.ts` 是示例内容（内置提示词、演示技能），不参与英文覆盖率审计。
+界面文案全部走 key-based 目录，没有运行时 DOM 词典，也没有文本观察器。`lib/i18n.ts` 只保留语言状态、`localStorage` 持久化与 `<html lang>` 同步。
+
+**目录结构**
+
+```text
+frontend/src/i18n/messages.ts     汇总入口
+messages.settings.ts              设置
+messages.app.ts                   外壳、导航、路由
+messages.common.ts                通用弹窗、时间、更新提示
+messages.palette.ts               命令面板
+messages.overview.ts / flow.ts    总览与流程演示
+messages.projects.ts / prompts.ts 项目、提示词
+messages.library.ts / agents.ts   技能库、Agent
+messages.market.ts                市场
+messages.drawer.ts / ui.ts        技能抽屉、业务弹窗与剩余页面
+frontend/src/i18n/index.ts        t(key, params) 与 locale
+```
+
+**规则**
+
+- key 用 `模块.语义`，例如 `settings.saved_theme`；不随中文原文变化；
+- 每条必须同时有 `zh` / `en`，带变量的用 `{name}` 占位；
+- 模板用 `$t("key")`（全局属性），脚本用 `import { t } from "@/i18n"`；
+- 模块级常量不能存 `t()` 的结果；需要随语言变化时改成函数或 `computed`；
+- 分类名、来源标记等「界面显示但会落库」的值保留规范值（如 `未分类`、`尚未同步`），只在显示时翻译；比较时用常量，不能用翻译后的字符串；
+- 技能名、说明、标签、用户输入与 `lib/sample-data.ts` 属于内容数据，不翻译；`lib/agent-catalog.ts` 的 Agent 名称是目录数据，保持原样；
+- `frontend/tests/i18n-keys.spec.ts` 检查双语齐全、变量替换，以及所有已迁移文件只引用存在的 key。
+
+**新增文案**
+
+1. 在对应模块文件追加 `key: { zh, en }`；
+2. 模板写 `$t("key")`，脚本写 `t("key")`；
+3. 若涉及新文件，把它加入 `i18n-keys.spec.ts` 的文件清单；
+4. 跑 `npm --prefix frontend test` 与 `npm --prefix frontend run lint`，模板语法错误只有 lint 会抓到。
+
+**验证**
+
+设置里切换语言后，逐页检查正文、按钮、提示、弹窗与空状态；除内容数据外不应出现中文。`locale` 存在 `xsv2-locale`，启动时由 `initLocale()` 恢复。
 
 ### 提交信息
 

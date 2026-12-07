@@ -1,8 +1,12 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, ref } from "vue";
 
 import AppIcon from "@/components/AppIcon.vue";
 import { batchProgress } from "@/lib/batch-progress";
+import { useFocusTrap } from "@/composables/useFocusTrap";
+
+const modalEl = ref<HTMLElement | null>(null);
+useFocusTrap(computed(() => batchProgress.open), modalEl);
 
 const percent = computed(() =>
   batchProgress.total > 0
@@ -15,6 +19,8 @@ const percent = computed(() =>
   <Teleport to="body">
     <div v-if="batchProgress.open" class="overlay batch-progress-overlay" role="presentation">
       <section
+        ref="modalEl"
+        tabindex="-1"
         class="modal batch-progress-modal"
         role="alertdialog"
         aria-modal="true"
@@ -47,8 +53,8 @@ const percent = computed(() =>
 
         <div class="batch-progress-meta">
           <span v-if="batchProgress.total">{{ batchProgress.done }} / {{ batchProgress.total }}</span>
-          <span v-else>处理中</span>
-          <span>完成前请勿关闭窗口或重复操作</span>
+          <span v-else>{{ $t("batch.processing") }}</span>
+          <span>{{ $t("batch.do_not_close") }}</span>
         </div>
       </section>
     </div>

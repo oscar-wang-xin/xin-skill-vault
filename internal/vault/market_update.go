@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -201,6 +202,10 @@ func (s *Service) fetchUpstream(keys []string, cache map[string]upstreamCommit, 
 //
 // path 参数是关键：只查这一个目录的历史，仓库里别处的改动不会影响结果。
 func fetchUpstreamCommit(client *http.Client, repo, path, ref string) upstreamCommit {
+	return fetchUpstreamCommitContext(context.Background(), client, repo, path, ref)
+}
+
+func fetchUpstreamCommitContext(ctx context.Context, client *http.Client, repo, path, ref string) upstreamCommit {
 	q := url.Values{"per_page": {"1"}}
 	if path != "" {
 		q.Set("path", path)
@@ -209,7 +214,7 @@ func fetchUpstreamCommit(client *http.Client, repo, path, ref string) upstreamCo
 		q.Set("sha", ref)
 	}
 	endpoint := githubAPIBase + "/repos/" + repo + "/commits?" + q.Encode()
-	httpReq, err := http.NewRequest(http.MethodGet, endpoint, nil)
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return upstreamCommit{Missing: true}
 	}
@@ -283,11 +288,15 @@ func normalizeRepo(raw string) string {
 // 查询失败不算安装失败：拿不到 SHA 时留空，下次检查会退化为「无法判断」，
 // 不会误报有更新。
 func probeUpstreamCommit(repo, path, ref string) string {
+	return probeUpstreamCommitContext(context.Background(), repo, path, ref)
+}
+
+func probeUpstreamCommitContext(ctx context.Context, repo, path, ref string) string {
 	if strings.TrimSpace(repo) == "" {
 		return ""
 	}
 	client := &http.Client{Timeout: 15 * time.Second}
-	entry := fetchUpstreamCommit(client, normalizeRepo(repo), strings.Trim(path, "/"), ref)
+	entry := fetchUpstreamCommitContext(ctx, client, normalizeRepo(repo), strings.Trim(path, "/"), ref)
 	if entry.Missing {
 		return ""
 	}
@@ -405,14 +414,18 @@ ORDER BY slug`
 	}
 	rows.Close()
 
+	ctx := s.workContext()
 	for _, item := range list {
+		if s.quitting.Load() || ctx.Err() != nil {
+			break
+		}
 		result.Total++
 		ref := parseUpstreamURL(item.url)
 		if ref.Site || ref.Repo == "" {
 			result.Skipped = append(result.Skipped, item.slug)
 			continue
 		}
-		commit := probeUpstreamCommit(ref.Repo, ref.Path, "")
+		commit := probeUpstreamCommitContext(ctx, ref.Repo, ref.Path, "")
 		if _, err := s.conn.Exec(
 			"UPDATE skills SET source_repo = ?, source_path = ?, source_commit = ? WHERE id = ?",
 			ref.Repo, ref.Path, commit, item.id,

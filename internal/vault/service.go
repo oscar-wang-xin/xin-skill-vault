@@ -34,6 +34,9 @@ type Service struct {
 	schema   int
 	lock     *filelock.Lock
 	quitting atomic.Bool
+	// workerCtx 用于取消启动后的后台工作（回填、扫描预热等）。
+	workerCtx    context.Context
+	workerCancel context.CancelFunc
 	// modalOpen 由前端上报，窗口关闭钩子据此先关弹窗而不是退出程序。
 	modalOpen atomic.Bool
 
@@ -56,7 +59,17 @@ type Service struct {
 }
 
 // NewService 创建技能库服务；初始化在 ServiceStartup 中完成。
-func NewService() *Service { return &Service{} }
+func NewService() *Service {
+	ctx, cancel := context.WithCancel(context.Background())
+	return &Service{workerCtx: ctx, workerCancel: cancel}
+}
+
+func (s *Service) workContext() context.Context {
+	if s.workerCtx != nil {
+		return s.workerCtx
+	}
+	return context.Background()
+}
 
 // beginOp 标记一个可能触碰文件或数据库的服务操作；ServiceShutdown 会等待其完成。
 func (s *Service) beginOp() { s.lifecycleWG.Add(1) }
@@ -141,12 +154,17 @@ func (s *Service) startUpstreamBackfill() {
 	go func() {
 		defer s.lifecycleWG.Done()
 		// 分片等待，关停时能立刻退出而不是先睡满整个延时。
+		ctx := s.workContext()
 		deadline := time.Now().Add(upstreamBackfillWait)
 		for time.Now().Before(deadline) {
-			if s.quitting.Load() {
+			if s.quitting.Load() || ctx.Err() != nil {
 				return
 			}
-			time.Sleep(200 * time.Millisecond)
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(200 * time.Millisecond):
+			}
 		}
 		if s.quitting.Load() {
 			return
@@ -158,7 +176,15 @@ func (s *Service) startUpstreamBackfill() {
 }
 
 // ServiceShutdown 关闭数据库。
+//
+// 先标记 quitting，让启动后的后台回填在 200ms 分片内退出；
+// 否则每次关停都要等满 upstreamBackfillWait（默认 5 秒），
+// 测试套件会被几十个 Service 实例拖到超时。
 func (s *Service) ServiceShutdown() error {
+	s.quitting.Store(true)
+	if s.workerCancel != nil {
+		s.workerCancel()
+	}
 	s.stopMarketBackground()
 	s.lifecycleWG.Wait()
 	var firstErr error

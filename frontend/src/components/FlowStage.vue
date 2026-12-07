@@ -7,6 +7,9 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue";
 
+import { t, type MessageKey } from "@/i18n";
+import { locale } from "@/lib/i18n";
+
 import AppIcon from "@/components/AppIcon.vue";
 import AgentGlyph from "@/components/AgentGlyph.vue";
 import { APP_META } from "@/lib/app-meta";
@@ -34,32 +37,23 @@ const props = defineProps<{
   linkMode?: string;
 }>();
 
-const modes: { id: Mode; name: string; desc: string; verb: string }[] = [
-  {
-    id: "link",
-    name: "链接优先",
-    desc: "在目标目录建 Junction 指向仓库，改一处、处处生效，不占额外空间。",
-    verb: "链接",
-  },
-  {
-    id: "copy",
-    name: "复制部署",
-    desc: "目标目录拿到独立副本：适合离线交付、或 Agent 不支持链接的场景。",
-    verb: "复制",
-  },
-  {
-    id: "smart",
-    name: "智能匹配",
-    desc: "按目标能力自动选择：支持链接就链接，不支持才复制，失败自动降级。",
-    verb: "分发",
-  },
+const modes: { id: Mode; nameKey: MessageKey; descKey: MessageKey; verbKey: MessageKey }[] = [
+  { id: "link", nameKey: "flow.link_name", descKey: "flow.link_desc", verbKey: "flow.link_verb" },
+  { id: "copy", nameKey: "flow.copy_name", descKey: "flow.copy_desc", verbKey: "flow.copy_verb" },
+  { id: "smart", nameKey: "flow.auto_name", descKey: "flow.auto_desc", verbKey: "flow.auto_verb" },
 ];
 
 const mode = ref<Mode>("link");
-const modeInfo = computed(() => modes.find((item) => item.id === mode.value)!);
+const modeInfo = computed(() => {
+  const item = modes.find((entry) => entry.id === mode.value)!;
+  return { name: t(item.nameKey), desc: t(item.descKey), verb: t(item.verbKey) };
+});
 const targets = reactive<Target[]>([]);
 
-const caption = ref("流程预览：技能库是唯一原件，Agent 目录只接收链接或复制件。");
+const caption = ref(t("flow.caption_idle"));
+watch(locale, () => {
+  caption.value = t("flow.caption_idle");
+});
 const capIn = ref(false);
 
 const stageEl = ref<HTMLDivElement | null>(null);
@@ -257,7 +251,7 @@ async function loop() {
       continue;
     }
 
-    say(`流程预览：把 ${skill.name} 以「${modeInfo.value.verb}」方式交给 ${target.name}`);
+    say(t("flow.caption_dispatch", { skill: skill.name, mode: modeInfo.value.verb, target: target.name }));
     tick(srcEl.value);
     await travel(srcPath, SRC_TRAVEL_MS);
     tick(hubEl.value);
@@ -273,7 +267,7 @@ async function loop() {
     target.on = false;
     target.tagged = false;
     target.hit = true;
-    say(`流程预览：${target.name} 收到 ${skill.name}，随后校验内容指纹`);
+    say(t("flow.caption_received", { target: target.name, skill: skill.name }));
     await sleep(120);
     target.hit = false;
     await sleep(1250);
@@ -282,7 +276,7 @@ async function loop() {
 
 function setMode(id: Mode) {
   mode.value = id;
-  say(`流程预览：${modeInfo.value.desc}`);
+  say(t("flow.caption_mode", { desc: modeInfo.value.desc }));
 }
 
 function syncTargets() {
@@ -300,7 +294,7 @@ function syncTargets() {
       hit: false,
       tagged: false,
       tag: "",
-      note: props.linkMode === "symlink" ? "符号链接" : "Junction",
+      note: props.linkMode === "symlink" ? t("flow.symlink") : t("flow.junction"),
     }));
   targets.splice(0, targets.length, ...next);
   nextTick(() => {
@@ -316,7 +310,7 @@ watch(
 watch(
   () => props.linkMode,
   () => {
-    for (const target of targets) target.note = props.linkMode === "symlink" ? "符号链接" : "Junction";
+    for (const target of targets) target.note = props.linkMode === "symlink" ? t("flow.symlink") : t("flow.junction");
   },
 );
 
@@ -338,20 +332,20 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="fv" aria-label="分发流程预览">
+  <section class="fv" :aria-label="$t('flow.aria')">
     <div class="fv-top">
-      <div class="fv-tabs" role="tablist" aria-label="分发策略演示">
+      <div class="fv-tabs" role="tablist" :aria-label="$t('flow.tabs_aria')">
         <button
           v-for="item in modes"
           :key="item.id"
           type="button"
           role="tab"
           :aria-selected="mode === item.id"
-          :aria-label="item.desc"
-          :data-tip="item.desc"
+          :aria-label="$t(item.descKey)"
+          :data-tip="$t(item.descKey)"
           @click="setMode(item.id)"
         >
-          {{ item.name }}
+          {{ $t(item.nameKey) }}
         </button>
       </div>
       <p class="fv-mode">{{ modeInfo.desc }}</p>
@@ -363,7 +357,7 @@ onBeforeUnmount(() => {
 
       <div ref="srcEl" class="fv-node fv-src">
         <span class="fv-glyph"><AppIcon name="database" :size="17" /></span>
-        <b>本地仓库</b>
+        <b>{{ $t("flow.local_vault") }}</b>
         <small>{{ VAULT_ROOT }}</small>
       </div>
 
@@ -389,7 +383,7 @@ onBeforeUnmount(() => {
       </ol>
 
       <p v-if="!targets.length" class="fv-empty">
-        在设置里启用并探测到 Agent 后，这里会显示真实的分发路径。
+        {{ $t("flow.empty_hint") }}
       </p>
     </div>
 

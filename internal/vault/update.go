@@ -40,7 +40,7 @@ func (s *Service) CheckUpdate() (ipc.UpdateInfo, error) {
 		sources = append(sources, updateSource{name: "GitHub Atom", url: atom, kind: "atom"})
 		for i, prefix := range cfg.UpdateMirrors {
 			prefix = strings.TrimSpace(prefix)
-			if prefix == "" {
+			if prefix == "" || !validUpdateMirror(prefix) {
 				continue
 			}
 			sources = append(sources, updateSource{
@@ -52,7 +52,7 @@ func (s *Service) CheckUpdate() (ipc.UpdateInfo, error) {
 	}
 	for i, url := range cfg.UpdateManifests {
 		url = strings.TrimSpace(url)
-		if url == "" {
+		if url == "" || !isUpdateURL(url) {
 			continue
 		}
 		sources = append(sources, updateSource{
@@ -113,6 +113,8 @@ func (s *Service) checkUpdateSource(ctx context.Context, source updateSource) (i
 			info.DownloadURL = ""
 			info.AssetName = ""
 			info.AssetSize = 0
+			info.ChecksumURL = ""
+			info.SHA256 = ""
 		}
 	}
 	return info, err
@@ -156,6 +158,8 @@ func (s *Service) checkManifestAt(ctx context.Context, url string) (ipc.UpdateIn
 		AssetURL    string `json:"assetUrl"`
 		AssetName   string `json:"assetName"`
 		AssetSize   int64  `json:"assetSize"`
+		ChecksumURL string `json:"checksumUrl"`
+		SHA256      string `json:"sha256"`
 		Notes       string `json:"notes"`
 		Body        string `json:"body"`
 		PublishedAt string `json:"publishedAt"`
@@ -173,6 +177,8 @@ func (s *Service) checkManifestAt(ctx context.Context, url string) (ipc.UpdateIn
 	info.DownloadURL = firstNonEmpty(manifest.DownloadURL, manifest.AssetURL)
 	info.AssetName = strings.TrimSpace(manifest.AssetName)
 	info.AssetSize = manifest.AssetSize
+	info.ChecksumURL = strings.TrimSpace(manifest.ChecksumURL)
+	info.SHA256 = strings.TrimSpace(manifest.SHA256)
 	info.Notes = firstNonEmpty(manifest.Notes, manifest.Body)
 	info.PublishedAt = firstNonEmpty(manifest.PublishedAt, manifest.Published)
 	info.HasUpdate = compareVersions(info.Latest, info.Current) > 0
@@ -229,6 +235,12 @@ func (s *Service) checkUpdateAt(ctx context.Context, url string) (ipc.UpdateInfo
 	info.Latest = strings.TrimSpace(release.TagName)
 	info.URL = release.HTMLURL
 	info.DownloadURL, info.AssetName, info.AssetSize = chooseReleaseAsset(release.Assets)
+	for _, asset := range release.Assets {
+		if strings.EqualFold(asset.Name, "SHA256SUMS.txt") || strings.EqualFold(asset.Name, "sha256sums") {
+			info.ChecksumURL = asset.BrowserDownloadURL
+			break
+		}
+	}
 	info.Notes = release.Body
 	info.PublishedAt = release.PublishedAt
 	info.HasUpdate = compareVersions(info.Latest, info.Current) > 0
@@ -277,6 +289,7 @@ func (s *Service) checkUpdateAtomAt(ctx context.Context, feedURL string) (ipc.Up
 		info.AssetName = updateAssetName(assetVersion)
 		repoBase := strings.TrimSuffix(feedURL, "/releases.atom")
 		info.DownloadURL = repoBase + "/releases/download/" + url.PathEscape(tag) + "/" + info.AssetName
+		info.ChecksumURL = repoBase + "/releases/download/" + url.PathEscape(tag) + "/SHA256SUMS.txt"
 	}
 	return info, nil
 }

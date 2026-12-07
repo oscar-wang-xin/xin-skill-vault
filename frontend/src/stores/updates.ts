@@ -2,6 +2,8 @@ import { computed, ref } from "vue";
 import { defineStore } from "pinia";
 import { Events } from "@wailsio/runtime";
 
+import { t } from "@/i18n";
+
 import {
   checkUpdate as checkUpdateBackend,
   downloadUpdate as downloadUpdateBackend,
@@ -96,7 +98,7 @@ export const useUpdateStore = defineStore("updates", () => {
       const next = await checkUpdateBackend();
       if (!next) {
         phase.value = "error";
-        error.value = serviceErrorText("检查更新失败，请稍后重试");
+        error.value = serviceErrorText(t("common.check_update_failed"));
         if (manual) ui.toast(error.value, "warn");
         return null;
       }
@@ -105,10 +107,10 @@ export const useUpdateStore = defineStore("updates", () => {
       if (next.hasUpdate) {
         phase.value = "available";
         if (changed) noticeDismissed.value = false;
-        if (manual) ui.toast(`发现新版本 ${(next.latest || "").replace(/^v/i, "")}`, "info");
+        if (manual) ui.toast(t("common.new_version_found", { version: (next.latest || "").replace(/^v/i, "") }), "info");
       } else {
         phase.value = "idle";
-        if (manual) ui.toast("当前已经是最新版本", "ok");
+        if (manual) ui.toast(t("common.up_to_date"), "ok");
       }
       return next;
     } finally {
@@ -145,10 +147,12 @@ export const useUpdateStore = defineStore("updates", () => {
     const pkg = await downloadUpdateBackend({
       url: current.downloadUrl,
       name: current.assetName,
+      checksumUrl: current.checksumUrl,
+      sha256: current.sha256,
     });
     if (!pkg) {
       phase.value = "error";
-      error.value = serviceErrorText("下载更新失败，请稍后重试");
+      error.value = serviceErrorText(t("common.download_update_failed"));
       ui.toast(error.value, "warn");
       return;
     }
@@ -170,7 +174,7 @@ export const useUpdateStore = defineStore("updates", () => {
     const started = await runUpdateBackend(downloaded.value.path);
     if (!started) {
       phase.value = "error";
-      error.value = serviceErrorText("启动安装程序失败，请手动运行更新包");
+      error.value = serviceErrorText(t("common.start_installer_failed"));
       ui.toast(error.value, "warn");
     }
   };

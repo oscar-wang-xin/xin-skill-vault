@@ -1,15 +1,21 @@
 <script setup lang="ts">
+import { t } from "@/i18n";
+
 /**
  * 市场源管理：skills.sh 为内置来源，启停、删除自定义来源，以及添加自定义来源。
  * 真实同步状态由后端请求更新，这里不再保留演示用的在线/离线开关。
  */
-import { ref } from "vue";
+import { computed, ref } from "vue";
 
 import AppIcon from "@/components/AppIcon.vue";
+import { useFocusTrap } from "@/composables/useFocusTrap";
 import type { MarketSource } from "@/lib/types";
 import { isBuiltinMarketSource } from "@/lib/market-sources";
 
 export type { MarketSource };
+
+/** 后端用来表示「还没同步过」的规范值；界面显示时才翻译。 */
+const NOT_SYNCED = "尚未同步";
 
 const props = defineProps<{
   open: boolean;
@@ -20,6 +26,9 @@ const emit = defineEmits<{
   (e: "close"): void;
   (e: "change", next: MarketSource[]): void;
 }>();
+
+const modalEl = ref<HTMLElement | null>(null);
+useFocusTrap(computed(() => props.open), modalEl);
 
 const draftName = ref("");
 const draftUrl = ref("");
@@ -41,15 +50,15 @@ const remove = (id: string) => {
 const add = () => {
   const url = draftUrl.value.trim();
   if (!url) {
-    draftError.value = "请填写索引地址";
+    draftError.value = t("market.enter_the_index_url");
     return;
   }
   if (!/^https?:\/\//i.test(url)) {
-    draftError.value = "地址要以 http(s):// 开头";
+    draftError.value = t("market.the_url_must_start_with_http_s");
     return;
   }
   if (props.sources.some((source) => source.url === url)) {
-    draftError.value = "这个来源已经存在";
+    draftError.value = t("market.this_source_already_exists");
     return;
   }
   let name = draftName.value.trim();
@@ -57,7 +66,7 @@ const add = () => {
     try {
       name = new URL(url).hostname;
     } catch {
-      name = "自定义市场";
+      name = t("market.custom_markets");
     }
   }
   draftError.value = "";
@@ -70,7 +79,7 @@ const add = () => {
       kind: url.includes("skills.sh") ? "skills.sh" : "json",
       enabled: true,
       priority: props.sources.length + 1,
-      lastSync: "尚未同步",
+      lastSync: t("market.not_yet_synchronized"),
     },
   ]);
   draftName.value = "";
@@ -81,13 +90,13 @@ const add = () => {
 <template>
   <Teleport to="body">
     <div v-if="open" class="overlay" @click.self="emit('close')">
-      <div class="modal mk-src" role="dialog" aria-modal="true" aria-label="管理市场源">
+      <div ref="modalEl" tabindex="-1" class="modal mk-src" role="dialog" aria-modal="true" :aria-label="$t('market.manage_market_feeds')">
         <div class="modal-head">
           <div>
-            <h3>市场源</h3>
-            <p>{{ sources.length }} 个来源 · skills.sh 内置 · 启动优先本地缓存</p>
+            <h3>{{ $t("market.market_source") }}</h3>
+            <p>{{ $t("market.source_summary", { count: sources.length }) }}</p>
           </div>
-          <button class="icon-btn sm" type="button" data-tip="关闭" aria-label="关闭" @click="emit('close')">
+          <button class="icon-btn sm" type="button" :data-tip="$t('market.close')" :aria-label="$t('market.close')" @click="emit('close')">
             <AppIcon name="x" :size="15" />
           </button>
         </div>
@@ -99,8 +108,8 @@ const add = () => {
                 class="src-dot"
                 type="button"
                 :class="{ on: source.enabled }"
-                :data-tip="source.enabled ? '已启用，点击停用' : '已停用，点击启用'"
-                :aria-label="source.enabled ? '已启用，点击停用' : '已停用，点击启用'"
+                :data-tip="source.enabled ? $t('market.enabled_disable_hint') : $t('market.disabled_enable_hint')"
+                :aria-label="source.enabled ? $t('market.enabled_disable_hint') : $t('market.disabled_enable_hint')"
                 @click="toggle(source.id)"
               >
                 <AppIcon :name="source.enabled ? 'check' : 'x'" :size="9" />
@@ -109,18 +118,18 @@ const add = () => {
               <div class="src-main">
                 <div class="src-name">
                   {{ source.name }}
-                  <span class="badge outline">{{ isBuiltinMarketSource(source) ? "内置" : source.kind === "skills.sh" ? "skills.sh" : "静态 JSON" }}</span>
+                  <span class="badge outline">{{ isBuiltinMarketSource(source) ? $t("market.builtin") : source.kind === "skills.sh" ? "skills.sh" : $t("market.static_json") }}</span>
                 </div>
                 <div class="src-url mono">{{ source.url }}</div>
-                <div v-if="source.note || source.lastSync !== '尚未同步'" class="src-note">{{ source.note || `上次同步 ${source.lastSync}` }}</div>
+                <div v-if="source.note || source.lastSync !== NOT_SYNCED" class="src-note">{{ source.note || (source.lastSync === NOT_SYNCED ? $t("market.not_synced") : $t("market.last_sync", { time: source.lastSync })) }}</div>
               </div>
 
               <button
                 v-if="!isBuiltinMarketSource(source)"
                 class="icon-btn sm"
                 type="button"
-                data-tip="移除来源：已装技能保留，只失去更新来源"
-                aria-label="移除来源"
+                :data-tip="$t('market.remove_source_the_installed_skills_are_retained_only_the_update_')"
+                :aria-label="$t('market.remove_source')"
                 @click="remove(source.id)"
               >
                 <AppIcon name="trash" :size="13" />
@@ -129,12 +138,12 @@ const add = () => {
           </div>
 
           <details class="src-custom">
-            <summary>添加自定义来源</summary>
+            <summary>{{ $t("market.add_custom_source") }}</summary>
             <div class="src-add">
-              <input v-model="draftName" class="input" placeholder="名称（可选）" />
+              <input v-model="draftName" class="input" :placeholder="$t('market.name_optional')" />
               <input v-model="draftUrl" class="input mono" placeholder="https://example.com/skills.json" />
               <button class="btn" type="button" @click="add">
-                <AppIcon name="plus" :size="13" /> 添加
+                <AppIcon name="plus" :size="13" /> {{ $t("market.add") }}
               </button>
             </div>
             <p v-if="draftError" class="src-err">{{ draftError }}</p>
@@ -143,7 +152,7 @@ const add = () => {
 
         <div class="modal-foot">
           <div class="grow"></div>
-          <button class="btn primary" type="button" @click="emit('close')">完成</button>
+          <button class="btn primary" type="button" @click="emit('close')">{{ $t("market.complete") }}</button>
         </div>
       </div>
     </div>

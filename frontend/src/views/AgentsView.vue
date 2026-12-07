@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { t } from "@/i18n";
+
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import AppIcon from "@/components/AppIcon.vue";
@@ -178,7 +180,7 @@ const skillForEntry = (entry: AgentDirEntry): Skill => {
         version: "—",
         source: "dir",
         sourceLabel: current.value.name,
-        updated: "刚刚",
+        updated: t("agents.just"),
         updatedAt: 0,
         size: entrySize(entry.sizeBytes),
         files: 0,
@@ -224,8 +226,8 @@ const withEntryBusy = async (id: string, task: () => Promise<void>) => {
 const toggleAgentEntry = async (entry: AgentDirEntry) => {
   const disable = !entryDisabled(entry);
   if (disable && !(await confirmAction(
-    `禁用会把这个技能移到 ${current.value.name} 自己的 .disabled/ 目录，只影响当前 Agent。继续？`,
-    { title: "禁用 Agent 技能", confirmText: "禁用", tone: "danger" },
+    t("agents.disable_confirm", { agent: current.value.name }),
+    { title: t("agents.disable_agent_skills"), confirmText: t("agents.disable"), tone: "danger" },
   ))) return;
   await withEntryBusy(entry.id, async () => {
     const ok = await vault.setAgentSkillEnabled({
@@ -235,14 +237,14 @@ const toggleAgentEntry = async (entry: AgentDirEntry) => {
       slug: entry.slug,
       enabled: !disable,
     });
-    ui.toast(ok ? (disable ? `已在 ${current.value.name} 禁用 ${entry.name}` : `已在 ${current.value.name} 启用 ${entry.name}`) : "操作失败：无法修改 Agent 技能目录", ok ? "ok" : "warn");
+    ui.toast(ok ? (disable ? t("agents.disabled_in", { agent: current.value.name, name: entry.name }) : t("agents.enabled_in", { agent: current.value.name, name: entry.name })) : t("agents.operation_failed_unable_to_modify_the_agent_skill_directory"), ok ? "ok" : "warn");
   });
 };
 
 const deleteAgentEntry = async (entry: AgentDirEntry) => {
-  if (!(await confirmAction(`从 ${current.value.name} 删除「${entry.name}」？只会删除这个 Agent 目录中的链接或副本，技能库保持不动。`, {
-    title: "删除 Agent 技能",
-    confirmText: "删除",
+  if (!(await confirmAction(t("agents.delete_confirm", { agent: current.value.name, name: entry.name }), {
+    title: t("agents.delete_agent_skills"),
+    confirmText: t("agents.delete"),
     tone: "danger",
   }))) return;
   await withEntryBusy(entry.id, async () => {
@@ -254,7 +256,7 @@ const deleteAgentEntry = async (entry: AgentDirEntry) => {
       disabled: entryDisabled(entry),
     });
     if (ok && ui.drawerAgent?.id === current.value.id && ui.drawerSkill?.slug === entry.slug) ui.closeSkill();
-    ui.toast(ok ? `已从 ${current.value.name} 删除 ${entry.name}` : "删除失败：无法修改 Agent 技能目录", ok ? "ok" : "warn");
+    ui.toast(ok ? t("agents.deleted_from", { agent: current.value.name, name: entry.name }) : t("agents.deletion_failed_unable_to_modify_agent_skill_directory"), ok ? "ok" : "warn");
   });
 };
 
@@ -264,12 +266,12 @@ const vaultSkillForEntry = (entry: AgentDirEntry) =>
 const linkAgentEntry = async (entry: AgentDirEntry) => {
   const target = vaultSkillForEntry(entry);
   if (!target) {
-    ui.toast(`技能库中没有同名 Skill：${entry.name}`, "warn");
+    ui.toast(t("agents.no_same_skill", { name: entry.name }), "warn");
     return;
   }
-  if (!(await confirmAction(`关联会删除当前 Agent 目录中的本地副本，并建立指向技能库「${target.name}」的链接。继续？`, {
-    title: "关联技能库",
-    confirmText: "关联",
+  if (!(await confirmAction(t("agents.link_confirm", { name: target.name }), {
+    title: t("agents.associated_skill_library"),
+    confirmText: t("agents.related"),
     tone: "danger",
   }))) return;
   await withEntryBusy(entry.id, async () => {
@@ -280,7 +282,7 @@ const linkAgentEntry = async (entry: AgentDirEntry) => {
       slug: entry.slug,
       disabled: entryDisabled(entry),
     });
-    ui.toast(ok ? `已关联 ${entry.name} 到技能库` : "关联失败：无法创建技能库链接", ok ? "ok" : "warn");
+    ui.toast(ok ? t("agents.linked_to_vault", { name: entry.name }) : t("agents.association_failure_unable_to_create_a_skill_library_link"), ok ? "ok" : "warn");
   });
 };
 
@@ -313,11 +315,11 @@ const confirmUnlink = async () => {
   });
   unlinkBusy.value = false;
   if (!ok) {
-    ui.toast("解除链接失败：无法修改 Agent 技能目录", "warn");
+    ui.toast(t("agents.failed_to_unlink_agent_skill_directory_cannot_be_modified"), "warn");
     return;
   }
   if (unlinkMode.value === "delete" && ui.drawerAgent?.id === current.value.id && ui.drawerSkill?.slug === entry.slug) ui.closeSkill();
-  ui.toast(unlinkMode.value === "copy" ? `已复制 ${entry.name} 到 Agent 目录并解除链接` : `已解除 ${entry.name} 的链接`, "ok");
+  ui.toast(unlinkMode.value === "copy" ? t("agents.copied_unlinked", { name: entry.name }) : t("agents.unlinked", { name: entry.name }), "ok");
   unlinkEntry.value = null;
 };
 
@@ -412,7 +414,7 @@ const importSelectedDirEntries = () => {
 
 const modeOf = (id: string) =>
   modes.value[rowKey(current.value.id, id)] || current.value.mode || "symlink";
-const modeLabel = (id: string) => (modeOf(id) === "copy" ? "复制" : "链接");
+const modeLabel = (id: string) => (modeOf(id) === "copy" ? t("agents.copy") : t("agents.links"));
 const findingOf = (s: Skill) =>
   vault.findings.find((f) => f.agentId === current.value.id && f.slug === s.slug);
 const entryOf = (s: Skill) =>
@@ -420,16 +422,16 @@ const entryOf = (s: Skill) =>
 const statusOf = (s: Skill) => {
   const entry = entryOf(s);
   if (entry) {
-    if (entry.status === "invalid") return { label: "无效链接", cls: "danger" };
-    if (entry.status === "foreign-link") return { label: "非技能库链接", cls: "warn" };
-    if (entry.linked) return { label: "已关联", cls: "success" };
-    return { label: "未关联", cls: "outline" };
+    if (entry.status === "invalid") return { label: t("agents.invalid_link"), cls: "danger" };
+    if (entry.status === "foreign-link") return { label: t("agents.non_skill_library_link"), cls: "warn" };
+    if (entry.linked) return { label: t("agents.associated"), cls: "success" };
+    return { label: t("agents.not_associated"), cls: "outline" };
   }
   const finding = findingOf(s);
-  if (!finding) return { label: "已分发", cls: "success" };
-  if (finding.status === "missing") return { label: "目标缺失", cls: "danger" };
-  if (finding.status === "changed") return { label: "有变更", cls: "warn" };
-  return { label: finding.status === "unmanaged" ? "未入库" : "已分发", cls: "outline" };
+  if (!finding) return { label: t("agents.distributed"), cls: "success" };
+  if (finding.status === "missing") return { label: t("agents.missing_target"), cls: "danger" };
+  if (finding.status === "changed") return { label: t("agents.there_are_changes"), cls: "warn" };
+  return { label: finding.status === "unmanaged" ? t("agents.not_in_vault") : t("agents.distributed"), cls: "outline" };
 };
 
 /* ---------- 交互 ---------- */
@@ -441,7 +443,7 @@ const selectAgent = (a: Agent) => {
   checked.value = [];
   dirChecked.value = [];
   ui.toast(
-    a.detected ? `已切换到 ${a.name}` : `${a.name} 尚未探测到技能目录，先点「刷新」`,
+    a.detected ? t("agents.switched_to", { name: a.name }) : t("agents.not_detected", { name: a.name }),
     a.detected ? "info" : "warn",
   );
 };
@@ -449,22 +451,22 @@ const selectAgent = (a: Agent) => {
 const toggleCheck = (s: Skill) => {
   if (isChecked(s.id)) {
     checked.value = checked.value.filter((id) => id !== s.id);
-    ui.toast(`已取消选择 ${s.name}`, "info");
+    ui.toast(t("agents.unselected", { name: s.name }), "info");
     return;
   }
   checked.value = [...checked.value, s.id];
-  ui.toast(`已选择 ${s.name}`, "info");
+  ui.toast(t("agents.selected_named", { name: s.name }), "info");
 };
 
 const checkAll = () => {
   checked.value = skills.value.map((s) => s.id);
-  ui.toast(`已全选 ${current.value.name} 的 ${checked.value.length} 个技能`, "info");
+  ui.toast(t("agents.all_selected", { agent: current.value.name, count: checked.value.length }), "info");
 };
 
 const checkNone = () => {
   if (!checked.value.length) return;
   checked.value = [];
-  ui.toast("已清空选择", "info");
+  ui.toast(t("agents.cleared_selection"), "info");
 };
 
 const setView = (mode: "list" | "card") => {
@@ -486,14 +488,14 @@ const toggleMode = async (s: Skill) => {
   if (!result) {
     if (previewMode && !vault.backendLoaded) {
       modes.value = { ...modes.value, [rowKey(current.value.id, s.id)]: next };
-      ui.toast(`${s.name} 已切换为${next === "copy" ? "复制" : "链接"}模式（预览）`, "info");
+      ui.toast(t("agents.mode_changed_preview", { name: s.name, mode: next === "copy" ? t("agents.copy") : t("agents.link") }), "info");
       return;
     }
-    ui.toast(`切换失败：${serviceErrorText("无法写入分发目标")}`, "warn");
+    ui.toast(t("agents.switch_failed", { error: serviceErrorText(t("agents.unable_to_write_to_distribution_target")) }), "warn");
     return;
   }
   modes.value = { ...modes.value, [rowKey(current.value.id, s.id)]: result.mode };
-  ui.toast(`${s.name} 已切换为${result.mode === "copy" ? "复制" : "链接"}模式`, "ok");
+  ui.toast(t("agents.mode_changed", { name: s.name, mode: result.mode === "copy" ? t("agents.copy") : t("agents.link") }), "ok");
 };
 
 type ImportTarget = Pick<Skill, "slug" | "name">;
@@ -503,15 +505,15 @@ const pendingClearSelection = ref(false);
 const importChoice = ref<"keep" | "link">("keep");
 
 const modeText = (mode: "keep" | "link") =>
-  mode === "link" ? "替换成技能库链接" : "保留原 Skill";
+  mode === "link" ? t("agents.replace_with_skill_library_link") : t("agents.keep_the_original_skill");
 
 const runImport = async (list: ImportTarget[], mode: "keep" | "link") => {
   let ok = 0;
   let failed = 0;
-  beginBatchProgress("批量入库技能", list.length, "准备导入…");
+  beginBatchProgress(t("agents.import_selected_skills"), list.length, t("agents.preparing_import"));
   try {
     for (const [index, skill] of list.entries()) {
-      updateBatchProgress(index, `正在导入 ${skill.name}`);
+      updateBatchProgress(index, t("agents.importing", { name: skill.name }));
       const result = await vault.importAgentSkill({
         agentId: current.value.id,
         agentPath: current.value.path,
@@ -525,14 +527,14 @@ const runImport = async (list: ImportTarget[], mode: "keep" | "link") => {
       updateBatchProgress(index + 1);
     }
     if (previewMode && !vault.backendLoaded && !ok) {
-      ui.toast(`已记录 ${list.length} 个技能（预览模式）`, "info");
+      ui.toast(t("agents.recorded_preview", { count: list.length }), "info");
       return;
     }
-    updateBatchProgress(list.length, "刷新 Agent 列表…");
+    updateBatchProgress(list.length, t("agents.refreshing_agent_list"));
     await loadModes();
     await vault.scanAgentDirs();
     ui.toast(
-      `已导入 ${ok} 个技能（${modeText(mode)}）${failed ? `，${failed} 个失败` : ""}`,
+      t("agents.imported", { ok, mode: modeText(mode), failed: failed ? t("agents.failed_suffix", { count: failed }) : "" }),
       failed ? "warn" : "ok",
     );
   } finally {
@@ -573,26 +575,26 @@ const removeSkill = async (s: Skill) => {
   const result = await vault.removeFromAgent([s.id], current.value.id);
   if (!result) {
     if (!previewMode) {
-      ui.toast(`删除失败：${serviceErrorText("无法写入 Agent 目录")}`, "warn");
+      ui.toast(t("agents.delete_failed", { error: serviceErrorText(t("agents.unable_to_write_to_the_agent_directory")) }), "warn");
       return;
     }
     // 浏览器预览没有文件系统，只改界面状态。
     removed.value = [...new Set([...removed.value, rowKey(current.value.id, s.id)])];
     checked.value = checked.value.filter((id) => id !== s.id);
-    ui.toast(`已从 ${current.value.name} 删除 ${s.name}（预览模式）`, "warn");
+    ui.toast(t("agents.deleted_preview", { agent: current.value.name, name: s.name }), "warn");
     return;
   }
   const errors = result.errors ?? [];
   if (errors.length) {
-    ui.toast(`删除失败：${errors[0]?.message ?? "未知错误"}`, "warn");
+    ui.toast(t("agents.delete_failed", { error: errors[0]?.message ?? t("agents.unknown_error") }), "warn");
     return;
   }
   removed.value = [...new Set([...removed.value, rowKey(current.value.id, s.id)])];
   checked.value = checked.value.filter((id) => id !== s.id);
   ui.toast(
     result.removed
-      ? `已从 ${current.value.name} 移除 ${s.name}`
-      : `没有可移除的分发：${s.name}`,
+      ? t("agents.removed_named", { agent: current.value.name, name: s.name })
+      : t("agents.no_distribution", { name: s.name }),
     result.removed ? "ok" : "warn",
   );
 };
@@ -605,21 +607,21 @@ const batchImport = () => {
 const exportSelectedAgent = async () => {
   const list = selectedVaultSkills.value;
   if (!list.length) {
-    ui.toast("先选择技能库中的技能", "warn");
+    ui.toast(t("agents.select_skills_from_the_vault_first"), "warn");
     return;
   }
   const result = await withBatchProgress(
-    "导出选中技能",
+    t("agents.export_selected_skills"),
     () => vault.exportSkills({ skillIds: list.map((skill) => skill.id) }),
     0,
-    "正在打包技能…",
+    t("agents.packaging_skills"),
   );
   if (!result) {
-    ui.toast(previewMode ? "浏览器预览无法导出技能，请在桌面端使用" : "导出失败，请查看错误中心", "warn");
+    ui.toast(previewMode ? t("agents.browser_preview_cannot_export_skills_please_use_the_desktop_vers") : t("agents.export_failed_check_the_error_center"), "warn");
     return;
   }
   if (result.canceled) return;
-  ui.toast(`已导出 ${list.length} 个技能：${result.path}`, "ok");
+  ui.toast(t("agents.exported", { count: list.length, path: result.path ?? "" }), "ok");
 };
 
 const batchRemove = async () => {
@@ -630,10 +632,10 @@ const batchRemove = async () => {
   if (!total) return;
   if (
     !(await confirmAction(
-      `将从 ${current.value.name} 删除所选 ${total} 个技能条目。链接只删除链接本身，复制目录只删除该 Agent 下的副本；技能库源目录不会被删除。`,
+      t("agents.batch_delete_confirm", { agent: current.value.name, count: total }),
       {
-        title: "删除所选技能",
-        confirmText: "删除",
+        title: t("agents.delete_selected_skills"),
+        confirmText: t("agents.delete"),
         tone: "danger",
       },
     ))
@@ -641,13 +643,13 @@ const batchRemove = async () => {
     return;
   }
   bulkDeleteBusy.value = true;
-  deleteProgress.value = { total, done: 0, label: "准备删除…" };
+  deleteProgress.value = { total, done: 0, label: t("agents.preparing_deletion") };
   try {
     let processed = 0;
     let removedCount = 0;
     const errors: string[] = [];
     for (const entry of entries) {
-      deleteProgress.value = { total, done: processed, label: `正在删除 ${entry.name}` };
+      deleteProgress.value = { total, done: processed, label: t("agents.deleting", { name: entry.name }) };
       // 批量场景不逐条扫描目录，结束后统一刷新一次，避免 80 次全量扫描。
       const ok = await vault.deleteAgentSkill(
         {
@@ -665,7 +667,7 @@ const batchRemove = async () => {
       deleteProgress.value = { total, done: processed, label: entry.name };
     }
     if (managed.length) {
-      deleteProgress.value = { total, done: processed, label: "移除技能库分发关系…" };
+      deleteProgress.value = { total, done: processed, label: t("agents.removing_vault_distribution") };
       const ids = managed.map((skill) => skill.id);
       const result = await vault.removeFromAgent(ids, current.value.id);
       let removedIds: string[] = [];
@@ -678,7 +680,7 @@ const batchRemove = async () => {
         removedCount += managed.length;
         removedIds = ids;
       } else {
-        errors.push(serviceErrorText("无法写入 Agent 目录"));
+        errors.push(serviceErrorText(t("agents.unable_to_write_to_the_agent_directory")));
       }
       processed += managed.length;
       if (removedIds.length) {
@@ -689,15 +691,15 @@ const batchRemove = async () => {
     }
     dirChecked.value = [];
     checked.value = [];
-    deleteProgress.value = { total, done: processed, label: "刷新 Agent 列表…" };
+    deleteProgress.value = { total, done: processed, label: t("agents.refreshing_agent_list") };
     await vault.scanAgentDirs(true);
-    deleteProgress.value = { total, done: total, label: "删除完成" };
+    deleteProgress.value = { total, done: total, label: t("agents.deletion_complete") };
     if (errors.length) {
-      ui.toast(`已删除 ${removedCount} 个，失败 ${errors.length} 个：${errors[0]}`, "warn");
+      ui.toast(t("agents.batch_delete_partial", { count: removedCount, failed: errors.length, error: errors[0] ?? "" }), "warn");
     } else if (removedCount) {
-      ui.toast(`已从 ${current.value.name} 删除 ${removedCount} 个条目，技能库源目录未受影响`, "ok");
+      ui.toast(t("agents.batch_deleted", { agent: current.value.name, count: removedCount }), "ok");
     } else {
-      ui.toast("没有删除任何条目", "warn");
+      ui.toast(t("agents.nothing_was_deleted"), "warn");
     }
   } finally {
     bulkDeleteBusy.value = false;
@@ -708,13 +710,13 @@ const batchRemove = async () => {
 const syncAgent = async () => {
   await vault.refreshAgentDetection();
   await vault.scanAgentDirs();
-  ui.toast(`已重新扫描 ${current.value.name} · ${current.value.path}`, "ok");
+  ui.toast(t("agents.rescanned", { agent: current.value.name, path: current.value.path }), "ok");
 };
 
 const repairInvalidLinks = async () => {
   const invalid = directoryEntries.value.filter((entry) => entry.status === "invalid");
   if (!invalid.length) {
-    ui.toast("没有发现无效链接", "ok");
+    ui.toast(t("agents.no_invalid_link_found"), "ok");
     return;
   }
 
@@ -738,8 +740,8 @@ const repairInvalidLinks = async () => {
     }
 
     const remove = await confirmAction(
-      `技能库中没有同名 Skill「${entry.name}」。是否删除这个无效链接？`,
-      { title: "无效链接", confirmText: "删除", cancelText: "保留", tone: "danger" },
+      t("agents.invalid_link_confirm", { name: entry.name }),
+      { title: t("agents.invalid_link"), confirmText: t("agents.delete"), cancelText: t("agents.keep"), tone: "danger" },
     );
     if (!remove) {
       skipped++;
@@ -757,11 +759,11 @@ const repairInvalidLinks = async () => {
   }
 
   const parts: string[] = [];
-  if (repaired) parts.push(`重连 ${repaired} 个`);
-  if (deleted) parts.push(`删除 ${deleted} 个`);
-  if (skipped) parts.push(`保留 ${skipped} 个`);
-  if (failed) parts.push(`失败 ${failed} 个`);
-  ui.toast(parts.length ? `无效链接：${parts.join("，")}` : "没有修改无效链接", failed ? "warn" : "ok");
+  if (repaired) parts.push(t("agents.repaired_part", { count: repaired }));
+  if (deleted) parts.push(t("agents.deleted_part", { count: deleted }));
+  if (skipped) parts.push(t("agents.kept_part", { count: skipped }));
+  if (failed) parts.push(t("agents.failed_part", { count: failed }));
+  ui.toast(parts.length ? t("agents.invalid_links", { parts: parts.join(", ") }) : t("agents.no_invalid_link_modified"), failed ? "warn" : "ok");
 };
 
 const openDetail = (s: Skill) => ui.openSkill(s);
@@ -815,22 +817,22 @@ const submitAgent = async () => {
   const name = draftName.value.trim();
   const path = draftPath.value.trim();
   if (!name) {
-    ui.toast("请填写 Agent 名称", "warn");
+    ui.toast(t("agents.please_fill_in_the_agent_name"), "warn");
     return;
   }
   if (!path) {
-    ui.toast("请填写技能目录路径", "warn");
+    ui.toast(t("agents.please_fill_in_the_skill_directory_path"), "warn");
     return;
   }
   if (modal.value === "edit-agent") {
     const target = vault.agentDirs.find((a) => a.id === current.value.id);
     if (!target) {
-      ui.toast("Agent 目录不存在", "warn");
+      ui.toast(t("agents.agent_directory_does_not_exist"), "warn");
       return;
     }
     vault.upsertAgentDir({ ...target, name, path });
     await vault.refreshAgentDetection();
-    ui.toast(`已更新 ${name} 的名称与目录`, "ok");
+    ui.toast(t("agents.name_updated", { name }), "ok");
   } else {
     const id = `agent-${Date.now().toString(36)}`;
     const short = name.replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase() || "AG";
@@ -848,7 +850,7 @@ const submitAgent = async () => {
     agentId.value = id;
     rememberAgent(id);
     checked.value = [];
-    ui.toast(`已添加 Agent ${name} · ${path}`, "ok");
+    ui.toast(t("agents.added_agent", { name, path }), "ok");
   }
   closeModal();
 };
@@ -863,14 +865,14 @@ const scanHost = async () => {
   scanning.value = false;
   const detected = vault.agents.filter((a) => a.detected && a.id !== INTERNAL_AGENT_ID);
   if (!detected.length) {
-    ui.toast("扫描完成，没有探测到可用的 Agent 目录", "info");
+    ui.toast(t("agents.the_scan_is_completed_and_no_available_agent_directory_is_detect"), "info");
     return;
   }
   agentId.value = detected[0].id;
   rememberAgent(agentId.value);
   checked.value = [];
   const names = detected.slice(0, 3).map((a) => a.name).join("、");
-  ui.toast(`扫描完成，探测到 ${detected.length} 个 Agent：${names}${detected.length > 3 ? " 等" : ""}`, "ok");
+  ui.toast(t("agents.scan_detected", { count: detected.length, names, more: detected.length > 3 ? t("agents.more_suffix") : "" }), "ok");
 };
 
 /** 还没进这个 Agent 的技能 */
@@ -899,7 +901,7 @@ const toggleAllAddable = () => {
 const submitAddSkill = async () => {
   if (addSkillBusy.value) return;
   if (!picked.value.length) {
-    ui.toast("先选择要添加的技能", "warn");
+    ui.toast(t("agents.select_the_skills_to_be_added_first"), "warn");
     return;
   }
   addSkillBusy.value = true;
@@ -908,7 +910,7 @@ const submitAddSkill = async () => {
     const result = await vault.distributeToAgents(added, [current.value.id], addMode.value);
     if (!result) {
       if (!previewMode) {
-        ui.toast(`添加失败：${serviceErrorText("无法写入 Agent 目录")}`, "warn");
+        ui.toast(t("agents.add_failed", { error: serviceErrorText(t("agents.unable_to_write_to_the_agent_directory")) }), "warn");
         picked.value = [];
         return;
       }
@@ -916,7 +918,7 @@ const submitAddSkill = async () => {
         ...extra.value,
         [current.value.id]: [...new Set([...(extra.value[current.value.id] ?? []), ...added])],
       };
-      ui.toast(`已记录 ${added.length} 个技能（预览模式）`, "info");
+      ui.toast(t("agents.recorded_preview", { count: added.length }), "info");
     } else {
       // 写入目录后强制重新扫描，避免复用启动阶段尚未完成的旧结果。
       await vault.scanAgentDirs(true);
@@ -924,9 +926,9 @@ const submitAddSkill = async () => {
         (key) => !added.some((id) => key.startsWith(`${id}:`)),
       );
       if ((result.errors ?? []).length) {
-        ui.toast(`添加失败：${result.errors?.[0]?.message ?? "未知错误"}`, "warn");
+        ui.toast(t("agents.add_failed", { error: result.errors?.[0]?.message ?? t("agents.unknown_error") }), "warn");
       } else {
-        ui.toast(`已分发 ${added.length} 个技能到 ${current.value.name}`, "ok");
+        ui.toast(t("agents.distributed_count", { count: added.length, agent: current.value.name }), "ok");
       }
     }
     picked.value = [];
@@ -980,20 +982,20 @@ onBeforeUnmount(() => {
 <template>
   <div class="view">
     <ViewHead>
-      {{ detectedCount }} 个 Agent · {{ vault.skills.length }} 个技能 · 左侧选择 Agent，右侧管理它目录里的技能
+      {{ $t("agents.page_summary", { agents: detectedCount, skills: vault.skills.length }) }}
       <template #actions>
         <button
           class="btn"
           type="button"
           :disabled="scanning"
-          data-tip="检查本机常见的 Agent 技能目录，发现新目录会加入左侧列表"
+          :data-tip="$t('agents.check_the_common_agent_skill_directory_of_this_machine_and_find_')"
           @click="scanHost"
         >
           <span :class="scanning ? 'spin' : ''"><AppIcon name="refresh" :size="15" /></span>
-          {{ scanning ? "扫描中…" : "扫描本机" }}
+          {{ scanning ? $t("agents.scanning") : $t("agents.scan_machine") }}
         </button>
-        <button class="btn" type="button" data-tip="注册一个新的 Agent 及其 skill 目录" @click="openNewAgent">
-          <AppIcon name="plug" :size="15" /> 添加 Agent
+        <button class="btn" type="button" :data-tip="$t('agents.register_a_new_agent_and_its_skill_directory')" @click="openNewAgent">
+          <AppIcon name="plug" :size="15" /> {{ $t("agents.add_agent") }}
         </button>
       </template>
     </ViewHead>
@@ -1004,7 +1006,7 @@ onBeforeUnmount(() => {
       variant="panes"
       :count="5"
       class="agent-boot"
-      label="正在载入 Agent"
+      :label="$t('agents.loading')"
     />
 
     <!-- 一个 Agent 都没有 -->
@@ -1012,11 +1014,11 @@ onBeforeUnmount(() => {
       v-else-if="!targets.length"
       class="empty-tall"
       icon="plug"
-      title="还没有检测到 Agent"
-      desc="添加一个 Agent 目录后，这里会列出它已安装的技能。"
+      :title="$t('agents.agent_has_not_been_detected')"
+      :desc="$t('agents.empty_desc')"
     >
       <button class="btn sm primary empty-action" type="button" @click="openNewAgent">
-        <AppIcon name="plus" :size="12" /> 添加 Agent
+        <AppIcon name="plus" :size="12" /> {{ $t("agents.add_agent") }}
       </button>
     </EmptyState>
 
@@ -1031,7 +1033,7 @@ onBeforeUnmount(() => {
 
         <div
           class="agent-resizer"
-          data-tip="拖动调整左侧宽度，双击复位"
+          :data-tip="$t('agents.drag_to_adjust_the_left_width_double_click_to_reset')"
           @pointerdown.prevent="startResize"
           @dblclick="resetSide"
         ></div>
@@ -1145,7 +1147,7 @@ onBeforeUnmount(() => {
           <div class="delete-progress-head">
             <span class="delete-progress-icon"><AppIcon name="trash" :size="18" /></span>
             <div>
-              <h3 id="delete-progress-title">正在删除所选技能</h3>
+              <h3 id="delete-progress-title">{{ $t("agents.deleting_selected_skills") }}</h3>
               <p>{{ deleteProgress.label }}</p>
             </div>
           </div>
@@ -1157,7 +1159,7 @@ onBeforeUnmount(() => {
           </div>
           <div class="delete-progress-meta">
             <span>{{ deleteProgress.done }} / {{ deleteProgress.total }}</span>
-            <span>删除期间请勿关闭窗口或重复操作</span>
+            <span>{{ $t("agents.do_not_close_the_window_or_repeat_the_action_while_deleting") }}</span>
           </div>
         </section>
       </div>
@@ -1168,29 +1170,29 @@ onBeforeUnmount(() => {
       <div class="modal" role="dialog" aria-modal="true">
         <div class="modal-head">
           <div>
-            <h3>{{ modal === 'edit-agent' ? '编辑 Agent' : '添加 Agent' }}</h3>
-            <p>{{ modal === 'edit-agent' ? '修改展示名称与技能目录' : '注册一个新的 Agent 及其 skill 目录' }}</p>
+            <h3>{{ modal === 'edit-agent' ? $t("agents.edit_agent") : $t("agents.add_agent") }}</h3>
+            <p>{{ modal === 'edit-agent' ? $t("agents.edit_sub") : $t("agents.add_sub") }}</p>
           </div>
-          <button class="icon-btn" type="button" data-tip="关闭" @click="closeModal" aria-label="关闭">
+          <button class="icon-btn" type="button" :data-tip="$t('agents.close')" @click="closeModal" :aria-label="$t('agents.close')">
             <AppIcon name="x" :size="16" />
           </button>
         </div>
         <div class="modal-body modal-body-tight">
           <div class="form-row">
-            <label>Agent 名称</label>
-            <input v-model="draftName" class="input" placeholder="例如：Claude Code" />
+            <label>{{ $t("agents.agent_name") }}</label>
+            <input v-model="draftName" class="input" :placeholder="$t('agents.for_example_claude_code')" />
           </div>
           <div class="form-row">
-            <label>技能目录</label>
+            <label>{{ $t("agents.skill_catalog") }}</label>
             <input v-model="draftPath" class="input mono" placeholder="~/.claude/skills" />
-            <div class="hint">目录里每个子文件夹算一个技能；读取失败时保持「未探测」灰显。</div>
+            <div class="hint">{{ $t("agents.each_subfolder_in_the_directory_counts_as_one_skill_if_the_read_") }}</div>
           </div>
         </div>
         <div class="modal-foot">
           <div class="grow"></div>
-          <button class="btn" type="button" @click="closeModal">取消</button>
+          <button class="btn" type="button" @click="closeModal">{{ $t("agents.cancel") }}</button>
           <button class="btn primary" type="button" @click="submitAgent">
-            {{ modal === 'edit-agent' ? '保存' : '添加' }}
+            {{ modal === 'edit-agent' ? $t("agents.save") : $t("agents.add") }}
           </button>
         </div>
       </div>
@@ -1202,21 +1204,21 @@ onBeforeUnmount(() => {
       <div class="modal modal-mid" role="dialog" aria-modal="true">
         <div class="modal-head">
           <div>
-            <h3>添加技能</h3>
-            <p>{{ current.name }} · 从仓库挑选技能导入这个目录</p>
+            <h3>{{ $t("agents.add_skills") }}</h3>
+            <p>{{ $t("agents.import_sub", { name: current.name }) }}</p>
           </div>
-          <button class="icon-btn" type="button" data-tip="关闭" @click="closeModal" aria-label="关闭">
+          <button class="icon-btn" type="button" :data-tip="$t('agents.close')" @click="closeModal" :aria-label="$t('agents.close')">
             <AppIcon name="x" :size="16" />
           </button>
         </div>
         <div class="modal-body modal-body-snug">
           <div class="form-row">
-            <label>搜索技能</label>
-            <input v-model="skillQuery" class="input" placeholder="按名称、slug 或分组过滤" />
+            <label>{{ $t("agents.search_skills") }}</label>
+            <input v-model="skillQuery" class="input" :placeholder="$t('agents.filter_by_name_slug_or_group')" />
           </div>
           <div class="form-row">
             <div class="pick-head">
-              <label>仓库技能 <span class="muted pick-hint">{{ addableSkills.length }} 个可添加</span></label>
+              <label>{{ $t("agents.warehouse_skills") }} <span class="muted pick-hint">{{ $t("agents.addable_count", { count: addableSkills.length }) }}</span></label>
               <button
                 class="chip ghost-chip pick-all"
                 type="button"
@@ -1224,7 +1226,7 @@ onBeforeUnmount(() => {
                 @click="toggleAllAddable"
               >
                 <span class="checkbox" :class="{ on: allAddableSelected, partial: someAddableSelected }"></span>
-                全选
+                {{ $t("agents.select_all") }}
               </button>
             </div>
             <div class="pick-list">
@@ -1236,28 +1238,28 @@ onBeforeUnmount(() => {
                     <span class="pr-name">{{ s.name }}</span>
                     <span class="mono skill-pick-version">v{{ s.version || "—" }}</span>
                   </span>
-                  <span class="skill-pick-desc">{{ s.desc || "暂无简介" }}</span>
+                  <span class="skill-pick-desc">{{ s.desc || $t("agents.no_description") }}</span>
                 </span>
               </label>
               <div v-if="!addableSkills.length" class="muted pick-empty">
-                没有可添加的技能，仓库里的技能都已经在这个 Agent 里了。
+                {{ $t("agents.there_are_no_skills_that_can_be_added_and_all_the_skills_in_the_") }}
               </div>
             </div>
           </div>
         </div>
         <div class="add-mode-bar">
-          <span class="add-mode-label">添加方式</span>
+          <span class="add-mode-label">{{ $t("agents.add_method") }}</span>
           <div class="seg add-mode-seg">
-            <button type="button" :class="{ active: addMode === 'link' }" @click="addMode = 'link'">链接</button>
-            <button type="button" :class="{ active: addMode === 'copy' }" @click="addMode = 'copy'">复制</button>
+            <button type="button" :class="{ active: addMode === 'link' }" @click="addMode = 'link'">{{ $t("agents.links") }}</button>
+            <button type="button" :class="{ active: addMode === 'copy' }" @click="addMode = 'copy'">{{ $t("agents.copy") }}</button>
           </div>
-          <span class="muted add-mode-hint">{{ addMode === "link" ? "不复制文件，技能库更新会即时生效" : "写入独立副本，之后更新需要重新添加" }}</span>
+          <span class="muted add-mode-hint">{{ addMode === "link" ? $t("agents.link_mode_hint") : $t("agents.copy_mode_hint") }}</span>
         </div>
         <div class="modal-foot">
-          <span class="muted pick-count">已选 {{ picked.length }} 个</span>
+          <span class="muted pick-count">{{ $t("agents.picked_count", { count: picked.length }) }}</span>
           <div class="grow"></div>
-          <button class="btn" type="button" :disabled="addSkillBusy" @click="closeModal">取消</button>
-          <button class="btn primary" type="button" :disabled="addSkillBusy" @click="submitAddSkill">{{ addSkillBusy ? "添加中…" : "添加" }}</button>
+          <button class="btn" type="button" :disabled="addSkillBusy" @click="closeModal">{{ $t("agents.cancel") }}</button>
+          <button class="btn primary" type="button" :disabled="addSkillBusy" @click="submitAddSkill">{{ addSkillBusy ? $t("agents.adding") : $t("agents.add") }}</button>
         </div>
       </div>
     </div>
@@ -1268,10 +1270,10 @@ onBeforeUnmount(() => {
       <div class="modal" role="dialog" aria-modal="true">
         <div class="modal-head">
           <div>
-            <h3>导入 Agent 技能</h3>
-            <p>{{ current.name }} · {{ pendingImport.length }} 个技能</p>
+            <h3>{{ $t("agents.import_agent_skills") }}</h3>
+            <p>{{ $t("agents.import_skills_sub", { name: current.name, count: pendingImport.length }) }}</p>
           </div>
-          <button class="icon-btn" type="button" data-tip="关闭" @click="closeModal" aria-label="关闭">
+          <button class="icon-btn" type="button" :data-tip="$t('agents.close')" @click="closeModal" :aria-label="$t('agents.close')">
             <AppIcon name="x" :size="16" />
           </button>
         </div>
@@ -1280,35 +1282,35 @@ onBeforeUnmount(() => {
             <label class="import-mode-option" :class="{ active: importChoice === 'keep' }">
               <input v-model="importChoice" type="radio" value="keep" />
               <span>
-                <b>保留原 Skill</b>
-                <small>复制进技能库，Agent 里原来的文件夹不动</small>
+                <b>{{ $t("agents.keep_the_original_skill") }}</b>
+                <small>{{ $t("agents.copy_into_the_skill_library_the_original_folder_in_the_agent_rem") }}</small>
               </span>
             </label>
             <label class="import-mode-option" :class="{ active: importChoice === 'link' }">
               <input v-model="importChoice" type="radio" value="link" />
               <span>
-                <b>替换成技能库链接</b>
-                <small>复制进技能库后，原文件夹换成指向技能库的链接</small>
+                <b>{{ $t("agents.replace_with_skill_library_link") }}</b>
+                <small>{{ $t("agents.after_copying_into_the_skill_library_the_original_folder_is_repl") }}</small>
               </span>
             </label>
           </div>
         </div>
         <div class="modal-foot">
-          <button class="btn" type="button" @click="closeModal">取消</button>
+          <button class="btn" type="button" @click="closeModal">{{ $t("agents.cancel") }}</button>
           <div class="grow"></div>
-          <button class="btn primary" type="button" @click="confirmImport">开始导入</button>
+          <button class="btn primary" type="button" @click="confirmImport">{{ $t("agents.start_import") }}</button>
         </div>
       </div>
     </div>
 
     <div v-if="unlinkEntry" class="overlay" @click.self="closeUnlink">
-      <div class="modal unlink-modal" role="dialog" aria-modal="true" aria-label="解除技能库链接">
+      <div class="modal unlink-modal" role="dialog" aria-modal="true" :aria-label="$t('agents.unlink_from_vault')">
         <div class="modal-head">
           <div>
-            <h3>解除技能库链接</h3>
-            <p>{{ unlinkEntry.name }} · 确认解除与技能库的链接</p>
+            <h3>{{ $t("agents.unlink_from_vault") }}</h3>
+            <p>{{ $t("agents.unlink_sub", { name: unlinkEntry.name }) }}</p>
           </div>
-          <button class="icon-btn" type="button" data-tip="关闭" aria-label="关闭" @click="closeUnlink">
+          <button class="icon-btn" type="button" :data-tip="$t('agents.close')" :aria-label="$t('agents.close')" @click="closeUnlink">
             <AppIcon name="x" :size="16" />
           </button>
         </div>
@@ -1317,24 +1319,24 @@ onBeforeUnmount(() => {
             <label class="unlink-option" :class="{ active: unlinkMode === 'copy' }">
               <input v-model="unlinkMode" type="radio" value="copy" />
               <span>
-                <b>复制到本目录</b>
-                <small>把技能库内容复制成 Agent 本地副本，再解除链接。</small>
+                <b>{{ $t("agents.copy_to_this_directory") }}</b>
+                <small>{{ $t("agents.copy_the_skill_library_content_to_the_agent_s_local_copy_and_the") }}</small>
               </span>
             </label>
             <label class="unlink-option danger" :class="{ active: unlinkMode === 'delete' }">
               <input v-model="unlinkMode" type="radio" value="delete" />
               <span>
-                <b>直接删除链接</b>
-                <small>只删除这个 Agent 目录中的链接，技能库保持不动。</small>
+                <b>{{ $t("agents.delete_the_link_directly") }}</b>
+                <small>{{ $t("agents.only_the_link_in_this_agent_directory_is_deleted_and_the_skill_l") }}</small>
               </span>
             </label>
           </div>
         </div>
         <div class="modal-foot">
-          <button class="btn" type="button" :disabled="unlinkBusy" @click="closeUnlink">取消</button>
+          <button class="btn" type="button" :disabled="unlinkBusy" @click="closeUnlink">{{ $t("agents.cancel") }}</button>
           <div class="grow"></div>
           <button class="btn primary" type="button" :disabled="unlinkBusy" @click="confirmUnlink">
-            {{ unlinkBusy ? "处理中…" : "确认解除" }}
+            {{ unlinkBusy ? $t("agents.processing") : $t("agents.confirm_unlink") }}
           </button>
         </div>
       </div>

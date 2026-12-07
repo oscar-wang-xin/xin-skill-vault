@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 
 import AppIcon from "@/components/AppIcon.vue";
+import { useFocusTrap } from "@/composables/useFocusTrap";
 
 export interface GroupDraft {
   id: string;
@@ -24,6 +25,8 @@ const emit = defineEmits<{
 }>();
 
 const local = ref<GroupDraft | null>(null);
+const modalEl = ref<HTMLElement | null>(null);
+useFocusTrap(computed(() => !!local.value), modalEl);
 const tagsText = ref("");
 
 watch(
@@ -51,36 +54,36 @@ const icons = ["layers", "palette", "file", "note", "terminal", "sparkles", "fla
 
 <template>
   <div v-if="local" class="overlay" @click.self="emit('close')">
-    <div class="modal" role="dialog" aria-modal="true">
+    <div ref="modalEl" tabindex="-1" class="modal" role="dialog" aria-modal="true">
       <div class="modal-head">
         <div>
-          <h3>{{ local.id ? "编辑组合" : "新建组合" }}</h3>
-          <p>先给组合一个清楚的定位，技能稍后从卡片里添加。</p>
+          <h3>{{ local.id ? $t("library.group_edit") : $t("library.group_new") }}</h3>
+          <p>{{ $t("library.give_the_combination_a_clear_position_first_and_add_the_skills_f") }}</p>
         </div>
-        <button class="icon-btn" type="button" data-tip="关闭" @click="emit('close')" aria-label="关闭">
+        <button class="icon-btn" type="button" :data-tip="$t('library.close')" @click="emit('close')" :aria-label="$t('library.close')">
           <AppIcon name="x" :size="16" />
         </button>
       </div>
       <div class="modal-body modal-body-tight">
         <div class="form-row">
-          <label>名称</label>
-          <input v-model="local.name" class="input" placeholder="例如：前端设计" />
+          <label>{{ $t("library.name") }}</label>
+          <input v-model="local.name" class="input" :placeholder="$t('library.for_example_front_end_design')" />
         </div>
         <div class="form-row">
-          <label>标签</label>
+          <label>{{ $t("library.tag") }}</label>
           <input
             :value="tagsText"
             class="input"
-            placeholder="用逗号分隔，例如：设计, 前端"
+            :placeholder="$t('library.separate_with_commas_for_example_design_front_end')"
             @input="setTags"
           />
         </div>
         <div class="form-row">
-          <label>简介</label>
-          <input v-model="local.desc" class="input" placeholder="这组技能解决什么问题" />
+          <label>{{ $t("library.introduction") }}</label>
+          <input v-model="local.desc" class="input" :placeholder="$t('library.what_problem_does_this_set_of_skills_solve')" />
         </div>
         <div class="form-row">
-          <label>图标</label>
+          <label>{{ $t("library.icon") }}</label>
           <div class="group-icon-row">
             <button
               v-for="icon in icons"
@@ -89,19 +92,19 @@ const icons = ["layers", "palette", "file", "note", "terminal", "sparkles", "fla
               :class="{ active: local.icon === icon }"
               type="button"
               :title="icon"
-              :aria-label="`选择图标 ${icon}`"
+              :aria-label="$t('library.pick_icon_aria', { icon })"
               @click="local.icon = icon"
             >
               <AppIcon :name="icon" :size="15" />
             </button>
-            <input v-model="local.color" class="input group-color" type="color" aria-label="组合颜色" />
+            <input v-model="local.color" class="input group-color" type="color" :aria-label="$t('library.combination_colors')" />
           </div>
         </div>
       </div>
       <div class="modal-foot">
         <div class="grow"></div>
-        <button class="btn" type="button" @click="emit('close')">取消</button>
-        <button class="btn primary" type="button" @click="emit('save', local)">保存</button>
+        <button class="btn" type="button" @click="emit('close')">{{ $t("library.cancel") }}</button>
+        <button class="btn primary" type="button" @click="emit('save', local)">{{ $t("library.save") }}</button>
       </div>
     </div>
   </div>

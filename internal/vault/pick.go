@@ -19,6 +19,8 @@ func (s *Service) PickDirectory(req PickDirectoryRequest) (string, error) {
 		title = "选择备份目录"
 	case "import":
 		title = "选择要导入的目录"
+	case "prompt":
+		title = "选择提示词目录"
 	}
 	path, err := application.Get().Dialog.OpenFile().
 		SetTitle(title).

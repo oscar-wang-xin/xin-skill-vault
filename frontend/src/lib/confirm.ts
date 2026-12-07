@@ -1,5 +1,7 @@
 import { ref } from "vue";
 
+import { t } from "@/i18n";
+
 export type ConfirmTone = "primary" | "danger";
 
 export interface ConfirmOptions {
@@ -29,9 +31,9 @@ export function confirmAction(message: string, options: Partial<Omit<ConfirmOpti
   return new Promise<boolean>((resolve) => {
     resolveCurrent = resolve;
     confirmState.value = {
-      title: options.title ?? "确认操作",
-      confirmText: options.confirmText ?? "确定",
-      cancelText: options.cancelText ?? "取消",
+      title: options.title ?? t("dialog.confirm_title"),
+      confirmText: options.confirmText ?? t("dialog.ok"),
+      cancelText: options.cancelText ?? t("dialog.cancel"),
       tone: options.tone ?? "primary",
       message,
     };

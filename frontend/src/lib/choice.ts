@@ -1,5 +1,7 @@
 import { ref } from "vue";
 
+import { t } from "@/i18n";
+
 /**
  * 三选一弹窗：用于「覆盖 / 并存 / 取消」这类无法用布尔回答的确认。
  *
@@ -41,10 +43,10 @@ export function choiceAction(
   return new Promise<string | null>((resolve) => {
     resolveCurrent = resolve;
     choiceState.value = {
-      title: extra.title ?? "请选择处理方式",
+      title: extra.title ?? t("dialog.choose_action"),
       message,
       options,
-      cancelText: extra.cancelText ?? "取消",
+      cancelText: extra.cancelText ?? t("dialog.cancel"),
     };
   });
 }

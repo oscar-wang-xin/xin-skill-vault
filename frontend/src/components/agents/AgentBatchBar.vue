@@ -23,30 +23,30 @@ const emit = defineEmits<{
 
 <template>
   <div class="ag-bar">
-    <span>{{ skillCount }} 个技能</span>
+    <span>{{ $t("agents.skill_count", { count: skillCount }) }}</span>
     <span class="muted">·</span>
-    <span>默认 {{ mode === "copy" ? "复制" : "链接" }}</span>
+    <span>{{ $t("agents.default_mode", { mode: mode === "copy" ? $t("agents.copy") : $t("agents.link") }) }}</span>
     <div class="grow"></div>
-    <span class="ag-selected">{{ selectedCount ? `已选 ${selectedCount}` : "" }}</span>
-    <button class="chip ghost-chip" type="button" data-tip="全选当前 Agent 的技能" @click="emit('checkAll')">
-      全选
+    <span class="ag-selected">{{ selectedCount ? $t("agents.selected", { count: selectedCount }) : "" }}</span>
+    <button class="chip ghost-chip" type="button" :data-tip="$t('agents.select_all_the_skills_of_the_current_agent')" @click="emit('checkAll')">
+      {{ $t("agents.select_all") }}
     </button>
-    <button class="chip ghost-chip" type="button" data-tip="清空选择" @click="emit('checkNone')">全不选</button>
+    <button class="chip ghost-chip" type="button" :data-tip="$t('agents.clear_selections')" @click="emit('checkNone')">{{ $t("agents.unselect_all") }}</button>
     <button
       class="btn sm"
       type="button"
       :disabled="!selectedCount"
-      data-tip="把选中技能从该 Agent 目录同步回仓库；旧副本进回收站"
+      :data-tip="$t('agents.synchronize_the_selected_skills_from_the_agent_directory_back_to')"
       @click="emit('batchImport')"
     >
-      <AppIcon name="download" :size="12" /> 批量导入
+      <AppIcon name="download" :size="12" /> {{ $t("agents.batch_import") }}
     </button>
     <div class="seg">
       <button
         type="button"
         :class="{ active: viewMode === 'list' }"
-        data-tip="列表视图"
-        aria-label="列表视图"
+        :data-tip="$t('agents.list_view')"
+        :aria-label="$t('agents.list_view')"
         @click="emit('setView', 'list')"
       >
         <AppIcon name="list" :size="12" />
@@ -54,8 +54,8 @@ const emit = defineEmits<{
       <button
         type="button"
         :class="{ active: viewMode === 'card' }"
-        data-tip="卡片视图"
-        aria-label="卡片视图"
+        :data-tip="$t('agents.card_view')"
+        :aria-label="$t('agents.card_view')"
         @click="emit('setView', 'card')"
       >
         <AppIcon name="grid" :size="12" />

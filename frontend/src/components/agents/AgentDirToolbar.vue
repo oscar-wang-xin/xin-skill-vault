@@ -9,7 +9,7 @@ import { onBeforeUnmount, onMounted, ref } from "vue";
 import AppIcon from "@/components/AppIcon.vue";
 import { useDismissable } from "@/composables/useDismissable";
 import {
-  ENTRY_SORT_OPTIONS,
+  entrySortOptions,
   type EntrySort,
   type LinkFilter,
   type VaultFilter,
@@ -82,24 +82,24 @@ const pickLink = (value: LinkFilter) => {
         class="ag-select-all"
         type="button"
         role="checkbox"
-        title="全选当前筛选结果"
+        :title="$t('agents.select_all_current_filter_results')"
         :aria-checked="allSelected ? 'true' : someSelected ? 'mixed' : 'false'"
         @click="emit('toggleAll')"
       >
         <span class="checkbox" :class="{ on: allSelected, partial: someSelected }"></span>
-        <span>全选</span>
+        <span>{{ $t("agents.select_all") }}</span>
       </button>
       <div class="input-wrap lib-search ag-skill-search">
         <AppIcon name="search" :size="14" />
         <input
           :value="query"
           class="input"
-          placeholder="搜索 Skill 名称、目录或状态…"
+          :placeholder="$t('agents.search_skill_name_directory_or_status')"
           @input="emit('update:query', ($event.target as HTMLInputElement).value)"
         />
       </div>
-      <span class="ag-skill-total">{{ total }} 个 Skill</span>
-      <span class="sel-count" :class="{ zero: !selectedCount }">已选 {{ selectedCount }}</span>
+      <span class="ag-skill-total">{{ $t("agents.skill_total", { count: total }) }}</span>
+      <span class="sel-count" :class="{ zero: !selectedCount }">{{ $t("agents.selected", { count: selectedCount }) }}</span>
       <div class="grow"></div>
       <div ref="filterMenuRef" class="ag-filter-wrap">
         <button
@@ -107,37 +107,37 @@ const pickLink = (value: LinkFilter) => {
           type="button"
           :class="{ active: filterCount > 0 }"
           :aria-expanded="filterMenuOpen"
-          data-tip="按入库状态或链接状态筛选"
+          :data-tip="$t('agents.filter_by_storage_status_or_link_status')"
           @click.stop="filterMenuOpen = !filterMenuOpen; sortMenuOpen = false"
         >
-          <AppIcon name="filter" :size="13" /><span class="ag-toolbar-label">筛选</span>
+          <AppIcon name="filter" :size="13" /><span class="ag-toolbar-label">{{ $t("agents.filter") }}</span>
           <span v-if="filterCount" class="ag-filter-count">{{ filterCount }}</span>
         </button>
         <div v-if="filterMenuOpen" class="ag-filter-menu" role="menu">
-          <div class="ag-filter-group">入库状态</div>
+          <div class="ag-filter-group">{{ $t("agents.storage_status") }}</div>
           <button type="button" :class="{ active: vaultFilter === 'all' }" @click="pickVault('all')">
-            <span>全部</span><AppIcon v-if="vaultFilter === 'all'" name="check" :size="11" />
+            <span>{{ $t("agents.all") }}</span><AppIcon v-if="vaultFilter === 'all'" name="check" :size="11" />
           </button>
           <button type="button" :class="{ active: vaultFilter === 'managed' }" @click="pickVault('managed')">
-            <span>已入库</span><AppIcon v-if="vaultFilter === 'managed'" name="check" :size="11" />
+            <span>{{ $t("agents.already_in_storage") }}</span><AppIcon v-if="vaultFilter === 'managed'" name="check" :size="11" />
           </button>
           <button type="button" :class="{ active: vaultFilter === 'unmanaged' }" @click="pickVault('unmanaged')">
-            <span>未入库</span><AppIcon v-if="vaultFilter === 'unmanaged'" name="check" :size="11" />
+            <span>{{ $t("agents.not_in_vault") }}</span><AppIcon v-if="vaultFilter === 'unmanaged'" name="check" :size="11" />
           </button>
-          <div class="ag-filter-group">链接状态</div>
+          <div class="ag-filter-group">{{ $t("agents.link_status") }}</div>
           <button type="button" :class="{ active: linkFilter === 'all' }" @click="pickLink('all')">
-            <span>全部</span><AppIcon v-if="linkFilter === 'all'" name="check" :size="11" />
+            <span>{{ $t("agents.all") }}</span><AppIcon v-if="linkFilter === 'all'" name="check" :size="11" />
           </button>
           <button type="button" :class="{ active: linkFilter === 'linked' }" @click="pickLink('linked')">
-            <span>已链接</span><AppIcon v-if="linkFilter === 'linked'" name="check" :size="11" />
+            <span>{{ $t("agents.linked") }}</span><AppIcon v-if="linkFilter === 'linked'" name="check" :size="11" />
           </button>
           <button type="button" :class="{ active: linkFilter === 'unlinked' }" @click="pickLink('unlinked')">
-            <span>未连接</span><AppIcon v-if="linkFilter === 'unlinked'" name="check" :size="11" />
+            <span>{{ $t("agents.not_connected") }}</span><AppIcon v-if="linkFilter === 'unlinked'" name="check" :size="11" />
           </button>
           <button type="button" :class="{ active: linkFilter === 'invalid' }" @click="pickLink('invalid')">
-            <span>无效链接</span><AppIcon v-if="linkFilter === 'invalid'" name="check" :size="11" />
+            <span>{{ $t("agents.invalid_link") }}</span><AppIcon v-if="linkFilter === 'invalid'" name="check" :size="11" />
           </button>
-          <button v-if="filterCount" class="ag-filter-clear" type="button" @click="emit('clearFilters')">清除筛选</button>
+          <button v-if="filterCount" class="ag-filter-clear" type="button" @click="emit('clearFilters')">{{ $t("agents.clear_filters") }}</button>
         </div>
       </div>
       <div ref="sortMenuRef" class="ag-sort-wrap">
@@ -145,24 +145,24 @@ const pickLink = (value: LinkFilter) => {
           v-if="!compact"
           :value="sortBy"
           class="input lib-sort ag-sort-select"
-          title="排序依据"
-          aria-label="排序依据"
+          :title="$t('agents.sort_by')"
+          :aria-label="$t('agents.sort_by')"
           @change="emit('update:sortBy', ($event.target as HTMLSelectElement).value as EntrySort)"
         >
-          <option v-for="option in ENTRY_SORT_OPTIONS" :key="option.value" :value="option.value">{{ option.label }}</option>
+          <option v-for="option in entrySortOptions()" :key="option.value" :value="option.value">{{ option.label }}</option>
         </select>
         <button
           v-else
           class="btn sm icon-only ag-sort-btn"
           type="button"
-          title="排序依据"
-          aria-label="排序依据"
+          :title="$t('agents.sort_by')"
+          :aria-label="$t('agents.sort_by')"
           :aria-expanded="sortMenuOpen"
           @click.stop="sortMenuOpen = !sortMenuOpen; filterMenuOpen = false"
         ><AppIcon name="sort" :size="13" /></button>
         <div v-if="compact && sortMenuOpen" class="ag-sort-menu" role="menu">
           <button
-            v-for="option in ENTRY_SORT_OPTIONS"
+            v-for="option in entrySortOptions()"
             :key="option.value"
             type="button"
             role="menuitem"
@@ -175,25 +175,25 @@ const pickLink = (value: LinkFilter) => {
         class="btn sm sort-dir ag-sort-dir"
         :class="sortDir"
         type="button"
-        title="切换正序 / 倒序"
-        aria-label="切换正序 / 倒序"
+        :title="$t('agents.switch_forward_reverse_order')"
+        :aria-label="$t('agents.switch_forward_reverse_order')"
         @click="emit('toggleSortDir')"
       >
-        <AppIcon name="chevronDown" :size="11" /><span class="ag-toolbar-label">{{ sortDir === "asc" ? "正序" : "倒序" }}</span>
+        <AppIcon name="chevronDown" :size="11" /><span class="ag-toolbar-label">{{ sortDir === "asc" ? $t("agents.sort_asc") : $t("agents.sort_desc") }}</span>
       </button>
-      <div class="seg ag-entry-view" role="group" aria-label="视图切换">
+      <div class="seg ag-entry-view" role="group" :aria-label="$t('agents.view_switching')">
         <button
           type="button"
           :class="{ active: viewMode === 'list' }"
-          title="列表视图"
-          aria-label="列表视图"
+          :title="$t('agents.list_view')"
+          :aria-label="$t('agents.list_view')"
           @click="emit('setView', 'list')"
         ><AppIcon name="list" :size="12" /></button>
         <button
           type="button"
           :class="{ active: viewMode === 'card' }"
-          title="卡片视图"
-          aria-label="卡片视图"
+          :title="$t('agents.card_view')"
+          :aria-label="$t('agents.card_view')"
           @click="emit('setView', 'card')"
         ><AppIcon name="grid" :size="12" /></button>
       </div>

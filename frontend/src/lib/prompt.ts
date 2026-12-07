@@ -1,5 +1,7 @@
 import { ref } from "vue";
 
+import { t } from "@/i18n";
+
 export interface PromptOptions {
   title: string;
   message?: string;
@@ -32,8 +34,8 @@ export function promptAction(options: PromptOptions): Promise<string | null> {
     resolveCurrent = resolve;
     promptState.value = {
       ...options,
-      confirmText: options.confirmText ?? "保存",
-      cancelText: options.cancelText ?? "取消",
+      confirmText: options.confirmText ?? t("dialog.save"),
+      cancelText: options.cancelText ?? t("dialog.cancel"),
     };
   });
 }

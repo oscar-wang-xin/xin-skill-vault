@@ -1,12 +1,16 @@
 <script setup lang="ts">
+import { t, type MessageKey } from "@/i18n";
+import { computed, ref } from "vue";
+
 import AppIcon from "@/components/AppIcon.vue";
+import { useFocusTrap } from "@/composables/useFocusTrap";
 import AgentGlyph from "@/components/AgentGlyph.vue";
 import type { Skill } from "@/lib/types";
 import type { ProjectSkillDiffDTO } from "@/services/vault";
 
 type SyncAgent = { id: string; name: string; icon?: string; short?: string; color?: string };
 
-defineProps<{
+const props = defineProps<{
   open: boolean;
   skill: Skill | null;
   agents: SyncAgent[];
@@ -15,6 +19,9 @@ defineProps<{
   busy: boolean;
 }>();
 
+const modalEl = ref<HTMLElement | null>(null);
+useFocusTrap(computed(() => props.open && !!props.skill), modalEl);
+
 const emit = defineEmits<{
   (e: "close"): void;
   (e: "change-agent", agentId: string): void;
@@ -22,14 +29,15 @@ const emit = defineEmits<{
   (e: "push"): void;
 }>();
 
-const statusLabel: Record<string, string> = {
-  same: "两边一致",
-  "project-newer": "项目里的版本较新",
-  "library-newer": "技能库里的版本较新",
-  link: "项目里用的是链接",
-  missing: "项目里没有这个技能",
-  invalid: "读不了项目里的版本",
+const statusKeys: Record<string, MessageKey> = {
+  same: "sync.status_same",
+  "project-newer": "sync.status_project_newer",
+  "library-newer": "sync.status_library_newer",
+  link: "sync.status_link",
+  missing: "sync.status_missing",
+  invalid: "sync.status_invalid",
 };
+const statusLabel = (status: string) => (statusKeys[status] ? t(statusKeys[status]) : status);
 const statusClass: Record<string, string> = {
   same: "success",
   "project-newer": "warn",
@@ -42,19 +50,19 @@ const statusClass: Record<string, string> = {
 
 <template>
   <div v-if="open && skill" class="overlay" @click.self="emit('close')">
-    <div class="modal" role="dialog" aria-modal="true">
+    <div ref="modalEl" tabindex="-1" class="modal" role="dialog" aria-modal="true">
       <div class="modal-head">
         <div>
-          <h3>项目与技能库对比</h3>
+          <h3>{{ $t("sync.title") }}</h3>
           <p>{{ skill.name }}</p>
         </div>
-        <button class="icon-btn" type="button" data-tip="关闭" @click="emit('close')" aria-label="关闭">
+        <button class="icon-btn" type="button" :data-tip="$t('dialog.close')" @click="emit('close')" :aria-label="$t('dialog.close')">
           <AppIcon name="x" :size="16" />
         </button>
       </div>
       <div class="modal-body modal-body-tight">
         <div class="form-row">
-          <label>Agent 目录</label>
+          <label>{{ $t("sync.agent_dir") }}</label>
           <div class="sync-agent-row">
             <AgentGlyph
               :icon="agents.find((agent) => agent.id === agentId)?.icon"
@@ -67,31 +75,31 @@ const statusClass: Record<string, string> = {
             </select>
           </div>
         </div>
-        <div v-if="busy" class="muted sync-loading">正在读取两边的文件…</div>
+        <div v-if="busy" class="muted sync-loading">{{ $t("sync.loading") }}</div>
         <template v-else-if="diff">
           <div class="sync-status">
-            <span class="badge" :class="statusClass[diff.status]">{{ statusLabel[diff.status] || diff.status }}</span>
-            <span v-if="diff.status === 'link'" class="muted">链接和技能库共用同一份文件，更新技能库就会同步。</span>
+            <span class="badge" :class="statusClass[diff.status]">{{ statusLabel(diff.status) }}</span>
+            <span v-if="diff.status === 'link'" class="muted">{{ $t("sync.link_note") }}</span>
           </div>
           <div class="sync-columns">
             <div class="sync-col">
-              <div class="sync-col-head">技能库</div>
+              <div class="sync-col-head">{{ $t("sync.library") }}</div>
               <div class="sync-hash">{{ diff.libraryHash || "—" }}</div>
               <div class="muted">{{ diff.libraryVersion || "—" }} · {{ diff.libraryModTime || "—" }}</div>
             </div>
             <div class="sync-arrow">→</div>
             <div class="sync-col">
-              <div class="sync-col-head">项目里的版本</div>
+              <div class="sync-col-head">{{ $t("sync.project") }}</div>
               <div class="sync-hash">{{ diff.projectHash || "—" }}</div>
               <div class="muted">{{ diff.projectVersion || "—" }} · {{ diff.projectModTime || "—" }}</div>
             </div>
           </div>
           <div class="sync-path">{{ diff.targetPath }}</div>
         </template>
-        <div v-else class="muted sync-loading">读不了项目里的版本信息。</div>
+        <div v-else class="muted sync-loading">{{ $t("sync.unreadable") }}</div>
       </div>
       <div class="modal-foot">
-        <button class="btn" type="button" @click="emit('close')">关闭</button>
+        <button class="btn" type="button" @click="emit('close')">{{ $t("sync.close") }}</button>
         <div class="grow"></div>
         <button
           v-if="diff && diff.status !== 'same' && diff.status !== 'link'"
@@ -99,14 +107,14 @@ const statusClass: Record<string, string> = {
           type="button"
           :disabled="busy"
           @click="emit('push')"
-        ><AppIcon name="distribute" :size="13" /> 用技能库覆盖项目</button>
+        ><AppIcon name="distribute" :size="13" /> {{ $t("sync.overwrite_project") }}</button>
         <button
           v-if="diff && (diff.status === 'project-newer' || diff.status === 'invalid')"
           class="btn primary"
           type="button"
           :disabled="busy"
           @click="emit('pull')"
-        ><AppIcon name="download" :size="13" /> 用项目更新库</button>
+        ><AppIcon name="download" :size="13" /> {{ $t("sync.update_library") }}</button>
       </div>
     </div>
   </div>

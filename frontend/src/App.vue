@@ -8,7 +8,10 @@ import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
 import { getAppConfig, openPath, reportModal, resolveClose, saveAppConfig } from "@/services/vault";
 import { marketSkillCount } from "@/lib/market-count";
+import { buildNavGroups } from "@/lib/nav";
+import { t } from "@/i18n";
 import { setLocale } from "@/lib/i18n";
+import { themeKey } from "@/lib/theme-keys";
 import { VAULT_ROOT } from "@/lib/paths";
 import { APP_META } from "@/lib/app-meta";
 import { onVaultChanged } from "@/lib/vault-events";
@@ -242,7 +245,7 @@ const chooseClose = async (action: "tray" | "quit") => {
   const ok = await resolveClose(action, rememberClose.value);
   closeBusy.value = false;
   if (!ok) {
-    ui.toast("无法保存关闭选择，请在设置中检查后端连接", "warn");
+    ui.toast(t("app.close_save_failed"), "warn");
     return;
   }
   closeAskOpen.value = false;
@@ -257,43 +260,17 @@ const counts = computed<Record<string, string>>(() => ({
   prompts: String(vault.promptsCount),
 }));
 
-interface NavItem {
-  path: string;
-  title: string;
-  icon: string;
-  shortcut: string;
-  countKey: string;
-}
-
-const navGroups = computed(() => {
-  const map = new Map<string, NavItem[]>();
-  for (const r of routes) {
-    const meta = r.meta;
-    if (!meta?.title) continue;
-    // 兜底路由只负责渲染，不进导航
-    if (meta.hidden) continue;
-    const key = String(meta.group ?? "");
-    const list = map.get(key) ?? [];
-    list.push({
-      path: r.path,
-      title: String(meta.title),
-      icon: String(meta.icon ?? "grid"),
-      shortcut: String(meta.shortcut ?? ""),
-      countKey: String(r.name ?? ""),
-    });
-    map.set(key, list);
-  }
-  return [...map.entries()].map(([name, items]) => ({ name, items }));
-});
+const navGroups = computed(() => buildNavGroups(routes));
 
 const repoOpen = ref(false);
 const themeOpen = ref(false);
 
 const title = computed(() => {
-  if (route.path === "/overview") return "总览";
-  return String(route.meta?.title ?? "");
+  if (route.path === "/overview") return t("app.nav_overview");
+  const key = route.meta?.titleKey;
+  return key ? t(key) : "";
 });
-const org = computed(() => (route.meta?.group === "系统" ? "系统" : "工作区"));
+const org = computed(() => (route.meta?.groupKey ? t(route.meta.groupKey) : ""));
 
 const applyTopTheme = async (id: string) => {
   themeOpen.value = false;
@@ -304,7 +281,7 @@ const applyTopTheme = async (id: string) => {
 
 const openRepository = async () => {
   const opened = await openPath("skills");
-  ui.toast(opened ? "已在资源管理器中打开技能目录" : "无法打开技能目录", opened ? "ok" : "warn");
+  ui.toast(opened ? t("app.open_skills_ok") : t("app.open_skills_failed"), opened ? "ok" : "warn");
 };
 
 /** 仓库体积按后端返回的技能大小累加，未知大小按 0 处理。 */
@@ -488,25 +465,25 @@ onBeforeUnmount(() => {
     :data-side-compact="String(sideCompact)"
     :style="{ '--sb-custom': `${sidebarWidth}px` }"
   >
-    <aside class="sidebar" aria-label="主导航">
+    <aside class="sidebar" :aria-label="$t('app.main_nav')">
       <div class="sb-head">
         <button ref="brandMarkEl" class="brand-mark" type="button" title="Xin Skill Vault" @click="launchEggAndGo" v-html="brand" />
         <div class="sb-title"><b>Xin Skill Vault</b></div>
       </div>
 
-      <div v-for="group in navGroups" :key="group.name" class="sb-section">
-        <div class="sb-label">{{ group.name }}</div>
+      <div v-for="group in navGroups" :key="group.key" class="sb-section">
+        <div class="sb-label">{{ $t(group.key) }}</div>
         <button
           v-for="item in group.items"
           :key="item.path"
           class="nav-item"
           :class="{ active: route.path === item.path }"
           type="button"
-          :data-tip="item.shortcut ? `${item.title}（${item.shortcut}）` : item.title"
+          :data-tip="item.shortcut ? $t('app.nav_tip', { title: $t(item.titleKey), shortcut: item.shortcut }) : $t(item.titleKey)"
           @click="go(item.path)"
         >
           <AppIcon :name="item.icon" />
-          <span>{{ item.title }}</span>
+          <span>{{ $t(item.titleKey) }}</span>
           <span v-if="counts[item.countKey]" class="count">{{ counts[item.countKey] }}</span>
         </button>
       </div>
@@ -517,11 +494,11 @@ onBeforeUnmount(() => {
         <button
           class="sb-repo-head"
           type="button"
-          :data-tip="repoOpen ? '收起仓库信息' : '展开仓库信息：路径、技能数、占用'"
+          :data-tip="repoOpen ? $t('app.repo_toggle_open') : $t('app.repo_toggle_closed')"
           @click="repoOpen = !repoOpen"
         >
           <span class="sb-repo-ico"><AppIcon name="folder" :size="14" /></span>
-          <span class="sb-repo-name">本地仓库</span>
+          <span class="sb-repo-name">{{ $t("app.local_vault") }}</span>
           <em class="sb-repo-count">{{ vault.skills.length }}</em>
           <span class="sb-repo-chev"><AppIcon name="chevronDown" :size="12" /></span>
         </button>
@@ -529,18 +506,18 @@ onBeforeUnmount(() => {
           <button class="sb-repo-path mono" type="button" @click="openRepository">
             <AppIcon name="folder" :size="11" /><span>{{ VAULT_ROOT }}</span>
           </button>
-          <div class="sb-repo-meta"><span>{{ vault.skills.length }} 个技能</span><span>{{ repoSize }}</span></div>
+          <div class="sb-repo-meta"><span>{{ $t("app.skill_count", { count: vault.skills.length }) }}</span><span>{{ repoSize }}</span></div>
           <div class="meter-bar"><i class="meter-fill"></i></div>
         </div>
       </div>
 
       <div class="sb-version">
         <span class="sv-app">v{{ APP_META.version }}</span>
-        <span class="sv-latest">本地</span>
+        <span class="sv-latest">{{ $t("app.local") }}</span>
       </div>
       <div
         class="sb-resizer"
-        data-tip="拖动调整侧栏宽度，双击复位"
+        :data-tip="$t('app.resize_sidebar')"
         @pointerdown.prevent="startSidebarResize"
         @dblclick="resetSidebarWidth"
       ></div>
@@ -551,13 +528,13 @@ onBeforeUnmount(() => {
         <button
           class="icon-btn top-collapse"
           type="button"
-          :data-tip="sideIconOnly ? '展开侧边栏' : '折叠侧边栏'"
-          :aria-label="sideIconOnly ? '展开侧边栏' : '折叠侧边栏'"
+          :data-tip="sideIconOnly ? $t('app.expand_sidebar') : $t('app.collapse_sidebar')"
+          :aria-label="sideIconOnly ? $t('app.expand_sidebar') : $t('app.collapse_sidebar')"
           @click="toggleSidebar"
         >
           <AppIcon :name="sideIconOnly ? 'chevronRight' : 'chevronLeft'" :size="16" />
         </button>
-        <nav class="crumbs" aria-label="当前位置">
+        <nav class="crumbs" :aria-label="$t('app.current_location')">
           <span class="c-brand">Xin Skill Vault</span>
           <AppIcon name="chevronRight" :size="11" />
           <span class="c-dim">{{ org }}</span>
@@ -567,26 +544,26 @@ onBeforeUnmount(() => {
 
         <div class="top-actions">
           <div class="theme-wrap">
-            <button class="icon-btn" type="button" data-tip="选择主题（6 套预设）" @click="themeOpen = !themeOpen" aria-label="选择主题（6 套预设）">
+            <button class="icon-btn" type="button" :data-tip="$t('app.choose_theme')" @click="themeOpen = !themeOpen" :aria-label="$t('app.choose_theme')">
               <AppIcon name="palette" :size="15" />
             </button>
             <div v-if="themeOpen" class="theme-pop" role="menu">
               <button
-                v-for="t in ui.themes"
-                :key="t.id"
+                v-for="theme in ui.themes"
+                :key="theme.id"
                 class="theme-item"
-                :class="{ active: ui.theme === t.id }"
+                :class="{ active: ui.theme === theme.id }"
                 type="button"
-                @click="applyTopTheme(t.id)"
+                @click="applyTopTheme(theme.id)"
               >
-                <span class="theme-swatch" :style="{ background: t.colors[0] }"></span>
-                <span>{{ t.name }}</span>
+                <span class="theme-swatch" :style="{ background: theme.colors[0] }"></span>
+                <span>{{ $t(themeKey(theme.id)) }}</span>
                 <span class="theme-check"><AppIcon name="check" :size="12" /></span>
               </button>
             </div>
           </div>
 
-          <button class="icon-btn" type="button" data-tip="通知" @click="ui.toast('暂无系统通知', 'info')" aria-label="通知">
+          <button class="icon-btn" type="button" :data-tip="$t('app.notifications')" @click="ui.toast($t('app.no_notifications'), 'info')" :aria-label="$t('app.notifications')">
             <AppIcon name="bell" :size="15" />
           </button>
         </div>
@@ -595,8 +572,8 @@ onBeforeUnmount(() => {
       <div class="content">
         <div v-if="vault.backendFailed" class="backend-alert" role="alert">
           <AppIcon name="alert" :size="14" />
-          <span>后端服务不可用，当前数据可能不是最新；修改不会被保存。</span>
-          <button class="btn sm" type="button" :disabled="vault.backendLoading" @click="vault.refreshFromBackend(true)">重试</button>
+          <span>{{ $t("app.backend_unavailable") }}</span>
+          <button class="btn sm" type="button" :disabled="vault.backendLoading" @click="vault.refreshFromBackend(true)">{{ $t("app.retry") }}</button>
         </div>
         <RouterView v-slot="{ Component }">
           <component :is="Component" />
@@ -655,24 +632,24 @@ onBeforeUnmount(() => {
 
     <Teleport to="body">
       <div v-if="closeAskOpen" class="overlay close-overlay" @click.self="closeAskOpen = false">
-        <div class="modal close-modal" role="dialog" aria-modal="true" aria-label="关闭 Xin Skill Vault">
+        <div class="modal close-modal" role="dialog" aria-modal="true" :aria-label="$t('app.close_title')">
           <div class="modal-head">
             <div>
-              <h3>关闭 Xin Skill Vault</h3>
-              <p>关闭主窗口后要最小化到托盘，还是直接退出？</p>
+              <h3>{{ $t("app.close_title") }}</h3>
+              <p>{{ $t("app.close_question") }}</p>
             </div>
           </div>
           <div class="modal-body close-body">
             <label class="close-remember">
               <input v-model="rememberClose" type="checkbox" />
-              <span>记住我的选择</span>
+              <span>{{ $t("app.remember_choice") }}</span>
             </label>
-            <p class="close-hint">之后可以在「设置 → 通用 → 关闭行为」中修改或取消。</p>
+            <p class="close-hint">{{ $t("app.close_hint") }}</p>
           </div>
           <div class="modal-foot">
-            <button class="btn" type="button" :disabled="closeBusy" @click="chooseClose('tray')">最小化到托盘</button>
+            <button class="btn" type="button" :disabled="closeBusy" @click="chooseClose('tray')">{{ $t("app.minimize_to_tray") }}</button>
             <div class="grow"></div>
-            <button class="btn primary" type="button" :disabled="closeBusy" @click="chooseClose('quit')">直接退出</button>
+            <button class="btn primary" type="button" :disabled="closeBusy" @click="chooseClose('quit')">{{ $t("app.quit") }}</button>
           </div>
         </div>
       </div>

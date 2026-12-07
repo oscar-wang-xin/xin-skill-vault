@@ -9,73 +9,42 @@
  */
 import { defineStore } from "pinia";
 
+import { t } from "@/i18n";
+
 import sampleData from "@/lib/sample-data";
 import { PRESET_AGENT_DIRS } from "@/lib/agent-scan";
 import { mergeAgentDirs, type AgentDirOverride } from "@/lib/agent-dirs";
 import { applyTagColors } from "@/lib/tags";
 import { notifyVaultChanged, type VaultChangeScope } from "@/lib/vault-events";
-import type { Agent, AgentDir, MarketItem, Project, Skill, SkillGroup } from "@/lib/types";
+import type { Agent, AgentDir, MarketItem, Skill, SkillGroup } from "@/lib/types";
 import {
   detectAgents,
   distributeSkills,
-  createProject as createProjectBackend,
-  createSkillGroup as createSkillGroupBackend,
-  deleteProject as deleteProjectBackend,
-  deleteSkill as deleteSkillBackend,
-  deleteSkillGroup as deleteSkillGroupBackend,
-  distributeProject as distributeProjectBackend,
-  emptyTrash as emptyTrashBackend,
-  exportSkills as exportSkillsBackend,
   getAgentCatalog,
   getAgentDirState,
-  getSkillContent as getSkillContentBackend,
-  getSkillNote as getSkillNoteBackend,
-  getTrashStats as getTrashStatsBackend,
-  compareSkill as compareSkillBackend,
   importAgentSkill as importAgentSkillBackend,
   adoptAgentSkill as adoptAgentSkillBackend,
   importProjectSkill as importProjectSkillBackend,
-  compareProjectSkill as compareProjectSkillBackend,
-  compareProjectSkills as compareProjectSkillsBackend,
-  listSkillVersions as listSkillVersionsBackend,
   saveAgentDirState,
-  saveSkillContent as saveSkillContentBackend,
-  saveSkillNote as saveSkillNoteBackend,
   setSkillEnabled as setSkillEnabledBackend,
   setAgentSkillEnabled as setAgentSkillEnabledBackend,
   deleteAgentSkill as deleteAgentSkillBackend,
-  setSkillsEnabled as setSkillsEnabledBackend,
   setSkillTags as setSkillTagsBackend,
   setSkillFavorite as setSkillFavoriteBackend,
-  deleteSkills as deleteSkillsBackend,
   setTagColor as setTagColorBackend,
   scanAgentDirs as scanAgentDirsBackend,
-  restoreSkillVersion as restoreSkillVersionBackend,
   getLinkMode,
-  installFromURL,
-  installSkillsSh as installSkillsShBackend,
-  installSiteSkill as installSiteSkillBackend,
   listAudit,
-  listProjects,
   listPrompts,
-  listSkillGroups as listSkillGroupsBackend,
   listTagColors,
   listSkillsStrict,
-  installArchive as installArchiveBackend,
   pingBackend,
   removeDistribution,
-  removeProjectDistribution as removeProjectDistributionBackend,
-  rebuildIndex as rebuildIndexBackend,
   repairAgentLink as repairAgentLinkBackend,
   linkAgentSkill as linkAgentSkillBackend,
   unlinkAgentSkill as unlinkAgentSkillBackend,
   scanSkills,
   setLinkMode as persistLinkMode,
-  setProjectAgents as setProjectAgentsBackend,
-  setProjectSkills as setProjectSkillsBackend,
-  updateProject as updateProjectBackend,
-  updateSkillGroup as updateSkillGroupBackend,
-  uninstallSkill as uninstallSkillBackend,
   type DistributeResult,
   type AgentSkillToggleRequest,
   type AgentSkillDeleteRequest,
@@ -83,13 +52,6 @@ import {
   type AgentSkillLinkRequest,
   type AgentSkillUnlinkRequest,
   type ImportProjectSkillRequest,
-  type ProjectSkillDiffDTO,
-  type ProjectSkillDiffRequest,
-  type InstallArchiveRequest,
-  type InstallResult,
-  type InstallURLRequest,
-  type SiteSkillInstallRequest,
-  type SkillsShInstallRequest,
   type LinkMode,
   type RemoveDistributionResult,
   type AgentCatalogDTO,
@@ -98,38 +60,25 @@ import {
   type AuditDTO,
   type AgentSkillRequest,
   type AgentSkillResult,
-  type CompareSkillRequest,
-  type CompareSkillResult,
-  type ExportResult,
-  type ExportSkillsRequest,
-  type RestoreSkillVersionRequest,
-  type SaveSkillContentRequest,
-  type SaveSkillNoteRequest,
   type SetSkillEnabledRequest,
-  type SetSkillsEnabledRequest,
-  type DeleteSkillsRequest,
   type SetSkillTagsRequest,
   type SetTagColorRequest,
   type AgentDirEntry,
   type ScanAgentDirsResult,
-  type ScanResult,
-  type SkillContent,
   type SkillDTO,
-  type SkillGroupDTO,
-  type SkillGroupRequest,
-  type SkillNote,
-  type SkillVersion,
-  type TrashStats,
-  type UninstallResult,
 } from "@/services/vault";
 
+import { contentActions } from "@/stores/vault-content";
+import { installActions } from "@/stores/vault-install";
+import { trashActions } from "@/stores/vault-trash";
+import { groupActions } from "@/stores/vault-groups";
+import { projectActions } from "@/stores/vault-projects";
 import {
   EXTRA_AGENTS_KEY,
   INSTALLED_KEY,
   KNOWN_AGENTS_KEY,
   LINK_MODE_KEY,
   fromBackend,
-  fromProjectDTO,
   initialAgentDirs,
   initialAgents,
   initialMerged,
@@ -192,6 +141,12 @@ export const useVault = defineStore("vault", {
   },
 
   actions: {
+    ...installActions,
+    ...trashActions,
+    ...contentActions,
+    ...projectActions,
+    ...groupActions,
+
     /** 首次进入时补两条演示安装，保证市场页有「已入库 / 有更新」可看 */
     seedSampleData() {
       if (this.seeded) return;
@@ -310,30 +265,7 @@ export const useVault = defineStore("vault", {
       return ok;
     },
 
-    async refreshGroups() {
-      const data = await listSkillGroupsBackend();
-      if (data !== null) this.groups = data.map((g: SkillGroupDTO): SkillGroup => ({
-        id: g.id, name: g.name, desc: g.desc, tags: g.tags ?? [], color: g.color, icon: g.icon,
-        preset: g.preset, created: g.created, skills: g.skills ?? [], agents: g.agents ?? [],
-      }));
-    },
-
-    async saveGroup(req: SkillGroupRequest): Promise<boolean> {
-      const result = req.id ? await updateSkillGroupBackend(req) : await createSkillGroupBackend(req);
-      if (!result) return false;
-      await this.refreshGroups();
-      notifyVaultChanged("all");
-      return true;
-    },
-
-    async removeGroup(id: string): Promise<boolean> {
-      const ok = await deleteSkillGroupBackend(id);
-      if (ok) {
-        await this.refreshGroups();
-        notifyVaultChanged("all");
-      }
-      return ok;
-    },
+    
 
     /** 侧栏提示词角标；后端不可用时保持 0。 */
     async refreshPromptCount() {
@@ -414,206 +346,6 @@ export const useVault = defineStore("vault", {
         notifyVaultChanged("skills");
       }
       return result;
-    },
-
-    /** 从 skills.sh 条目安装：按 owner/repo + skillId 找目录。 */
-    async installSkillsSh(req: SkillsShInstallRequest): Promise<InstallResult | null> {
-      const result = await installSkillsShBackend(req);
-      if (result) {
-        const list = await listSkillsStrict({ limit: -1 });
-        this.replaceSkills(list);
-        this.backendLoaded = true;
-        notifyVaultChanged("skills");
-      }
-      return result;
-    },
-
-    /** 从 skills.sh 站点托管地址安装。 */
-    async installSiteSkill(req: SiteSkillInstallRequest): Promise<InstallResult | null> {
-      const result = await installSiteSkillBackend(req);
-      if (result) {
-        const list = await listSkillsStrict({ limit: -1 });
-        this.replaceSkills(list);
-        this.backendLoaded = true;
-        notifyVaultChanged("skills");
-      }
-      return result;
-    },
-
-    /** 从本地 zip 导入技能；成功后刷新技能库。 */
-    async importArchive(archivePath: string): Promise<InstallResult | null> {
-      const request: InstallArchiveRequest = { archivePath, slug: "", name: "", version: "", sourceUrl: "", source: "import", update: false };
-      const result = await installArchiveBackend(request);
-      if (result) {
-        const list = await listSkillsStrict({ limit: -1 });
-        this.replaceSkills(list);
-        this.backendLoaded = true;
-        notifyVaultChanged("skills");
-      }
-      return result;
-    },
-
-    /** 从市场下载 ZIP 安装；成功后刷新技能库。 */
-    async installMarket(req: InstallURLRequest): Promise<InstallResult | null> {
-      const result = await installFromURL(req);
-      if (result) {
-        const list = await listSkillsStrict({ limit: -1 });
-        this.replaceSkills(list);
-        this.backendLoaded = true;
-        notifyVaultChanged("skills");
-      }
-      return result;
-    },
-
-    /** 按市场条目更新一个已安装技能；返回是否成功。 */
-    async updateMarketItem(item: MarketItem): Promise<boolean> {
-      const slug = item.slug || item.name;
-      if (item.site) {
-        return !!(await this.installSiteSkill({
-          url: item.homepage || `https://skills.sh/site/${item.id}`,
-          update: true,
-        }));
-      }
-      if (item.repo) {
-        return !!(await this.installSkillsSh({
-          source: item.repo,
-          skillId: slug,
-          name: item.name,
-          version: item.version === "—" ? "" : item.version,
-          update: true,
-        }));
-      }
-      if (item.downloadUrl) {
-        return !!(await this.installMarket({
-          url: item.downloadUrl,
-          slug,
-          name: item.name,
-          version: item.version,
-          sourceUrl: item.homepage || item.source,
-          update: true,
-        }));
-      }
-      return false;
-    },
-
-    /** 从技能库删除任意技能；成功后刷新列表。 */
-    async deleteSkill(skillId: string): Promise<UninstallResult | null> {
-      const result = await deleteSkillBackend(skillId);
-      if (result) {
-        const list = await listSkillsStrict({ limit: -1 });
-        this.replaceSkills(list);
-        await this.refreshProjects();
-        notifyVaultChanged("all");
-      }
-      return result;
-    },
-
-    /** 批量启停技能；停用会移动目录到 .disabled 并解除分发。 */
-    async setSkillsEnabled(ids: string[], enabled: boolean): Promise<UninstallResult | null> {
-      const req: SetSkillsEnabledRequest = { skillIds: ids, enabled };
-      const result = await setSkillsEnabledBackend(req);
-      if (result) {
-        const list = await listSkillsStrict({ limit: -1 });
-        this.replaceSkills(list);
-        if (!enabled) await this.refreshProjects();
-        notifyVaultChanged("all");
-      }
-      return result;
-    },
-
-    /** 批量删除技能。 */
-    async deleteSkills(ids: string[]): Promise<UninstallResult | null> {
-      const req: DeleteSkillsRequest = { skillIds: ids };
-      const result = await deleteSkillsBackend(req);
-      if (result) {
-        const list = await listSkillsStrict({ limit: -1 });
-        this.replaceSkills(list);
-        await this.refreshProjects();
-        notifyVaultChanged("all");
-      }
-      return result;
-    },
-
-    /** 卸载市场技能；成功后刷新技能库。 */
-    async uninstallMarket(skillId: string): Promise<UninstallResult | null> {
-      const result = await uninstallSkillBackend(skillId);
-      if (result) {
-        const list = await listSkillsStrict({ limit: -1 });
-        this.replaceSkills(list);
-        await this.refreshProjects();
-        notifyVaultChanged("all");
-      }
-      return result;
-    },
-
-    /** 重建技能索引；返回 null 表示后端不可用。 */
-    async rebuildIndex(): Promise<ScanResult | null> {
-      const result = await rebuildIndexBackend();
-      if (result) {
-        const list = await listSkillsStrict({ limit: -1 });
-        this.replaceSkills(list);
-        notifyVaultChanged("all");
-      }
-      return result;
-    },
-
-    /** 对比技能库与 Agent 目录；返回 null 表示后端不可用。 */
-    async compareSkill(request: CompareSkillRequest): Promise<CompareSkillResult | null> {
-      return compareSkillBackend(request);
-    },
-
-    /** 读取技能真实 SKILL.md；返回 null 表示后端不可用。 */
-    async getSkillContent(skillId: string): Promise<SkillContent | null> {
-      return getSkillContentBackend(skillId);
-    },
-
-    /** 保存技能 SKILL.md；成功后刷新索引。 */
-    async saveSkillContent(request: SaveSkillContentRequest): Promise<SkillContent | null> {
-      const result = await saveSkillContentBackend(request);
-      if (result) {
-        const list = await listSkillsStrict({ limit: -1 });
-        this.replaceSkills(list);
-        notifyVaultChanged("skills");
-      }
-      return result;
-    },
-
-    async getSkillNote(skillId: string): Promise<SkillNote | null> {
-      return getSkillNoteBackend(skillId);
-    },
-
-    async saveSkillNote(request: SaveSkillNoteRequest): Promise<SkillNote | null> {
-      const result = await saveSkillNoteBackend(request);
-      if (result) notifyVaultChanged("skills");
-      return result;
-    },
-
-    async listSkillVersions(skillId: string): Promise<SkillVersion[] | null> {
-      return listSkillVersionsBackend(skillId);
-    },
-
-    async restoreSkillVersion(request: RestoreSkillVersionRequest): Promise<SkillContent | null> {
-      const result = await restoreSkillVersionBackend(request);
-      if (result) {
-        const list = await listSkillsStrict({ limit: -1 });
-        this.replaceSkills(list);
-        notifyVaultChanged("skills");
-      }
-      return result;
-    },
-
-    async exportSkills(request: ExportSkillsRequest): Promise<ExportResult | null> {
-      return exportSkillsBackend(request);
-    },
-
-    /** 对比项目副本与技能库副本，返回同步方向。 */
-    async compareProjectSkill(request: ProjectSkillDiffRequest): Promise<ProjectSkillDiffDTO | null> {
-      return compareProjectSkillBackend(request);
-    },
-
-    /** 批量对比一个项目内所有副本。 */
-    async compareProjectSkills(projectId: string): Promise<ProjectSkillDiffDTO[] | null> {
-      return compareProjectSkillsBackend(projectId);
     },
 
     /** 接管 Agent 未入库技能：导入技能库并记录当前 Agent。 */
@@ -756,157 +488,15 @@ export const useVault = defineStore("vault", {
       return ok;
     },
 
-    /** 读取回收站统计；返回 null 表示后端不可用。 */
-    async loadTrashStats(): Promise<TrashStats | null> {
-      return getTrashStatsBackend();
-    },
-
-    /** 清空回收站；返回 null 表示后端不可用。 */
-    async emptyTrash(): Promise<number | null> {
-      return emptyTrashBackend();
-    },
+    
 
 
-    /** 从后端读取项目与关系；浏览器预览保持示例数据。 */
-    async refreshProjects(): Promise<number> {
-      const list = await listProjects();
-      if (list === null) return 0;
-      this.projects = list.map(fromProjectDTO);
-      const modes: Record<string, Record<string, string>> = {};
-      const relations: Record<string, Record<string, string[]>> = {};
-      for (const project of list) {
-        modes[project.id] = {};
-        relations[project.id] = {};
-        for (const item of project.skills ?? []) {
-          modes[project.id][item.skillId] = item.mode;
-          relations[project.id][item.skillId] = [...(item.agents ?? [])];
-        }
-      }
-      this.projectModes = modes;
-      this.projectSkillAgents = relations;
-      return this.projects.length;
-    },
-
-    async createProject(name: string, path: string, agentIDs: string[]): Promise<Project | null> {
-      const created = await createProjectBackend({ name, path });
-      if (!created) return null;
-      if (agentIDs.length) await setProjectAgentsBackend(created.id, agentIDs);
-      await this.refreshProjects();
-      notifyVaultChanged("projects");
-      return this.projects.find((p) => p.id === created.id) ?? null;
-    },
-
-    async renameProject(id: string, name: string): Promise<boolean> {
-      const updated = await updateProjectBackend({ id, name, path: "" });
-      if (!updated) return false;
-      await this.refreshProjects();
-      notifyVaultChanged("projects");
-      return true;
-    },
-
-    async deleteProject(id: string): Promise<boolean> {
-      const ok = await deleteProjectBackend(id);
-      if (ok) {
-        await this.refreshProjects();
-        notifyVaultChanged("projects");
-      }
-      return ok;
-    },
-
-    async saveProjectAgents(id: string, agentIDs: string[]): Promise<boolean> {
-      const ok = await setProjectAgentsBackend(id, agentIDs);
-      if (ok) {
-        await this.refreshProjects();
-        notifyVaultChanged("projects");
-      }
-      return ok;
-    },
-
-    async distributeProject(
-      id: string,
-      skillIDs: string[],
-      mode: "link" | "copy" = "link",
-      modes: Record<string, string> = {},
-    ) {
-      const result = await distributeProjectBackend({ projectId: id, skillIds: skillIDs, mode, modes });
-      if (result) {
-        await this.refreshProjects();
-        notifyVaultChanged("projects");
-      }
-      return result;
-    },
-
-    async removeProjectDistribution(id: string, skillIDs: string[]) {
-      const result = await removeProjectDistributionBackend({ projectId: id, skillIds: skillIDs });
-      if (result) {
-        await this.refreshProjects();
-        notifyVaultChanged("projects");
-      }
-      return result;
-    },
-
-    /** 把技能加入项目并写盘：先保存项目-技能关系，再分发到项目内全部 Agent。 */
-    async distributeToProjects(projectIDs: string[], skillIDs: string[], mode: "link" | "copy"): Promise<DistributeResult> {
-      const errors: NonNullable<DistributeResult["errors"]> = [];
-      const aggregate: DistributeResult = { distributed: 0, skipped: 0, fallback: 0, errors };
-      for (const projectID of projectIDs) {
-        const project = this.projects.find((item) => item.id === projectID);
-        if (!project) {
-          errors.push({ path: projectID, message: "项目不存在" });
-          continue;
-        }
-        const ids = [...new Set([...(project.skills ?? []), ...skillIDs])];
-        const modes: Record<string, string> = { ...(this.projectModes[projectID] ?? {}) };
-        const relations: Record<string, string[]> = { ...(this.projectSkillAgents[projectID] ?? {}) };
-        for (const skillID of skillIDs) {
-          modes[skillID] = mode;
-          if (!relations[skillID]) relations[skillID] = [];
-        }
-        if (!(await this.saveProjectSkills(projectID, ids, modes, relations))) {
-          errors.push({ path: projectID, message: "保存项目技能关系失败" });
-          continue;
-        }
-        const result = await this.distributeProject(projectID, skillIDs, mode, modes);
-        if (!result) {
-          errors.push({ path: projectID, message: "项目分发失败" });
-          continue;
-        }
-        aggregate.distributed += result.distributed;
-        aggregate.skipped += result.skipped;
-        aggregate.fallback += result.fallback;
-        errors.push(...(result.errors ?? []));
-      }
-      return aggregate;
-    },
-
-    async saveProjectSkills(
-      id: string,
-      skillIDs: string[],
-      modes: Record<string, string> = {},
-      skillAgents: Record<string, string[]> = {},
-    ): Promise<boolean> {
-      const ok = await setProjectSkillsBackend(
-        id,
-        skillIDs.map((skillId) => ({
-          skillId,
-          mode: modes[skillId] === "copy" ? "copy" : "link",
-          agents: skillAgents[skillId] ?? [],
-        })),
-      );
-      if (ok) {
-        await this.refreshProjects();
-        notifyVaultChanged("projects");
-      }
-      return ok;
-    },
-
-    /** 分发到任意目录；目录目标不写入 Agent 关系。 */
     async distributeToDir(skillIds: string[], path: string, mode: "link" | "copy"): Promise<DistributeResult | null> {
       const trimmed = path.trim();
       if (!trimmed) return null;
       const result = await distributeSkills({
         skillIds,
-        targets: [{ id: `dir:${trimmed}`, name: "自定义目录", path: trimmed, kind: "dir" }],
+        targets: [{ id: `dir:${trimmed}`, name: t("common.custom_directory"), path: trimmed, kind: "dir" }],
         mode,
         linkMode: this.linkMode,
         overwrite: false,
@@ -995,7 +585,7 @@ export const useVault = defineStore("vault", {
       const skill = this.skills.find((s) => s.slug === slug);
       if (!skill || !skill.latest) return null;
       skill.version = skill.latest;
-      skill.updated = "刚刚";
+      skill.updated = t("common.just_now");
       skill.updatedAt = 0;
       this.persist();
       return skill;

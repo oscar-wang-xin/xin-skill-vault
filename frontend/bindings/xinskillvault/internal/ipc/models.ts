@@ -420,6 +420,8 @@ export interface DistributionModeDTO {
 export interface DownloadUpdateRequest {
     "url": string;
     "name"?: string;
+    "checksumUrl"?: string;
+    "sha256"?: string;
 }
 
 /**
@@ -1295,6 +1297,8 @@ export interface UpdateInfo {
     "downloadUrl"?: string;
     "assetName"?: string;
     "assetSize"?: number;
+    "checksumUrl"?: string;
+    "sha256"?: string;
     "canInstall": boolean;
     "notes"?: string;
     "publishedAt"?: string;

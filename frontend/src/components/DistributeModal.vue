@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { t } from "@/i18n";
+
 /**
  * 分发弹层：Agent / 项目 / 目录 三个目标来源，链接或复制。
  * 选择 Agent / 项目 / 目录，确认后以链接或复制方式写回仓库。
@@ -64,7 +66,7 @@ const toggle = (id: string) => {
   picked.value = picked.value.includes(id) ? picked.value.filter((x) => x !== id) : [...picked.value, id];
 };
 
-const modeLabel = computed(() => (mode.value === "link" ? "链接" : "复制"));
+const modeLabel = computed(() => (mode.value === "link" ? t("ui.links") : t("ui.copy")));
 
 /** 当前 Agent 页签是否全选；只统计已启用且探测到的 Agent。 */
 const allAgentsPicked = computed(
@@ -92,7 +94,7 @@ const distributedCount = (agentId: string) =>
 const pickDir = async () => {
   const selected = await pickDirectory();
   if (selected === null) {
-    ui.toast(previewMode ? "浏览器预览无法打开系统目录选择器" : `无法打开目录选择器：${serviceErrorText("请检查目录权限")}`, previewMode ? "info" : "warn");
+    ui.toast(previewMode ? t("ui.the_browser_preview_cannot_open_the_system_directory_selector") : t("ui.open_dir_failed", { error: serviceErrorText(t("ui.check_directory_permissions")) }), previewMode ? "info" : "warn");
     return;
   }
   if (selected) dirPath.value = selected;
@@ -101,15 +103,15 @@ const pickDir = async () => {
 const confirm = async () => {
   if (tab.value === "dir") {
     if (!dirPath.value.trim()) {
-      ui.toast("先选择要分发到的目录", "warn");
+      ui.toast(t("ui.first_select_the_directory_to_be_distributed_to"), "warn");
       return;
     }
     if (!inVaultSkills.value.length) {
-      ui.toast("没有可分发技能：请先入库并启用", "warn");
+      ui.toast(t("ui.there_are_no_distributable_skills_please_add_them_to_the_library"), "warn");
       return;
     }
     const result = await withBatchProgress(
-      "分发技能到目录",
+      t("ui.distribute_skills_to_directory"),
       () =>
         vault.distributeToDir(
           inVaultSkills.value.map((s) => s.id),
@@ -117,27 +119,27 @@ const confirm = async () => {
           mode.value,
         ),
       inVaultSkills.value.length,
-      "正在写入目标目录…",
+      t("ui.writing_to_target_directory"),
     );
     if (!result) {
-      ui.toast(`目录分发失败：${serviceErrorText("后端不可用或目录不合法")}`, "warn");
+      ui.toast(t("ui.dir_distribute_failed", { error: serviceErrorText(t("ui.the_backend_is_unavailable_or_the_directory_is_illegal")) }), "warn");
       return;
     }
     const errors = result.errors ?? [];
     if (errors.length) {
-      ui.toast(`目录分发完成 ${result.distributed} 个，失败 ${errors.length} 个：${errors[0]?.message ?? "未知错误"}`, "warn");
+      ui.toast(t("ui.dir_distribute_partial", { ok: result.distributed, failed: errors.length, error: errors[0]?.message ?? t("ui.unknown_error") }), "warn");
     } else {
-      ui.toast(`已把 ${result.distributed} 个技能以「${modeLabel.value}」写入 ${dirPath.value}`, "ok");
+      ui.toast(t("ui.dir_distributed", { count: result.distributed, mode: modeLabel.value, path: dirPath.value }), "ok");
     }
     ui.closeDistribute();
     return;
   }
   if (!picked.value.length) {
-    ui.toast("请先选择至少一个目标", "warn");
+    ui.toast(t("ui.please_select_at_least_one_target_first"), "warn");
     return;
   }
   if (!inVaultSkills.value.length) {
-    ui.toast("没有可分发技能：请先入库并启用", "warn");
+    ui.toast(t("ui.there_are_no_distributable_skills_please_add_them_to_the_library"), "warn");
     return;
   }
 
@@ -150,38 +152,36 @@ const confirm = async () => {
     let overwrite = false;
     if (existingPairs > 0) {
       const ok = await confirmAction(
-        `本次有 ${existingPairs} 个「技能 × Agent」已经分发过。\n\n` +
-          "覆盖/更新会用技能库当前内容重新写入目标；选择“取消”则不进行本次分发。",
-        { title: "覆盖已分发技能", confirmText: "覆盖/更新" },
+        t("ui.overwrite_prefix", { count: existingPairs }) +
+          t("ui.overwriting_updating_will_rewrite_the_target_with_the_current_co"),
+        { title: t("ui.overwrite_distributed_skills"), confirmText: t("ui.overwrite_update") },
       );
       if (!ok) return;
       overwrite = true;
     }
     const result = await withBatchProgress(
-      "分发技能到 Agent",
+      t("ui.distribute_skills_to_agents"),
       () => vault.distributeToAgents(ids, picked.value, mode.value, overwrite),
       ids.length * picked.value.length,
-      "正在写入 Agent 目录…",
+      t("ui.writing_to_agent_directories"),
     );
     if (!result) {
       if (!previewMode) {
-        ui.toast(`分发失败：${serviceErrorText("无法写入 Agent 目录")}`, "warn");
+        ui.toast(t("ui.distribute_failed", { error: serviceErrorText(t("ui.unable_to_write_to_the_agent_directory")) }), "warn");
         return;
       }
       // 浏览器预览没有文件系统，只更新界面状态。
       vault.distribute(ids, picked.value, "agent");
-      ui.toast(`已记录 ${ids.length} 个技能的分发状态（预览模式）`, "info");
+      ui.toast(t("ui.recorded_preview", { count: ids.length }), "info");
       ui.closeDistribute();
       return;
     }
     const errors = result.errors ?? [];
     if (errors.length) {
-      ui.toast(`已分发 ${result.distributed} 个，${errors.length} 个失败：${errors[0]?.message ?? "未知错误"}`, "warn");
+      ui.toast(t("ui.distribute_partial", { ok: result.distributed, failed: errors.length, error: errors[0]?.message ?? t("ui.unknown_error") }), "warn");
     } else {
       ui.toast(
-        `已把 ${result.distributed} 个技能以「${modeLabel.value}」写入 ${picked.value.length} 个 Agent 目录` +
-          (result.skipped ? `，${result.skipped} 个已存在` : "") +
-          (result.fallback ? `，${result.fallback} 个链接失败已复制` : ""),
+        t("ui.distributed_agents", { count: result.distributed, mode: modeLabel.value, agents: picked.value.length, skipped: result.skipped ? t("ui.skipped_suffix", { count: result.skipped }) : "", fallback: result.fallback ? t("ui.fallback_suffix", { count: result.fallback }) : "" }),
         "ok",
       );
     }
@@ -191,16 +191,16 @@ const confirm = async () => {
 
   if (tab.value === "project") {
     const result = await withBatchProgress(
-      "分发技能到项目",
+      t("ui.distribute_skills_to_projects"),
       () => vault.distributeToProjects(picked.value, ids, mode.value),
       ids.length * picked.value.length,
-      "正在写入项目目录…",
+      t("ui.writing_to_project_directories"),
     );
     const errors = result.errors ?? [];
     if (errors.length) {
-      ui.toast(`项目分发完成 ${result.distributed} 个，失败 ${errors.length} 个：${errors[0]?.message ?? "未知错误"}`, "warn");
+      ui.toast(t("ui.project_partial", { ok: result.distributed, failed: errors.length, error: errors[0]?.message ?? t("ui.unknown_error") }), "warn");
     } else {
-      ui.toast(`已把 ${ids.length} 个技能写入 ${picked.value.length} 个项目`, "ok");
+      ui.toast(t("ui.project_written", { count: ids.length, projects: picked.value.length }), "ok");
     }
     ui.closeDistribute();
     return;
@@ -210,35 +210,35 @@ const confirm = async () => {
 
 <template>
   <div v-if="ui.distributeOpen" class="overlay" @click.self="ui.closeDistribute()">
-    <div ref="modalEl" class="modal" role="dialog" aria-modal="true" aria-label="分发技能" tabindex="-1">
+    <div ref="modalEl" class="modal" role="dialog" aria-modal="true" :aria-label="$t('ui.distribution_skills')" tabindex="-1">
       <div class="modal-head">
         <div>
-          <h3>分发到</h3>
+          <h3>{{ $t("ui.distribute_to") }}</h3>
           <p class="muted dm-sub">
-            已选 {{ skills.length }} 个技能 · 选择目标后确认分发模式
+            {{ $t("ui.selected_summary", { count: skills.length }) }}
           </p>
         </div>
-        <button class="icon-btn sm" type="button" aria-label="关闭分发" @click="ui.closeDistribute()"><AppIcon name="x" :size="15" /></button>
+        <button class="icon-btn sm" type="button" :aria-label="$t('ui.close_distribution')" @click="ui.closeDistribute()"><AppIcon name="x" :size="15" /></button>
       </div>
 
       <div class="modal-body">
         <div class="seg dm-tabs">
           <button :class="{ active: tab === 'agent' }" type="button" @click="tab = 'agent'; picked = []">Agent</button>
-          <button :class="{ active: tab === 'project' }" type="button" @click="tab = 'project'; picked = []">项目</button>
-          <button :class="{ active: tab === 'dir' }" type="button" data-tip="分发到任意本地目录" @click="tab = 'dir'; picked = []">目录</button>
+          <button :class="{ active: tab === 'project' }" type="button" @click="tab = 'project'; picked = []">{{ $t("ui.projects") }}</button>
+          <button :class="{ active: tab === 'dir' }" type="button" :data-tip="$t('ui.distribute_to_any_local_directory')" @click="tab = 'dir'; picked = []">{{ $t("ui.directory") }}</button>
         </div>
 
         <div v-if="tab === 'agent'" class="target-list">
           <div class="target-head">
-            <span class="muted">已选 {{ picked.length }} / {{ agents.length }}</span>
+            <span class="muted">{{ $t("ui.picked_agents", { picked: picked.length, total: agents.length }) }}</span>
             <button
               v-if="agents.length"
               class="btn sm target-all"
               type="button"
-              :data-tip="allAgentsPicked ? '取消当前列表里的全部 Agent' : '选中当前列表里全部已启用的 Agent'"
+              :data-tip="allAgentsPicked ? $t('ui.unselect_all_tip') : $t('ui.select_all_tip')"
               @click="toggleAllAgents"
             >
-              {{ allAgentsPicked ? "取消全选" : "全选" }}
+              {{ allAgentsPicked ? $t("ui.unselect_all") : $t("ui.select_all") }}
             </button>
           </div>
           <button
@@ -255,7 +255,7 @@ const confirm = async () => {
               <b>{{ a.name }}</b>
               <span class="mono">{{ a.path }}</span>
             </span>
-            <span class="muted dm-count">已分发 {{ distributedCount(a.id) }}/{{ skills.length }}</span>
+            <span class="muted dm-count">{{ $t("ui.distributed_count", { done: distributedCount(a.id), total: skills.length }) }}</span>
           </button>
         </div>
 
@@ -277,11 +277,11 @@ const confirm = async () => {
         </div>
 
         <div v-else class="dir-pane">
-          <p class="muted dm-dir-note">选择一个目录，技能会以当前模式写入该目录下的同名技能文件夹。</p>
+          <p class="muted dm-dir-note">{{ $t("ui.select_a_directory_and_the_skill_will_be_written_in_the_current_") }}</p>
           <div class="dir-pick-row">
-            <input v-model="dirPath" class="input mono" placeholder="选择目录或手动输入路径" />
-            <button class="btn sm" type="button" data-tip="打开系统目录选择器" @click="pickDir">
-              <AppIcon name="folder" :size="13" /> 选择
+            <input v-model="dirPath" class="input mono" :placeholder="$t('ui.select_a_directory_or_enter_the_path_manually')" />
+            <button class="btn sm" type="button" :data-tip="$t('ui.open_the_system_directory_selector')" @click="pickDir">
+              <AppIcon name="folder" :size="13" /> {{ $t("ui.select") }}
             </button>
           </div>
         </div>
@@ -291,43 +291,43 @@ const confirm = async () => {
             class="mode-card"
             :class="{ on: mode === 'link' }"
             type="button"
-            data-tip="链接不复制文件：Junction 不能跨盘符；跨盘符请在设置中改用 Symlink（需要系统授权）"
+            :data-tip="$t('ui.links_do_not_copy_files_junction_cannot_cross_drive_letters_plea')"
             @click="mode = 'link'"
           >
             <AppIcon name="link" :size="15" />
-            <b>链接（推荐）</b>
-            <span>{{ vault.linkMode === "symlink" ? "Symlink" : "Junction" }} 指向仓库，改一处立即生效</span>
+            <b>{{ $t("ui.link_recommended") }}</b>
+            <span>{{ $t("ui.link_note", { mode: vault.linkMode === "symlink" ? "Symlink" : "Junction" }) }}</span>
           </button>
           <button
             class="mode-card"
             :class="{ on: mode === 'copy' }"
             type="button"
-            data-tip="复制不会跨盘符或权限限制，但之后更新技能需要重新分发"
+            :data-tip="$t('ui.copying_will_not_cross_drive_letters_or_permission_restrictions_')"
             @click="mode = 'copy'"
           >
             <AppIcon name="copy" :size="15" />
-            <b>复制</b>
-            <span>独立副本，目标与仓库解耦</span>
+            <b>{{ $t("ui.copy") }}</b>
+            <span>{{ $t("ui.independent_copy_target_and_warehouse_are_decoupled") }}</span>
           </button>
         </div>
 
-        <p class="dm-link-note" data-tip="Junction 只能在同一个盘符内创建；跨盘符请到设置 → 分发策略切换为 Symlink，Windows 会要求开发者模式或管理员授权">
-          Junction 不能跨盘符；跨盘符请在设置中切换为 Symlink（需要系统授权）。
+        <p class="dm-link-note" :data-tip="$t('ui.junction_can_only_be_created_within_the_same_drive_letter_to_cro')">
+          {{ $t("ui.junctions_cannot_cross_drives_switch_to_symlink_in_settings_syst") }}
         </p>
       </div>
 
       <div class="modal-foot">
-        <span class="muted dm-picked">已选 {{ picked.length }} 个目标 · {{ modeLabel }}</span>
+        <span class="muted dm-picked">{{ $t("ui.picked_targets", { count: picked.length, mode: modeLabel }) }}</span>
         <div class="rowflex">
-          <button class="btn" type="button" @click="ui.closeDistribute()">取消</button>
+          <button class="btn" type="button" @click="ui.closeDistribute()">{{ $t("ui.cancel") }}</button>
           <button
             class="btn primary"
             type="button"
             :disabled="!inVaultSkills.length"
-            :title="inVaultSkills.length ? '确认分发' : '没有可分发技能：请先入库并启用'"
+            :title="inVaultSkills.length ? $t('ui.confirm_distribute') : $t('ui.no_distributable')"
             @click="confirm"
           >
-            <AppIcon name="distribute" :size="14" /> 确认分发 {{ inVaultSkills.length }} 个技能
+            <AppIcon name="distribute" :size="14" /> {{ $t("ui.confirm_distribute_count", { count: inVaultSkills.length }) }}
           </button>
         </div>
       </div>

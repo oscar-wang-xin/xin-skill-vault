@@ -64,6 +64,9 @@ func TestCheckUpdateAtomAt(t *testing.T) {
 	if info.AssetName != wantName {
 		t.Fatalf("assetName = %q, want %q", info.AssetName, wantName)
 	}
+	if want := server.URL + "/releases/download/v9.9.9/SHA256SUMS.txt"; info.ChecksumURL != want {
+		t.Fatalf("checksumURL = %q, want %q", info.ChecksumURL, want)
+	}
 	if info.URL != server.URL+"/releases/tag/v9.9.9" {
 		t.Fatalf("page URL = %q", info.URL)
 	}

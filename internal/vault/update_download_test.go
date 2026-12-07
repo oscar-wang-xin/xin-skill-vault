@@ -1,6 +1,8 @@
 package vault
 
 import (
+	"crypto/sha256"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -35,6 +37,40 @@ func TestDownloadUpdateWritesPackage(t *testing.T) {
 	raw, err := os.ReadFile(got.Path)
 	if err != nil || string(raw) != "fake installer" {
 		t.Fatalf("content = %q, err = %v", raw, err)
+	}
+}
+
+func TestDownloadUpdateVerifiesChecksum(t *testing.T) {
+	data := []byte("fake installer")
+	sum := sha256.Sum256(data)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/pkg.exe":
+			_, _ = w.Write(data)
+		case "/SHA256SUMS.txt":
+			_, _ = fmt.Fprintf(w, "%x *xinskillvault-9.9.9-setup.exe\n", sum)
+		case "/bad.txt":
+			_, _ = w.Write([]byte(strings.Repeat("0", 64) + "  xinskillvault-9.9.9-setup.exe\n"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer server.Close()
+
+	svc := &Service{paths: appdir.Paths{AppDir: t.TempDir()}}
+	if _, err := svc.DownloadUpdate(ipc.DownloadUpdateRequest{
+		URL:         server.URL + "/pkg.exe",
+		Name:        "xinskillvault-9.9.9-setup.exe",
+		ChecksumURL: server.URL + "/SHA256SUMS.txt",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.DownloadUpdate(ipc.DownloadUpdateRequest{
+		URL:         server.URL + "/pkg.exe",
+		Name:        "xinskillvault-9.9.9-setup.exe",
+		ChecksumURL: server.URL + "/bad.txt",
+	}); err == nil || !strings.Contains(err.Error(), "校验失败") {
+		t.Fatalf("want checksum mismatch, got %v", err)
 	}
 }
 

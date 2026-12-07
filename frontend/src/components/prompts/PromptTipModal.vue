@@ -1,4 +1,5 @@
 <script setup lang="ts">
+
 /**
  * 技巧明细弹窗：与卡片同一套信息，用更大的窗口展示。
  *
@@ -9,6 +10,7 @@ import { computed, ref, watch } from "vue";
 import AppIcon from "@/components/AppIcon.vue";
 import { renderMarkdown } from "@/lib/markdown";
 import { previewKind } from "@/lib/preview-media";
+import { useFocusTrap } from "@/composables/useFocusTrap";
 import type { PromptTipDTO } from "@/services/vault";
 
 const props = defineProps<{ tip: PromptTipDTO | null }>();
@@ -17,6 +19,8 @@ const emit = defineEmits<{ close: []; copy: [tip: PromptTipDTO]; add: [tip: Prom
 const zoomed = ref(false);
 
 const open = computed(() => !!props.tip);
+const modalEl = ref<HTMLElement | null>(null);
+useFocusTrap(open, modalEl);
 const added = computed(() => !!props.tip?.addedId);
 const body = computed(() => renderMarkdown(props.tip?.content || ""));
 
@@ -63,38 +67,38 @@ const onBackdrop = () => {
 <template>
   <Teleport to="body">
     <div v-if="open && tip" class="overlay tip-overlay" @click.self="onBackdrop">
-      <div class="modal tip-modal" role="dialog" aria-modal="true" :aria-label="`技巧详情：${tip.title}`">
+      <div ref="modalEl" tabindex="-1" class="modal tip-modal" role="dialog" aria-modal="true" :aria-label="$t('prompts.tip_modal_aria', { title: tip.title })">
         <header class="tip-head">
           <div class="tip-head-main">
             <span class="tip-ico"><AppIcon name="sparkles" :size="15" /></span>
             <h3 :title="tip.title">{{ tip.title }}</h3>
           </div>
-          <button class="btn sm ghost tip-close" type="button" data-tip="关闭（Esc）" @click="close">
+          <button class="btn sm ghost tip-close" type="button" :data-tip="$t('prompts.close_esc')" @click="close">
             <AppIcon name="x" :size="13" />
           </button>
         </header>
 
         <div class="tip-meta">
           <span v-if="tip.category" class="tip-cat">{{ tip.category }}</span>
-          <span v-if="formatDate(tip.createdAt)" class="tip-date">创建于 {{ formatDate(tip.createdAt) }}</span>
-          <span v-if="tip.source" class="tip-date">来源 {{ tip.source }}</span>
+          <span v-if="formatDate(tip.createdAt)" class="tip-date">{{ $t("prompts.tip_created", { date: formatDate(tip.createdAt) }) }}</span>
+          <span v-if="tip.source" class="tip-date">{{ $t("prompts.tip_source", { source: tip.source }) }}</span>
         </div>
 
         <section class="tip-section">
-          <span class="tip-label">提示词</span>
+          <span class="tip-label">{{ $t("prompts.prompts") }}</span>
           <div class="tip-body" v-html="body"></div>
         </section>
 
         <section v-if="tip.summary" class="tip-section">
-          <span class="tip-label">说明</span>
+          <span class="tip-label">{{ $t("prompts.description") }}</span>
           <p class="tip-summary">{{ tip.summary }}</p>
         </section>
 
         <section v-if="hasPreview" class="tip-section">
-          <span class="tip-label">预览图</span>
-          <button class="tip-thumb" type="button" data-tip="点击放大" @click="zoomed = true">
+          <span class="tip-label">{{ $t("prompts.preview_image") }}</span>
+          <button class="tip-thumb" type="button" :data-tip="$t('prompts.click_to_enlarge')" @click="zoomed = true">
             <div v-if="previewType === 'svg'" class="tip-thumb-svg" v-html="tip.preview"></div>
-            <img v-else :src="tip.preview" :alt="`${tip.title} 预览图`" />
+            <img v-else :src="tip.preview" :alt="$t('prompts.preview_alt', { title: tip.title })" />
           </button>
         </section>
 
@@ -104,23 +108,23 @@ const onBackdrop = () => {
             v-if="hasPreview"
             class="tip-preview-btn"
             type="button"
-            data-tip="查看预览图"
+            :data-tip="$t('prompts.view_preview_image')"
             @click="zoomed = true"
           >
             <AppIcon name="eye" :size="13" />
-            <span>预览图</span>
+            <span>{{ $t("prompts.preview_image") }}</span>
           </button>
           <span v-else class="tip-foot-spacer"></span>
 
           <div class="tip-foot-actions">
-            <button v-if="added" class="btn sm" type="button" disabled data-tip="这条技巧已在「我的」里">
-              <AppIcon name="check" :size="12" /> 已加入
+            <button v-if="added" class="btn sm" type="button" disabled :data-tip="$t('prompts.this_tip_is_already_in_mine')">
+              <AppIcon name="check" :size="12" /> {{ $t("prompts.added") }}
             </button>
             <button v-else class="btn sm" type="button" @click="emit('add', tip)">
-              <AppIcon name="plus" :size="12" /> 加入我的
+              <AppIcon name="plus" :size="12" /> {{ $t("prompts.add_to_mine") }}
             </button>
             <button class="btn sm primary" type="button" @click="emit('copy', tip)">
-              <AppIcon name="copy" :size="12" /> 复制提示词
+              <AppIcon name="copy" :size="12" /> {{ $t("prompts.copy_prompt") }}
             </button>
           </div>
         </footer>
@@ -129,15 +133,15 @@ const onBackdrop = () => {
       <!-- 预览图放大：只覆盖弹窗区域，不挡窗口关闭按钮 -->
       <div v-if="zoomed" class="tip-zoom" @click="zoomed = false">
         <div class="tip-zoom-bar">
-          <span class="tip-zoom-hint">点击图片外任意位置也可关闭</span>
-          <button class="tip-zoom-close" type="button" data-tip="关闭预览图（Esc）" @click.stop="zoomed = false">
+          <span class="tip-zoom-hint">{{ $t("prompts.click_outside_the_image_to_close") }}</span>
+          <button class="tip-zoom-close" type="button" :data-tip="$t('prompts.close_preview_esc')" @click.stop="zoomed = false">
             <AppIcon name="x" :size="13" />
-            <span>关闭</span>
+            <span>{{ $t("prompts.close") }}</span>
           </button>
         </div>
         <div class="tip-zoom-body" @click.stop>
           <div v-if="previewType === 'svg'" class="tip-zoom-svg" v-html="tip.preview"></div>
-          <img v-else :src="tip.preview" :alt="`${tip.title} 预览图（放大）`" />
+          <img v-else :src="tip.preview" :alt="$t('prompts.preview_alt_zoom', { title: tip.title })" />
         </div>
       </div>
     </div>

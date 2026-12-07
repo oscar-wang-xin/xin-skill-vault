@@ -1,4 +1,5 @@
 <script setup lang="ts">
+
 /**
  * 统一提示层：读 data-tip（没有就退回 title），画自己的小气泡。
  *
@@ -13,7 +14,6 @@
  *    「坐标命中矩形」把它找回来 —— 这样被禁用的按钮也能说明为什么不能点。
  */
 import { nextTick, onBeforeUnmount, onMounted, ref } from "vue";
-import { translateText } from "@/lib/i18n";
 
 const text = ref("");
 const disabled = ref(false);
@@ -93,7 +93,7 @@ const show = (el: HTMLElement, loose = false) => {
   }
 
   const r = el.getBoundingClientRect();
-  text.value = translateText(tip);
+  text.value = tip;
   const side = el.getAttribute("data-tip-side") || el.getAttribute("data-tip-placement");
   let requested: "top" | "bottom" | "left" | "right" | null =
     side === "top" || side === "bottom" || side === "left" || side === "right"
@@ -245,7 +245,7 @@ onBeforeUnmount(() => {
             stroke-linejoin="round"
           />
         </svg>
-        {{ translateText("禁用") }}
+        {{ $t("ui.disabled") }}
       </span>
     </div>
   </Teleport>

@@ -3,6 +3,7 @@ import { createPinia } from "pinia";
 
 import App from "./App.vue";
 import router from "./router";
+import { t } from "./i18n";
 import { initLocale } from "./lib/i18n";
 import { logClientError } from "./services/vault";
 import "./styles/app.css";
@@ -26,6 +27,7 @@ window.addEventListener("unhandledrejection", (event) => {
 });
 
 const app = createApp(App);
+app.config.globalProperties.$t = t;
 app.config.errorHandler = (error, _instance, info) => {
   reportClientError(
     error instanceof Error ? error.message : String(error),

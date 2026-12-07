@@ -7,6 +7,7 @@
  */
 import AppIcon from "@/components/AppIcon.vue";
 import EmptyState from "@/components/EmptyState.vue";
+import { updatedLabel } from "@/lib/skill-view";
 import type { Skill } from "@/lib/types";
 
 const props = defineProps<{
@@ -38,18 +39,18 @@ const hasSkills = () => props.skills.length > 0 || props.hasDirectoryEntries;
       <div class="ag-row ag-row-head">
         <span>#</span>
         <span></span>
-        <span>技能</span>
-        <span>方式</span>
-        <span>关联</span>
-        <span>最后同步</span>
-        <span>操作</span>
+        <span>{{ $t("agents.skills") }}</span>
+        <span>{{ $t("agents.mode") }}</span>
+        <span>{{ $t("agents.related") }}</span>
+        <span>{{ $t("agents.last_sync") }}</span>
+        <span>{{ $t("agents.actions") }}</span>
       </div>
       <div
         v-for="(s, i) in skills"
         :key="s.id"
         class="ag-row"
         :class="{ checked: isChecked(s.id) }"
-        data-tip="查看技能详情"
+        :data-tip="$t('agents.view_skill_details')"
         @click="emit('open', s)"
       >
         <span class="ag-idx">{{ i + 1 }}</span>
@@ -57,8 +58,8 @@ const hasSkills = () => props.skills.length > 0 || props.hasDirectoryEntries;
           class="checkbox"
           :class="{ on: isChecked(s.id) }"
           type="button"
-          data-tip="选择此技能"
-          aria-label="选择此技能"
+          :data-tip="$t('agents.select_this_skill_2')"
+          :aria-label="$t('agents.select_this_skill_2')"
           @click.stop="emit('check', s)"
         >
           <AppIcon name="check" :size="10" />
@@ -73,21 +74,21 @@ const hasSkills = () => props.skills.length > 0 || props.hasDirectoryEntries;
         <button
           class="chip ag-mode-chip"
           type="button"
-          data-tip="点击切换链接 / 复制"
-          aria-label="点击切换链接 / 复制"
+          :data-tip="$t('agents.click_switch_link_copy')"
+          :aria-label="$t('agents.click_switch_link_copy')"
           @click.stop="emit('toggleMode', s)"
         >
           <AppIcon :name="modeOf(s.id) === 'copy' ? 'copy' : 'link'" :size="11" />
           {{ modeLabel(s.id) }}
         </button>
         <span class="badge dot ag-status" :class="statusOf(s).cls">{{ statusOf(s).label }}</span>
-        <span class="ag-time">{{ s.updated }}</span>
+        <span class="ag-time">{{ updatedLabel(s) }}</span>
         <div class="ag-row-actions">
           <button
             class="icon-btn sm"
             type="button"
-            data-tip="从该 Agent 目录同步回仓库；旧副本进回收站"
-            aria-label="导入到仓库（重复时提示覆盖）"
+            :data-tip="$t('agents.synchronize_back_to_the_warehouse_from_the_agent_directory_put_t')"
+            :aria-label="$t('agents.import_into_the_warehouse_prompt_to_overwrite_when_repeated')"
             @click.stop="emit('importSkill', s)"
           >
             <AppIcon name="download" :size="13" />
@@ -95,8 +96,8 @@ const hasSkills = () => props.skills.length > 0 || props.hasDirectoryEntries;
           <button
             class="icon-btn sm"
             type="button"
-            data-tip="从该 Agent 删除"
-            aria-label="从该 Agent 删除"
+            :data-tip="$t('agents.delete_from_this_agent')"
+            :aria-label="$t('agents.delete_from_this_agent')"
             @click.stop="emit('removeSkill', s)"
           >
             <AppIcon name="trash" :size="13" />
@@ -112,7 +113,7 @@ const hasSkills = () => props.skills.length > 0 || props.hasDirectoryEntries;
       :key="s.id"
       class="ag-card"
       :class="{ checked: isChecked(s.id) }"
-      data-tip="查看技能详情"
+      :data-tip="$t('agents.view_skill_details')"
       @click="emit('open', s)"
     >
       <div class="ag-card-top">
@@ -125,8 +126,8 @@ const hasSkills = () => props.skills.length > 0 || props.hasDirectoryEntries;
           class="checkbox"
           :class="{ on: isChecked(s.id) }"
           type="button"
-          data-tip="选择此技能"
-          aria-label="选择此技能"
+          :data-tip="$t('agents.select_this_skill_2')"
+          :aria-label="$t('agents.select_this_skill_2')"
           @click.stop="emit('check', s)"
         >
           <AppIcon name="check" :size="10" />
@@ -138,12 +139,12 @@ const hasSkills = () => props.skills.length > 0 || props.hasDirectoryEntries;
           {{ modeLabel(s.id) }}
         </button>
         <span class="badge dot" :class="statusOf(s).cls">{{ statusOf(s).label }}</span>
-        <span class="ag-time">{{ s.updated }}</span>
+        <span class="ag-time">{{ updatedLabel(s) }}</span>
         <button
           class="icon-btn sm"
           type="button"
-          data-tip="从该 Agent 目录同步回仓库；旧副本进回收站"
-          aria-label="导入到仓库（重复时提示覆盖）"
+          :data-tip="$t('agents.synchronize_back_to_the_warehouse_from_the_agent_directory_put_t')"
+          :aria-label="$t('agents.import_into_the_warehouse_prompt_to_overwrite_when_repeated')"
           @click.stop="emit('importSkill', s)"
         >
           <AppIcon name="download" :size="12" />
@@ -151,8 +152,8 @@ const hasSkills = () => props.skills.length > 0 || props.hasDirectoryEntries;
         <button
           class="icon-btn sm"
           type="button"
-          data-tip="从该 Agent 删除"
-          aria-label="从该 Agent 删除"
+          :data-tip="$t('agents.delete_from_this_agent')"
+          :aria-label="$t('agents.delete_from_this_agent')"
           @click.stop="emit('removeSkill', s)"
         >
           <AppIcon name="trash" :size="12" />
@@ -165,11 +166,11 @@ const hasSkills = () => props.skills.length > 0 || props.hasDirectoryEntries;
     v-else-if="!hasSkills()"
     class="empty-compact"
     icon="library"
-    title="这个 Agent 还没有技能"
-    desc="从仓库挑几个技能添加进来，或先点右上角「刷新」重新扫描目录。"
+    :title="$t('agents.this_agent_has_no_skills_yet')"
+    :desc="$t('agents.empty_desc')"
   >
     <button class="btn sm primary empty-action" type="button" @click="emit('addSkill')">
-      <AppIcon name="plus" :size="12" /> 添加技能
+      <AppIcon name="plus" :size="12" /> {{ $t("agents.add_skills") }}
     </button>
   </EmptyState>
 </template>

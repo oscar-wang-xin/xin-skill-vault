@@ -1,40 +1,42 @@
 <script setup lang="ts">
+import { t } from "@/i18n";
+
 import { inject } from "vue";
 import type { SettingsContext } from "./context";
 const { settings, toggles, save, vault, pickLinkMode, flip } = inject<SettingsContext>("settingsCtx")!;
 
 const toggleImportLink = () => {
   settings.agentImportMode = settings.agentImportMode === "link" ? "keep" : "link";
-  save(settings.agentImportMode === "link" ? "已保存 · 导入后指向仓库" : "已保存 · 保留原 Skill");
+  save(settings.agentImportMode === "link" ? t("settings.saved_point_to_the_warehouse_after_import") : t("settings.saved_keep_the_original_skill"));
 };
 </script>
 
 <template>
-          <h2>分发策略</h2>
-          <p>默认行为可以按目标单独覆盖。</p>
+          <h2>{{ $t("settings.distribution_strategy") }}</h2>
+          <p>{{ $t("settings.default_behavior_can_be_overridden_on_a_per_target_basis") }}</p>
 
           <div class="set-group">
             <div class="set-row">
               <div class="sr-text">
-                <b>默认分发模式</b><span>推荐链接方式，更省空间；复制会生成独立副本，可能产生不同副本</span>
+                <b>{{ $t("settings.default_distribution_mode") }}</b><span>{{ $t("settings.the_recommended_link_method_saves_space_copying_will_generate_an") }}</span>
               </div>
               <div class="sr-ctl">
                 <div class="seg">
                   <button
                     type="button"
                     :class="{ active: settings.mode === 'link' }"
-                    data-tip="链接优先：同盘符用 Junction，跨盘符请在下方切换 Symlink"
-                    @click="settings.mode = 'link'; save('已保存 · 链接优先')"
+                    :data-tip="$t('settings.link_priority_use_junction_for_the_same_drive_letter_please_swit')"
+                    @click="settings.mode = 'link'; save($t('settings.saved_link_prefer'))"
                   >
-                    链接
+                    {{ $t("settings.links") }}
                   </button>
                   <button
                     type="button"
                     :class="{ active: settings.mode === 'copy' }"
-                    data-tip="强制复制：不创建链接，适合目标目录不支持链接或需要独立副本"
-                    @click="settings.mode = 'copy'; save('已保存 · 强制复制')"
+                    :data-tip="$t('settings.forced_copy_no_link_is_created_suitable_for_target_directories_t')"
+                    @click="settings.mode = 'copy'; save($t('settings.saved_copy_mode'))"
                   >
-                    复制
+                    {{ $t("settings.copy") }}
                   </button>
                 </div>
               </div>
@@ -42,8 +44,8 @@ const toggleImportLink = () => {
 
             <div class="set-row">
               <div class="sr-text">
-                <b>导入后指向仓库</b>
-                <span>导入 Agent 技能成功后，把原 Skill 目录替换为指向技能库的链接；关闭则保留原目录</span>
+                <b>{{ $t("settings.point_to_the_warehouse_after_importing") }}</b>
+                <span>{{ $t("settings.after_importing_an_agent_skill_successfully_replace_the_original") }}</span>
               </div>
               <div class="sr-ctl">
                 <button
@@ -52,7 +54,7 @@ const toggleImportLink = () => {
                   type="button"
                   role="switch"
                   :aria-checked="settings.agentImportMode === 'link'"
-                  aria-label="导入后指向仓库"
+                  :aria-label="$t('settings.point_to_the_warehouse_after_importing')"
                   @click="toggleImportLink"
                 ></button>
               </div>
@@ -60,9 +62,9 @@ const toggleImportLink = () => {
 
             <div class="set-row">
               <div class="sr-text">
-                <b>链接方式</b>
-                <span v-if="settings.mode === 'copy'" class="muted">当前为复制模式，链接方式不可用</span>
-                <span v-else>Junction 仅支持同盘符；跨盘符请用 Symlink（需要系统授权）</span>
+                <b>{{ $t("settings.link_mode") }}</b>
+                <span v-if="settings.mode === 'copy'" class="muted">{{ $t("settings.currently_in_copy_mode_the_link_method_is_not_available") }}</span>
+                <span v-else>{{ $t("settings.junction_only_supports_the_same_drive_letter_please_use_symlink_") }}</span>
               </div>
               <div class="sr-ctl">
                 <div class="seg">
@@ -70,7 +72,7 @@ const toggleImportLink = () => {
                     type="button"
                     :class="{ active: vault.linkMode === 'junction' }"
                     :disabled="settings.mode === 'copy'"
-                    :data-tip="settings.mode === 'copy' ? '当前为复制模式，链接方式不适用；切回链接后可配置' : 'Windows Junction：同盘符内可用，无需管理员权限；不能跨盘符'"
+                    :data-tip="settings.mode === 'copy' ? $t('settings.link_tip_copy') : $t('settings.link_tip_junction')"
                     @click="pickLinkMode('junction')"
                   >
                     Junction
@@ -79,7 +81,7 @@ const toggleImportLink = () => {
                     type="button"
                     :class="{ active: vault.linkMode === 'symlink' }"
                     :disabled="settings.mode === 'copy'"
-                    :data-tip="settings.mode === 'copy' ? '当前为复制模式，链接方式不适用；切回链接后可配置' : '符号链接：可跨盘符；Windows 需要开发者模式或管理员授权，失败会回落复制'"
+                    :data-tip="settings.mode === 'copy' ? $t('settings.link_tip_copy') : $t('settings.link_tip_symlink')"
                     @click="pickLinkMode('symlink')"
                   >
                     Symlink
@@ -89,29 +91,29 @@ const toggleImportLink = () => {
             </div>
 
             <div class="set-row">
-              <div class="sr-text"><b>同名冲突</b><span>目标已存在同名技能时</span></div>
+              <div class="sr-text"><b>{{ $t("settings.same_name_conflict") }}</b><span>{{ $t("settings.when_the_target_already_has_a_skill_with_the_same_name") }}</span></div>
               <div class="sr-ctl">
                 <select
                   v-model="settings.conflict"
                   class="input mode-select"
-                  aria-label="同名冲突"
-                  @change="save('已保存 · 同名冲突')"
+                  :aria-label="$t('settings.same_name_conflict')"
+                  @change="save($t('settings.saved_conflict'))"
                 >
-                  <option value="ask">询问</option>
-                  <option value="skip">跳过</option>
-                  <option value="overwrite">覆盖并备份</option>
-                  <option value="rename">重命名</option>
+                  <option value="ask">{{ $t("settings.ask") }}</option>
+                  <option value="skip">{{ $t("settings.skip") }}</option>
+                  <option value="overwrite">{{ $t("settings.overwrite_and_backup") }}</option>
+                  <option value="rename">{{ $t("settings.rename") }}</option>
                 </select>
               </div>
             </div>
 
             <div class="set-row">
-              <div class="sr-text"><b>目标被本地修改</b><span>修复时先备份目标，再以仓库副本覆盖；差异可在 Agent 页面查看</span></div>
-              <div class="sr-ctl"><span class="badge outline">以仓库为准</span></div>
+              <div class="sr-text"><b>{{ $t("settings.target_modified_locally") }}</b><span>{{ $t("settings.when_repairing_first_back_up_the_target_and_then_overwrite_it_wi") }}</span></div>
+              <div class="sr-ctl"><span class="badge outline">{{ $t("settings.subject_to_warehouse") }}</span></div>
             </div>
 
             <div class="set-row">
-              <div class="sr-text"><b>分发/移除失败时</b><span>单个目标失败是否中断后续目标</span></div>
+              <div class="sr-text"><b>{{ $t("settings.stop_batch_distribution_on_failure") }}</b><span>{{ $t("settings.skip_remaining_targets_after_a_failure") }}</span></div>
               <div class="sr-ctl">
                 <button
                   class="switch"
@@ -119,23 +121,23 @@ const toggleImportLink = () => {
                   type="button"
                   role="switch"
                   :aria-checked="toggles.batchAbort"
-                  aria-label="批量操作失败时中断整批"
-                  @click="flip('batchAbort', '失败即中断')"
+                  :aria-label="$t('settings.stop_batch_distribution_on_failure')"
+                  @click="flip('batchAbort', 'settings.batch_abort_label')"
                 ></button>
               </div>
             </div>
           </div>
 
           <div class="set-group">
-            <h3>忽略规则</h3>
+            <h3>{{ $t("settings.ignore_rules") }}</h3>
             <div class="set-row">
-              <div class="sr-text"><b>扫描忽略</b><span>用逗号、中文逗号或空格分隔多个通配符规则</span></div>
+              <div class="sr-text"><b>{{ $t("settings.scan_exclusions") }}</b><span>{{ $t("settings.separate_multiple_glob_patterns_with_commas_or_spaces") }}</span></div>
               <div class="sr-ctl">
                 <input
                   v-model="settings.ignore"
                   class="input"
-                  aria-label="扫描忽略规则"
-                  @change="save('已保存 · 忽略规则')"
+                  :aria-label="$t('settings.scan_exclusion_rules')"
+                  @change="save($t('settings.saved_ignore_rules'))"
                 />
               </div>
             </div>

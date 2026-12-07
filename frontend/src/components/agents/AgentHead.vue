@@ -55,7 +55,7 @@ const run = (action: () => void) => {
     <div class="ag-title">
       <div class="ag-title-line">
         <h2>{{ agent.name }}</h2>
-        <button class="icon-btn sm ag-edit-btn" type="button" data-tip="编辑 Agent 名称与目录" aria-label="编辑 Agent" @click="emit('edit')">
+        <button class="icon-btn sm ag-edit-btn" type="button" :data-tip="$t('agents.edit_agent_name_and_directory')" :aria-label="$t('agents.edit_agent')" @click="emit('edit')">
           <AppIcon name="settings" :size="12" />
         </button>
       </div>
@@ -65,88 +65,88 @@ const run = (action: () => void) => {
       <button
         class="btn sm ag-bulk-action"
         type="button"
-        data-tip="把选中的 Agent 条目导入技能库"
-        aria-label="入库选中"
+        :data-tip="$t('agents.import_selected_agent_entries_into_the_vault')"
+        :aria-label="$t('agents.import_selected')"
         :disabled="!selectedDirCount"
         @click="emit('importSelected')"
       >
-        <AppIcon name="upload" :size="12" /> <span class="ag-action-label">入库选中</span>
+        <AppIcon name="upload" :size="12" /> <span class="ag-action-label">{{ $t("agents.import_selected") }}</span>
       </button>
       <button
         class="btn sm ag-bulk-action"
         type="button"
-        data-tip="删除所选链接或副本；链接只删除链接，技能库源目录不受影响"
-        aria-label="删除所选"
+        :data-tip="$t('agents.delete_selected_links_or_copies_links_remove_only_the_link_and_t')"
+        :aria-label="$t('agents.delete_selected')"
         :disabled="!deleteCount || bulkBusy"
         @click="emit('removeSelected')"
       >
-        <AppIcon name="trash" :size="12" /> <span class="ag-action-label">删除所选</span>
+        <AppIcon name="trash" :size="12" /> <span class="ag-action-label">{{ $t("agents.delete_selected") }}</span>
       </button>
       <button
         class="btn sm ag-bulk-action"
         type="button"
-        data-tip="把所选技能打包导出为 .zip"
-        aria-label="导出选中"
+        :data-tip="$t('agents.package_selected_skills_as_a_zip')"
+        :aria-label="$t('agents.export_selected')"
         :disabled="!exportCount"
         @click="emit('exportSelected')"
       >
-        <AppIcon name="download" :size="12" /> <span class="ag-action-label">导出选中</span>
+        <AppIcon name="download" :size="12" /> <span class="ag-action-label">{{ $t("agents.export_selected") }}</span>
       </button>
       <button
         class="btn sm ag-wide-action"
         type="button"
-        data-tip="检查并修复指向已不存在目录的链接"
-        aria-label="修复无效链接"
+        :data-tip="$t('agents.check_and_repair_links_that_point_to_directories_that_no_longer_')"
+        :aria-label="$t('agents.fix_invalid_link')"
         @click="emit('repair')"
       >
-        <AppIcon name="unlink" :size="12" /> <span class="ag-action-label">修复无效链接</span>
+        <AppIcon name="unlink" :size="12" /> <span class="ag-action-label">{{ $t("agents.fix_invalid_link") }}</span>
       </button>
       <button
         class="btn sm ag-wide-action"
         type="button"
-        data-tip="重新扫描该 Agent 目录并刷新技能状态"
-        aria-label="刷新"
+        :data-tip="$t('agents.rescan_the_agent_directory_and_refresh_the_skill_status')"
+        :aria-label="$t('agents.refresh')"
         @click="emit('refresh')"
       >
-        <AppIcon name="refresh" :size="12" /> <span class="ag-action-label">刷新</span>
+        <AppIcon name="refresh" :size="12" /> <span class="ag-action-label">{{ $t("agents.refresh") }}</span>
       </button>
       <div ref="moreRef" class="ag-more">
         <button
           class="btn sm icon-only"
           type="button"
           :aria-expanded="moreOpen"
-          data-tip="更多 Agent 操作"
-          aria-label="更多 Agent 操作"
+          :data-tip="$t('agents.more_agent_actions')"
+          :aria-label="$t('agents.more_agent_actions')"
           @click.stop="moreOpen = !moreOpen"
         >
           <AppIcon name="more" :size="16" />
         </button>
         <div v-if="moreOpen" class="ag-more-menu" role="menu">
           <button type="button" role="menuitem" @click="run(() => emit('edit'))">
-            <AppIcon name="settings" :size="12" /> 编辑 Agent
+            <AppIcon name="settings" :size="12" /> {{ $t("agents.edit_agent") }}
           </button>
           <button type="button" role="menuitem" :disabled="!deleteCount || bulkBusy" @click="run(() => emit('removeSelected'))">
-            <AppIcon name="trash" :size="12" /> 删除所选
+            <AppIcon name="trash" :size="12" /> {{ $t("agents.delete_selected") }}
           </button>
           <button type="button" role="menuitem" :disabled="!exportCount" @click="run(() => emit('exportSelected'))">
-            <AppIcon name="download" :size="12" /> 导出选中
+            <AppIcon name="download" :size="12" /> {{ $t("agents.export_selected") }}
           </button>
           <button type="button" role="menuitem" @click="run(() => emit('repair'))">
-            <AppIcon name="unlink" :size="12" /> 修复无效链接
+            <AppIcon name="unlink" :size="12" /> {{ $t("agents.fix_invalid_link") }}
           </button>
           <button type="button" role="menuitem" @click="run(() => emit('refresh'))">
-            <AppIcon name="refresh" :size="12" /> 刷新
+            <AppIcon name="refresh" :size="12" /> {{ $t("agents.refresh") }}
           </button>
         </div>
       </div>
       <button
         class="btn sm primary ag-add-skill"
         type="button"
-        data-tip="从技能库选择技能加入当前 Agent"
-        aria-label="添加技能"
+        :data-tip="$t('agents.choose_skills_from_the_vault_to_add_to_the_current_agent')"
+        :aria-label="$t('agents.add_skills')"
         @click="emit('addSkill')"
       >
-        <AppIcon name="plus" :size="12" /> <span class="ag-action-label">添加技能</span>
+        <AppIcon name="plus" :size="12" /> <span class="ag-action-label">{{ $t("agents.add_skills") }}</span>
       </button>
     </div>
   </div>

@@ -12,7 +12,8 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 
 import AppIcon from "@/components/AppIcon.vue";
-import { FEED_SORT_OPTIONS, type FeedSort } from "@/lib/feed-sort";
+import { t } from "@/i18n";
+import { feedSortOptions, type FeedSort } from "@/lib/feed-sort";
 
 const props = withDefaults(
   defineProps<{
@@ -20,7 +21,7 @@ const props = withDefaults(
     sort: FeedSort;
     placeholder?: string;
   }>(),
-  { placeholder: "搜索名称、说明或标签…" },
+  { placeholder: "" },
 );
 
 const emit = defineEmits<{
@@ -28,10 +29,10 @@ const emit = defineEmits<{
   (event: "update:sort", value: FeedSort): void;
 }>();
 
+const sortOptions = computed(feedSortOptions);
+const placeholderText = computed(() => props.placeholder || t("market.feed_search_placeholder"));
 const sortLabel = computed(
-  () =>
-    FEED_SORT_OPTIONS.find((option) => option.value === props.sort)?.label ??
-    FEED_SORT_OPTIONS[0].label,
+  () => sortOptions.value.find((option) => option.value === props.sort)?.label ?? sortOptions.value[0].label,
 );
 
 const onQuery = (event: Event) => {
@@ -149,8 +150,8 @@ onBeforeUnmount(() => {
         type="text"
         autocomplete="off"
         :value="query"
-        :placeholder="placeholder"
-        :aria-label="placeholder"
+        :placeholder="placeholderText"
+        :aria-label="placeholderText"
         @input="onQuery"
         @keydown.esc="emit('update:query', '')"
       />
@@ -158,15 +159,15 @@ onBeforeUnmount(() => {
         v-if="query"
         class="feed-clear"
         type="button"
-        data-tip="清空搜索"
-        aria-label="清空搜索"
+        :data-tip="$t('market.clear_search')"
+        :aria-label="$t('market.clear_search')"
         @click="emit('update:query', '')"
       >
         <AppIcon name="x" :size="12" />
       </button>
     </label>
 
-    <div class="feed-sort" data-tip="排序方式">
+    <div class="feed-sort" :data-tip="$t('market.sort_by')">
       <button
         ref="triggerEl"
         class="btn sm feed-sort-btn"
@@ -187,12 +188,12 @@ onBeforeUnmount(() => {
           ref="menuEl"
           class="feed-sort-menu"
           role="listbox"
-          aria-label="排序方式"
+          :aria-label="$t('market.sort_by')"
           :style="menuStyle"
           @keydown="onMenuKeydown"
         >
           <button
-            v-for="option in FEED_SORT_OPTIONS"
+            v-for="option in sortOptions"
             :key="option.value"
             class="feed-sort-item"
             :class="{ 'is-active': option.value === sort }"

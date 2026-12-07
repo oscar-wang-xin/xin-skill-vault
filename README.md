@@ -180,7 +180,7 @@
 - 技巧：从远程清单读取精选提示词，卡片按分类分组，分类页签跟随清单顺序；同一分类只有一个时不显示页签。工具栏支持搜索与排序，规则与资源推荐页一致。
 - 技巧卡片可「复制提示词」到剪贴板，或「加入我的」写成一条正式提示词，目标分类不存在会自动创建。
 - 技巧明细弹窗展示完整正文、说明与预览图；预览图点击可放大，放大层只覆盖弹窗区域。
-- 清单地址在「设置 → 市场源」中配置，留空使用内置清单，填 `off` 关闭技巧页签。每次打开都会询问源站是否更新，内容未变时只产生一次极小的条件请求，文件变化才会重新下载。
+- 清单地址由官方构建内置；从源码构建时，在 `~/.xin-skill-vault/config.json` 的 `recommendUrl` / `promptTipsUrl` 填写。每次打开都会询问源站是否更新，内容未变时只产生一次极小的条件请求，文件变化才会重新下载。
 
 ### 更新提示
 
@@ -190,16 +190,19 @@
 
 ## 安装
 
-本次 v0.4.0 提供 Windows x64 构建。
+本次 v0.5.0 提供 Windows、macOS 与 Linux 构建。
 
 从 [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases) 下载安装包：
 
 | 平台 | 安装包 | 说明 |
 |:---|:---|:---|
-| Windows x64 | `xinskillvault-0.4.0-system-setup.exe` | 系统级安装，需要管理员权限 |
-| Windows x64 | `xinskillvault-0.4.0-user-setup.exe` | 当前用户安装，无需管理员权限 |
+| Windows x64 | `xinskillvault-0.5.0-system-setup.exe` | 系统级安装，需要管理员权限 |
+| Windows x64 | `xinskillvault-0.5.0-user-setup.exe` | 当前用户安装，无需管理员权限 |
+| macOS arm64 | `xinskillvault-0.5.0-macos-arm64.zip` | 未签名，首次启动可能需要 `xattr -dr com.apple.quarantine` |
+| macOS x64 | `xinskillvault-0.5.0-macos-amd64.zip` | 未签名 |
+| Linux x64 | `xinskillvault-0.5.0-linux-amd64.deb` / `.tar.gz` | 需要 GTK4 与 WebKitGTK 6.0 |
 
-系统要求：Windows 10/11 x64。首次启动会创建应用数据目录，但不会创建或改写 `~/.xin/skills` 里已有的技能。
+系统要求：Windows 10/11 x64；macOS 12+；Linux 需 GTK4 与 WebKitGTK 6.0。首次启动会创建应用数据目录，但不会创建或改写 `~/.xin/skills` 里已有的技能。
 
 ## 快速开始
 
@@ -216,7 +219,7 @@
 | 路径 | 内容 |
 |:---|:---|
 | `~/.xin/skills` | 技能本体；停用技能位于 `.disabled/` |
-| `~/.xin/prompts` | 提示词根目录，可在设置中修改 |
+| `~/.xin/prompts` | 提示词目录，可在设置中修改 |
 | `~/.xin-skill-vault/` | 配置、SQLite 索引、缓存、日志、回收站和快照 |
 
 `~/.xin/skills` 是用户的技能资产。启动和扫描只读；只有用户显式执行导入、更新、分发、停用时才会写入。
@@ -312,7 +315,7 @@ docs/                    架构、开发与发布文档
 - [技巧清单格式](docs/prompt-tips.md)
 - [更新源格式](docs/update-sources.md)
 - [变更记录](CHANGELOG.md)
-- [v0.4.0 发布说明](docs/releases/v0.4.0.md)
+- [v0.5.0 发布说明](docs/releases/v0.5.0.md)
 - [历史版本发布说明](docs/releases/v0.2.5.md)
 - [安全策略](SECURITY.md)
 

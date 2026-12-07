@@ -42,18 +42,18 @@ const matrix = computed(() => {
       class="agent-slot"
       :class="{ off: !item.assigned }"
       :disabled="!skill.enabled && !item.assigned"
-      :title="item.assigned ? `${item.name} · 点击移除` : skill.enabled ? `${item.name} · 点击分发` : '技能已禁用，先启用再分发'"
+      :title="item.assigned ? $t('library.agent_click_remove', { name: item.name }) : skill.enabled ? $t('library.agent_click_add', { name: item.name }) : $t('library.skill_disabled_hint')"
       type="button"
       @click.stop="emit('toggle', item.id)"
     ><AgentGlyph :icon="item.icon" :short="item.short" :color="item.color" :size="17" /></button>
-    <span v-if="!matrix.length" class="muted grid-note">未探测到 Agent</span>
+    <span v-if="!matrix.length" class="muted grid-note">{{ $t("library.agent_not_detected") }}</span>
     <button
       v-if="props.agents.length > (props.limit ?? 6)"
       class="agent-add"
       type="button"
       :disabled="!skill.enabled"
-      :data-tip="skill.enabled ? `查看全部 ${props.agents.length} 个 Agent` : '技能已禁用，先启用再分发'"
-      :aria-label="skill.enabled ? `查看全部 ${props.agents.length} 个 Agent` : '技能已禁用，先启用再分发'"
+      :data-tip="skill.enabled ? $t('library.view_all_agents', { count: props.agents.length }) : $t('library.skill_disabled_hint')"
+      :aria-label="skill.enabled ? $t('library.view_all_agents', { count: props.agents.length }) : $t('library.skill_disabled_hint')"
       @click.stop="skill.enabled && emit('open')"
     >+{{ props.agents.length - (props.limit ?? 6) }}</button>
     <button
@@ -61,8 +61,8 @@ const matrix = computed(() => {
       class="agent-add"
       type="button"
       :disabled="!skill.enabled"
-      :data-tip="skill.enabled ? '选择分发目标' : '技能已禁用，先启用再分发'"
-      :aria-label="skill.enabled ? '选择分发目标' : '技能已禁用，先启用再分发'"
+      :data-tip="skill.enabled ? $t('library.choose_target') : $t('library.skill_disabled_hint')"
+      :aria-label="skill.enabled ? $t('library.choose_target') : $t('library.skill_disabled_hint')"
       @click.stop="skill.enabled && emit('open')"
     >+</button>
   </div>

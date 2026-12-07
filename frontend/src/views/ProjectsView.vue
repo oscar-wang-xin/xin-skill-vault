@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { confirmAction } from "@/lib/confirm";
 import { beginBatchProgress, finishBatchProgress, updateBatchProgress } from "@/lib/batch-progress";
 
+import { t } from "@/i18n";
 import AppIcon from "@/components/AppIcon.vue";
 import AgentGlyph from "@/components/AgentGlyph.vue";
 import EmptyState from "@/components/EmptyState.vue";
@@ -125,7 +126,7 @@ const agentsForSkill = (pid: string, sid: string): string[] => {
 };
 
 const modeLabel = (sid: string): string =>
-  pModes.value[current.value.id]?.[sid] === "copy" ? "复制" : "链接";
+  pModes.value[current.value.id]?.[sid] === "copy" ? t("projects.mode_copy") : t("projects.mode_link");
 
 const distributeProjectSkills = async (ids: string[]) => {
   if (!ids.length) return;
@@ -137,7 +138,7 @@ const distributeProjectSkills = async (ids: string[]) => {
   );
   const errors = result?.errors ?? [];
   if (errors.length > 0) {
-    ui.toast(`项目分发有 ${errors.length} 个失败：${errors[0]?.message ?? "未知错误"}`, "warn");
+    ui.toast(t("projects.toast_distribute_failed", { count: errors.length, error: errors[0]?.message ?? "" }), "warn");
   }
 };
 
@@ -172,19 +173,19 @@ const syncReport = ref<SyncReportRow[]>([]);
 const syncReportOpen = ref(false);
 const checkProjectCopies = async () => {
   if (!skills.value.length) {
-    ui.toast("项目里还没有技能", "warn");
+    ui.toast(t("projects.toast_empty"), "warn");
     return;
   }
   checkingCopies.value = true;
   const diffs = await vault.compareProjectSkills(current.value.id);
   checkingCopies.value = false;
   if (!diffs) {
-    ui.toast(`检查失败：${serviceErrorText("后端不可用")}`, "warn");
+    ui.toast(t("projects.toast_check_failed", { error: serviceErrorText(t("projects.backend_unavailable")) }), "warn");
     return;
   }
   const newer = diffs.filter((item) => item.status === "project-newer").length;
   const missing = diffs.filter((item) => item.status === "missing" || item.status === "invalid").length;
-  ui.toast(`检查 ${diffs.length} 个技能：项目里的版本较新 ${newer}，缺失/读不了 ${missing}`, newer || missing ? "warn" : "ok");
+  ui.toast(t("projects.toast_check_result", { count: diffs.length, newer, missing }), newer || missing ? "warn" : "ok");
   if (newer) {
     const first = diffs.find((item) => item.status === "project-newer");
     const skill = first ? skills.value.find((item) => item.id === first.skillId) : undefined;
@@ -197,14 +198,14 @@ const runProjectSyncItems = async (actionable: ProjectSkillDiffDTO[]) => {
   let ok = 0;
   let failed = 0;
   const report: SyncReportRow[] = [];
-  beginBatchProgress("同步项目技能", actionable.length, "准备同步…");
+  beginBatchProgress(t("projects.batch_sync_title"), actionable.length, t("projects.batch_prepare"));
   try {
     for (const [index, item] of actionable.entries()) {
-      updateBatchProgress(index, `正在同步 ${item.slug}`);
+      updateBatchProgress(index, t("projects.batch_syncing", { slug: item.slug }));
       const skill = skills.value.find((candidate) => candidate.id === item.skillId);
       if (!skill) {
         failed++;
-        report.push({ name: item.slug, agent: agentName(item.agentId), direction: "未知方向", ok: false, message: "技能库里找不到这个技能", skillId: item.skillId, agentId: item.agentId, status: item.status, slug: item.slug });
+        report.push({ name: item.slug, agent: agentName(item.agentId), direction: t("projects.direction_unknown"), ok: false, message: t("projects.err_missing"), skillId: item.skillId, agentId: item.agentId, status: item.status, slug: item.slug });
         updateBatchProgress(index + 1);
         continue;
       }
@@ -215,9 +216,9 @@ const runProjectSyncItems = async (actionable: ProjectSkillDiffDTO[]) => {
         report.push({
           name: skill.name,
           agent: agentName(item.agentId),
-          direction: "项目 → 技能库",
+          direction: t("projects.direction_pull"),
           ok: !!result,
-          message: result ? "" : serviceErrorText("项目里的版本没有同步成功"),
+          message: result ? "" : serviceErrorText(t("projects.err_pull")),
           skillId: item.skillId,
           agentId: item.agentId,
           status: item.status,
@@ -231,9 +232,9 @@ const runProjectSyncItems = async (actionable: ProjectSkillDiffDTO[]) => {
         report.push({
           name: skill.name,
           agent: agentName(item.agentId),
-          direction: "技能库 → 项目",
+          direction: t("projects.direction_push"),
           ok: success,
-          message: success ? "" : result?.errors?.[0]?.message ?? serviceErrorText("项目分发没有成功"),
+          message: success ? "" : result?.errors?.[0]?.message ?? serviceErrorText(t("projects.err_push")),
           skillId: item.skillId,
           agentId: item.agentId,
           status: item.status,
@@ -244,7 +245,7 @@ const runProjectSyncItems = async (actionable: ProjectSkillDiffDTO[]) => {
     }
     syncReport.value = report;
     syncReportOpen.value = true;
-    ui.toast(`同步完成：成功 ${ok} 个，失败 ${failed} 个`, failed ? "warn" : "ok");
+    ui.toast(t("projects.toast_sync_done", { ok, failed }), failed ? "warn" : "ok");
   } finally {
     checkingCopies.value = false;
     finishBatchProgress();
@@ -254,22 +255,22 @@ const runProjectSyncItems = async (actionable: ProjectSkillDiffDTO[]) => {
 const syncAllProjectCopies = async () => {
   if (checkingCopies.value) return;
   if (!skills.value.length) {
-    ui.toast("项目里还没有技能", "warn");
+    ui.toast(t("projects.toast_empty"), "warn");
     return;
   }
   const diffs = await vault.compareProjectSkills(current.value.id);
   if (!diffs) {
-    ui.toast(`检查失败：${serviceErrorText("后端不可用")}`, "warn");
+    ui.toast(t("projects.toast_check_failed", { error: serviceErrorText(t("projects.backend_unavailable")) }), "warn");
     return;
   }
   const actionable = diffs.filter((item) => item.status === "project-newer" || item.status === "library-newer" || item.status === "missing");
   if (!actionable.length) {
-    ui.toast("所有技能都一致，没有需要同步的内容", "info");
+    ui.toast(t("projects.toast_all_same"), "info");
     return;
   }
-  if (!(await confirmAction(`同步 ${actionable.length} 个技能？项目里的版本较新时会更新技能库，技能库较新时会更新项目。`, {
-    title: "同步项目技能",
-    confirmText: "同步",
+  if (!(await confirmAction(t("projects.confirm_sync", { count: actionable.length }), {
+    title: t("projects.batch_sync_title"),
+    confirmText: t("projects.confirm_sync_action"),
   }))) return;
   await runProjectSyncItems(actionable);
 };
@@ -290,7 +291,7 @@ const retryProjectSync = async () => {
 const openProjectSync = async (s: Skill) => {
   const agents = agentsForSkill(current.value.id, s.id);
   if (!agents.length) {
-    ui.toast("项目还没有配置 Agent，无法同步", "warn");
+    ui.toast(t("projects.toast_no_agents"), "warn");
     return;
   }
   syncSkill.value = s;
@@ -309,9 +310,9 @@ const closeSync = () => {
 
 const applySync = async (direction: "pull" | "push") => {
   if (!syncSkill.value || !syncAgent.value) return;
-  if (direction === "pull" && !(await confirmAction(`用项目里的「${syncSkill.value.name}」覆盖技能库里的版本？旧副本会进入回收站。`, {
-    title: "覆盖技能库版本",
-    confirmText: "覆盖",
+  if (direction === "pull" && !(await confirmAction(t("projects.confirm_pull", { name: syncSkill.value.name }), {
+    title: t("projects.confirm_pull_title"),
+    confirmText: t("projects.confirm_pull_action"),
     tone: "danger",
   }))) return;
   syncBusy.value = true;
@@ -324,10 +325,10 @@ const applySync = async (direction: "pull" | "push") => {
     });
     syncBusy.value = false;
     if (!result) {
-      ui.toast(serviceErrorText("同步失败：项目目录不可读、技能为市场安装或后端不可用"), "warn");
+      ui.toast(serviceErrorText(t("projects.err_sync")), "warn");
       return;
     }
-    ui.toast(`已从项目同步回仓库：${syncSkill.value.name}`, "ok");
+    ui.toast(t("projects.toast_pulled", { name: syncSkill.value.name }), "ok");
   } else {
     const result = await vault.distributeProject(
       current.value.id,
@@ -336,10 +337,10 @@ const applySync = async (direction: "pull" | "push") => {
     );
     syncBusy.value = false;
     if (!result || result.errors?.length) {
-      ui.toast(`分发失败：${result?.errors?.[0]?.message ?? serviceErrorText("后端不可用")}`, "warn");
+      ui.toast(t("projects.toast_push_failed", { error: result?.errors?.[0]?.message ?? serviceErrorText(t("projects.backend_unavailable")) }), "warn");
       return;
     }
-    ui.toast(`已把技能库里的版本分发到项目：${syncSkill.value.name}`, "ok");
+    ui.toast(t("projects.toast_pushed", { name: syncSkill.value.name }), "ok");
   }
   closeSync();
 };
@@ -360,7 +361,7 @@ const dropSkill = async (pid: string, sid: string) => {
   if (!project) return;
   const ids = (project.skills ?? []).filter((id) => id !== sid);
   if (!(await vault.saveProjectSkills(pid, ids, pModes.value[pid] ?? {}, agentsWithout(pid, sid)))) {
-    ui.toast("保存项目技能失败", "warn");
+    ui.toast(t("projects.toast_save_failed"), "warn");
   }
 };
 
@@ -370,35 +371,35 @@ const openProject = (p: ProjectRec) => {
   if (p.id === projectId.value) return;
   projectId.value = p.id;
   checked.value = [];
-  ui.toast(`已打开项目 ${p.name}`, "info");
+  ui.toast(t("projects.toast_opened", { name: p.name }), "info");
 };
 
 const toggleCheck = (s: Skill) => {
   if (isChecked(s.id)) {
     checked.value = checked.value.filter((id) => id !== s.id);
-    ui.toast(`已取消选择 ${s.name}`, "info");
+    ui.toast(t("projects.toast_unselected", { name: s.name }), "info");
     return;
   }
   checked.value = [...checked.value, s.id];
-  ui.toast(`已选择 ${s.name}`, "info");
+  ui.toast(t("projects.toast_selected", { name: s.name }), "info");
 };
 
 const checkAll = () => {
   checked.value = skills.value.map((s) => s.id);
-  ui.toast(`已全选 ${current.value.name} 的 ${checked.value.length} 个技能`, "info");
+  ui.toast(t("projects.toast_all_selected", { project: current.value.name, count: checked.value.length }), "info");
 };
 
 const checkNone = () => {
   if (!checked.value.length) return;
   checked.value = [];
-  ui.toast("已清空选择", "info");
+  ui.toast(t("projects.toast_selection_cleared"), "info");
 };
 
 const removeSkill = async (s: Skill) => {
   await dropSkill(current.value.id, s.id);
   await removeProjectSkills([s.id]);
   checked.value = checked.value.filter((id) => id !== s.id);
-  ui.toast(`已从 ${current.value.name} 移除 ${s.name}`, "warn");
+  ui.toast(t("projects.toast_skill_removed", { project: current.value.name, name: s.name }), "warn");
 };
 
 const batchRemove = async () => {
@@ -406,16 +407,16 @@ const batchRemove = async () => {
   const total = selectedCount.value;
   const remove = new Set(checked.value);
   const ids = (current.value.skills ?? []).filter((id) => !remove.has(id));
-  beginBatchProgress("批量移除项目技能", total, "更新项目技能…");
+  beginBatchProgress(t("projects.batch_remove_title"), total, t("projects.batch_remove_update"));
   try {
     if (!(await vault.saveProjectSkills(current.value.id, ids, pModes.value[current.value.id] ?? {}, agentsExcept(current.value.id, remove)))) {
-      ui.toast("保存项目技能失败", "warn");
+      ui.toast(t("projects.toast_save_failed"), "warn");
       return;
     }
-    updateBatchProgress(total, "移除项目分发…");
+    updateBatchProgress(total, t("projects.batch_remove_dist"));
     await removeProjectSkills([...checked.value]);
     checked.value = [];
-    ui.toast(`已从 ${current.value.name} 批量移除 ${total} 个技能`, "warn");
+    ui.toast(t("projects.toast_batch_removed", { project: current.value.name, count: total }), "warn");
   } finally {
     finishBatchProgress();
   }
@@ -493,7 +494,7 @@ const openCreate = () => {
 const browseDir = async () => {
   const selected = await pickDirectory();
   if (selected === null) {
-    ui.toast(previewMode ? "浏览器预览无法打开系统目录选择器，可手动输入路径" : `无法打开目录选择器：${serviceErrorText("请检查目录权限")}`, previewMode ? "info" : "warn");
+    ui.toast(previewMode ? t("projects.preview_picker") : t("projects.picker_failed", { error: serviceErrorText(t("projects.check_permissions")) }), previewMode ? "info" : "warn");
     return;
   }
   if (selected) draftPath.value = selected;
@@ -503,15 +504,15 @@ const submitCreate = async () => {
   const name = draftName.value.trim();
   const path = draftPath.value.trim();
   if (!name) {
-    ui.toast("请填写项目名称", "warn");
+    ui.toast(t("projects.toast_name_required"), "warn");
     return;
   }
   if (!path) {
-    ui.toast("请填写项目目录", "warn");
+    ui.toast(t("projects.toast_dir_required"), "warn");
     return;
   }
   if (projects.value.some((p) => p.name === name)) {
-    ui.toast(`项目 ${name} 已存在，换一个名字`, "warn");
+    ui.toast(t("projects.toast_exists", { name }), "warn");
     return;
   }
   const created = await vault.createProject(name, path, pickedAgents.value);
@@ -523,12 +524,12 @@ const submitCreate = async () => {
     vault.projectModes[id] = {};
     projectId.value = id;
   } else {
-    ui.toast("新建项目失败，请检查名称或路径", "warn");
+    ui.toast(t("projects.toast_create_failed"), "warn");
     return;
   }
   checked.value = [];
   closeModal();
-  ui.toast(`已新建项目 ${name}`, "ok");
+  ui.toast(t("projects.toast_created", { name }), "ok");
 };
 
 const openRename = () => {
@@ -539,7 +540,7 @@ const openRename = () => {
 const submitRename = async () => {
   const name = renameDraft.value.trim();
   if (!name) {
-    ui.toast("项目名称不能为空", "warn");
+    ui.toast(t("projects.toast_rename_empty"), "warn");
     return;
   }
   const ok = await vault.renameProject(current.value.id, name);
@@ -547,11 +548,11 @@ const submitRename = async () => {
     const target = vault.projects.find((p) => p.id === current.value.id);
     if (target) target.name = name;
   } else if (!ok) {
-    ui.toast("重命名失败，名称可能已存在", "warn");
+    ui.toast(t("projects.toast_rename_failed"), "warn");
     return;
   }
   closeModal();
-  ui.toast(`已重命名为 ${name}`, "ok");
+  ui.toast(t("projects.toast_renamed", { name }), "ok");
 };
 
 const openDelete = () => {
@@ -562,7 +563,7 @@ const confirmDelete = async () => {
   const target = current.value;
   const ok = await vault.deleteProject(target.id);
   if (!ok && vault.backendLoaded) {
-    ui.toast("删除项目失败", "warn");
+    ui.toast(t("projects.toast_delete_failed"), "warn");
     return;
   }
   if (!ok) {
@@ -573,7 +574,7 @@ const confirmDelete = async () => {
   projectId.value = vault.projects[0]?.id ?? "";
   checked.value = [];
   closeModal();
-  ui.toast(`已移除项目 ${target.name}（磁盘文件保留）`, "warn");
+  ui.toast(t("projects.toast_removed", { name: target.name }), "warn");
 };
 
 const openProjectAgents = () => {
@@ -586,7 +587,7 @@ const submitProjectAgents = async () => {
   const picked = [...pickedAgents.value];
   const ok = await vault.saveProjectAgents(pid, picked);
   if (!ok && vault.backendLoaded) {
-    ui.toast("保存项目 Agent 失败", "warn");
+    ui.toast(t("projects.toast_agents_save_failed"), "warn");
     return;
   }
   if (!ok) {
@@ -594,7 +595,7 @@ const submitProjectAgents = async () => {
     if (target) target.agents = picked;
   }
   closeModal();
-  ui.toast(`已为 ${current.value.name} 接入 ${picked.length} 个 Agent`, "ok");
+  ui.toast(t("projects.toast_agents_connected", { project: current.value.name, count: picked.length }), "ok");
 };
 
 const addableSkills = computed<Skill[]>(() => {
@@ -607,7 +608,7 @@ const addableSkills = computed<Skill[]>(() => {
 
 const openAddSkill = () => {
   if (!current.value.agents.length) {
-    ui.toast("先为项目接入一个 Agent 目录，再挑选技能", "warn");
+    ui.toast(t("projects.toast_connect_first"), "warn");
     openProjectAgents();
     return;
   }
@@ -619,11 +620,11 @@ const openAddSkill = () => {
 
 const submitAddSkill = async () => {
   if (!pickedSkills.value.length) {
-    ui.toast("先选择要添加的技能", "warn");
+    ui.toast(t("projects.toast_pick_skills"), "warn");
     return;
   }
   if (!pickedAgents.value.length) {
-    ui.toast("至少选择一个支持该技能的 Agent", "warn");
+    ui.toast(t("projects.toast_pick_agents"), "warn");
     return;
   }
   const ids = new Set(current.value.skills ?? []);
@@ -634,11 +635,11 @@ const submitAddSkill = async () => {
   }
   for (const skillId of pickedSkills.value) nextRelations[skillId] = [...pickedAgents.value];
   if (!(await vault.saveProjectSkills(current.value.id, [...ids], pModes.value[current.value.id] ?? {}, nextRelations))) {
-    ui.toast("保存项目技能失败", "warn");
+    ui.toast(t("projects.toast_save_failed"), "warn");
     return;
   }
   await distributeProjectSkills([...pickedSkills.value]);
-  ui.toast(`已添加 ${pickedSkills.value.length} 个技能到 ${current.value.name}`, "ok");
+  ui.toast(t("projects.toast_added", { count: pickedSkills.value.length, name: current.value.name }), "ok");
   pickedSkills.value = [];
   closeModal();
 };
@@ -662,13 +663,13 @@ const submitSkillAgents = async () => {
     }
   }
   if (!(await vault.saveProjectSkills(current.value.id, [...ids], pModes.value[current.value.id] ?? {}, nextRelations))) {
-    ui.toast("保存项目技能失败", "warn");
+    ui.toast(t("projects.toast_save_failed"), "warn");
     return;
   }
   if (pickedAgents.value.length) await distributeProjectSkills([activeSkillId.value]);
   else await removeProjectSkills([activeSkillId.value]);
   closeModal();
-  ui.toast(`已更新该技能支持的 Agent（${pickedAgents.value.length} 个）`, "ok");
+  ui.toast(t("projects.toast_agents_updated", { count: pickedAgents.value.length }), "ok");
 };
 
 const onKey = (e: KeyboardEvent) => {
@@ -685,10 +686,10 @@ onBeforeUnmount(() => {
 <template>
   <div class="view">
     <ViewHead>
-      {{ projects.length }} 个项目 · 每个项目单独挑选技能，并指定它给哪些 Agent 使用
+      {{ $t("projects.count", { count: projects.length }) }}
       <template #actions>
-        <button class="btn primary" type="button" data-tip="为项目目录单独挑选要用的技能" @click="openCreate">
-          <AppIcon name="plus" :size="15" /> 新建项目
+        <button class="btn primary" type="button" :data-tip="$t('projects.tip_new')" @click="openCreate">
+          <AppIcon name="plus" :size="15" /> {{ $t("projects.new") }}
         </button>
       </template>
     </ViewHead>
@@ -699,7 +700,7 @@ onBeforeUnmount(() => {
       variant="panes"
       :count="5"
       class="project-boot"
-      label="正在载入项目"
+      :label="$t('projects.loading')"
     />
 
     <!-- 还没有项目 -->
@@ -707,18 +708,18 @@ onBeforeUnmount(() => {
       v-else-if="!projects.length"
       class="empty-tall"
       icon="groups"
-      title="还没有项目"
-      desc="新建一个项目，把它的目录接进来，就能按项目挑选 skill。"
+      :title="$t('projects.empty_title')"
+      :desc="$t('projects.empty_desc')"
     >
       <button class="btn sm primary empty-action" type="button" @click="openCreate">
-        <AppIcon name="plus" :size="12" /> 新建项目
+        <AppIcon name="plus" :size="12" /> {{ $t("projects.new") }}
       </button>
     </EmptyState>
 
     <div v-else class="project-body">
       <div class="project-layout" :style="{ '--project-side-w': `${sideW}px` }">
         <aside class="project-side">
-          <div class="project-side-label">项目</div>
+          <div class="project-side-label">{{ $t("projects.side") }}</div>
           <button
             v-for="p in projects"
             :key="p.id"
@@ -739,7 +740,7 @@ onBeforeUnmount(() => {
 
         <div
           class="project-resizer"
-          data-tip="拖动调整左侧宽度，双击复位"
+          :data-tip="$t('projects.resize')"
           @pointerdown.prevent="startResize"
           @dblclick="resetSide"
         ></div>
@@ -750,7 +751,7 @@ onBeforeUnmount(() => {
             <div class="pj-title">
               <h2>
                 {{ current.name }}
-                <button class="icon-btn sm" type="button" data-tip="重命名项目" @click="openRename" aria-label="重命名项目">
+                <button class="icon-btn sm" type="button" :data-tip="$t('projects.rename')" @click="openRename" :aria-label="$t('projects.rename')">
                   <AppIcon name="note" :size="13" />
                 </button>
               </h2>
@@ -761,61 +762,61 @@ onBeforeUnmount(() => {
                 class="btn sm"
                 type="button"
                 :disabled="checkingCopies || !skills.length"
-                data-tip="检查项目里的技能和技能库是否一致"
+                :data-tip="$t('projects.tip_check')"
                 @click="checkProjectCopies"
               >
-                <AppIcon name="refresh" :size="12" /> {{ checkingCopies ? "检查中…" : "检查差异" }}
+                <AppIcon name="refresh" :size="12" /> {{ checkingCopies ? $t("projects.checking") : $t("projects.check_diff") }}
               </button>
               <button
                 class="btn sm"
                 type="button"
                 :disabled="checkingCopies || !skills.length"
-                data-tip="一次处理所有有差异的技能"
+                :data-tip="$t('projects.tip_sync_all')"
                 @click="syncAllProjectCopies"
               >
-                <AppIcon name="distribute" :size="12" /> 全部同步
+                <AppIcon name="distribute" :size="12" /> {{ $t("projects.sync_all") }}
               </button>
               <button
                 class="btn sm"
                 type="button"
-                data-tip="选择这个项目接入哪些 Agent 目录"
+                :data-tip="$t('projects.tip_agents')"
                 @click="openProjectAgents"
               >
-                <AppIcon name="plug" :size="12" /> 配置 Agent
+                <AppIcon name="plug" :size="12" /> {{ $t("projects.config_agents") }}
               </button>
-              <button class="btn sm" type="button" data-tip="只从列表移除，不删除目录" @click="openDelete">
-                <AppIcon name="trash" :size="12" /> 移除
+              <button class="btn sm" type="button" :data-tip="$t('projects.tip_remove')" @click="openDelete">
+                <AppIcon name="trash" :size="12" /> {{ $t("projects.remove") }}
               </button>
               <button
                 class="btn primary add-skill-cta"
                 type="button"
                 :disabled="!current.agents.length"
-                :data-tip="current.agents.length ? '挑选技能，并选择它在这个项目里支持哪些 Agent' : '先配置 Agent 才能添加技能'"
+                :data-tip="current.agents.length ? $t('projects.tip_add_skill') : $t('projects.tip_add_skill_disabled')"
                 @click="openAddSkill"
               >
-                <AppIcon name="plus" :size="14" /> 添加技能
+                <AppIcon name="plus" :size="14" /> {{ $t("projects.add_skill") }}
               </button>
             </div>
           </div>
 
           <div class="pj-bar">
-            <span>{{ skills.length }} 个技能</span>
+            <span>{{ $t("projects.skill_count", { count: skills.length }) }}</span>
             <span class="muted">·</span>
-            <span>创建于 {{ current.created || '—' }}</span>
+            <span>{{ $t("projects.created", { date: current.created || '—' }) }}</span>
             <div class="grow"></div>
-            <span class="pj-selected">{{ selectedCount ? `已选 ${selectedCount}` : '' }}</span>
-            <button class="chip ghost-chip" type="button" data-tip="全选当前项目的技能" @click="checkAll">
-              全选
+            <span class="pj-selected">{{ selectedCount ? $t("projects.selected", { count: selectedCount }) : "" }}</span>
+            <button class="chip ghost-chip" type="button" :data-tip="$t('projects.tip_select_all')" @click="checkAll">
+              {{ $t("projects.select_all") }}
             </button>
-            <button class="chip ghost-chip" type="button" data-tip="清空选择" @click="checkNone">全不选</button>
+            <button class="chip ghost-chip" type="button" :data-tip="$t('projects.tip_select_none')" @click="checkNone">{{ $t("projects.select_none") }}</button>
             <button
               class="btn sm"
               type="button"
               :disabled="!selectedCount"
-              data-tip="从项目中批量移除选中的技能"
+              :data-tip="$t('projects.tip_batch_remove')"
               @click="batchRemove"
             >
-              <AppIcon name="trash" :size="12" /> 批量移除
+              <AppIcon name="trash" :size="12" /> {{ $t("projects.batch_remove") }}
             </button>
             <template v-if="current.agents.length">
               <span v-for="aid in current.agents" :key="aid" class="pa-chip">
@@ -823,7 +824,7 @@ onBeforeUnmount(() => {
                 {{ agentName(aid) }}<i>{{ (pSkills[current.id]?.[aid] || []).length }}</i>
               </span>
             </template>
-            <span v-else class="muted pj-empty-note">未接入 Agent</span>
+            <span v-else class="muted pj-empty-note">{{ $t("projects.no_agents") }}</span>
           </div>
 
           <div v-if="skills.length" class="pj-list">
@@ -831,17 +832,17 @@ onBeforeUnmount(() => {
               <div class="pj-row pj-row-head">
                 <span>#</span>
                 <span></span>
-                <span>技能</span>
-                <span>方式</span>
+                <span>{{ $t("projects.col_skill") }}</span>
+                <span>{{ $t("projects.col_mode") }}</span>
                 <span>Agent</span>
-                <span>操作</span>
+                <span>{{ $t("projects.col_actions") }}</span>
               </div>
               <div
                 v-for="(s, i) in skills"
                 :key="s.id"
                 class="pj-row"
                 :class="{ checked: isChecked(s.id) }"
-                data-tip="查看技能详情"
+                :data-tip="$t('projects.tip_view')"
                 @click="openDetail(s)"
               >
                 <span class="pj-idx">{{ i + 1 }}</span>
@@ -849,9 +850,9 @@ onBeforeUnmount(() => {
                   class="checkbox"
                   :class="{ on: isChecked(s.id) }"
                   type="button"
-                  data-tip="选择此技能"
+                  :data-tip="$t('projects.tip_pick')"
                   @click.stop="toggleCheck(s)"
-              aria-label="选择此技能">
+              :aria-label="$t('projects.tip_pick')">
                   <AppIcon name="check" :size="10" />
                 </button>
                 <div class="pj-skill">
@@ -861,7 +862,7 @@ onBeforeUnmount(() => {
                     <div class="r-desc">{{ s.slug }}</div>
                   </div>
                 </div>
-                <span class="badge" :class="modeLabel(s.id) === '复制' ? 'info' : 'success'">{{ modeLabel(s.id) }}</span>
+                <span class="badge" :class="modeLabel(s.id) === $t('projects.mode_copy') ? 'info' : 'success'">{{ modeLabel(s.id) }}</span>
                 <span class="pj-agents">
                   <AgentGlyph
                     v-for="aid in agentsForSkill(current.id, s.id)"
@@ -878,8 +879,8 @@ onBeforeUnmount(() => {
                   <button
                     class="icon-btn sm"
                     type="button"
-                    data-tip="对比并同步项目里的版本"
-                    aria-label="对比并同步项目里的版本"
+                    :data-tip="$t('projects.tip_compare')"
+                    :aria-label="$t('projects.tip_compare')"
                     @click.stop="openProjectSync(s)"
                   >
                     <AppIcon name="download" :size="12" />
@@ -887,12 +888,12 @@ onBeforeUnmount(() => {
                   <button
                     class="icon-btn sm"
                     type="button"
-                    data-tip="选择这个技能支持哪些 Agent"
+                    :data-tip="$t('projects.tip_supported')"
                     @click.stop="openSkillAgents(s)"
-              aria-label="选择这个技能支持哪些 Agent">
+              :aria-label="$t('projects.tip_supported')">
                     <AppIcon name="plug" :size="12" />
                   </button>
-                  <button class="icon-btn sm" type="button" data-tip="从项目中移除" @click.stop="removeSkill(s)" aria-label="从项目中移除">
+                  <button class="icon-btn sm" type="button" :data-tip="$t('projects.tip_remove_skill')" @click.stop="removeSkill(s)" :aria-label="$t('projects.tip_remove_skill')">
                     <AppIcon name="x" :size="12" />
                   </button>
                 </div>
@@ -904,10 +905,10 @@ onBeforeUnmount(() => {
             v-else
             class="empty-mid"
             icon="library"
-            title="这个项目还没有技能"
+            :title="$t('projects.empty_skills_title')"
             :desc="current.agents.length
-              ? '添加技能时，可以一起选择它支持哪些 Agent。'
-              : '先为项目接入一个 Agent 目录，再挑选技能。'"
+              ? $t('projects.empty_skills_with_agents')
+              : $t('projects.empty_skills_no_agents')"
           >
             <button
               class="btn sm primary empty-action"
@@ -915,23 +916,23 @@ onBeforeUnmount(() => {
               @click="current.agents.length ? openAddSkill() : openProjectAgents()"
             >
               <AppIcon :name="current.agents.length ? 'plus' : 'plug'" :size="12" />
-              {{ current.agents.length ? '添加技能' : '配置 Agent' }}
+              {{ current.agents.length ? $t("projects.add_skill") : $t("projects.config_agents") }}
             </button>
           </EmptyState>
 
           <div class="pj-foot-note">
             <AppIcon name="checkCircle" :size="12" />
-            链接模式下与仓库共享文件；复制模式在项目目录生成独立副本。
+            {{ $t("projects.footer") }}
           </div>
         </section>
       </div>
 
       <div v-if="selectedCount" class="bulkbar">
-        <span>已选 {{ selectedCount }} 个技能</span>
+        <span>{{ $t("projects.picked_skills", { count: selectedCount }) }}</span>
         <button class="btn sm" type="button" @click="batchRemove">
-          <AppIcon name="trash" :size="12" /> 批量移除
+          <AppIcon name="trash" :size="12" /> {{ $t("projects.batch_remove") }}
         </button>
-        <button class="icon-btn sm" type="button" data-tip="清空选择" @click="checkNone" aria-label="清空选择">
+        <button class="icon-btn sm" type="button" :data-tip="$t('projects.tip_select_none')" @click="checkNone" :aria-label="$t('projects.tip_select_none')">
           <AppIcon name="x" :size="12" />
         </button>
       </div>
@@ -942,28 +943,28 @@ onBeforeUnmount(() => {
       <div class="modal" role="dialog" aria-modal="true">
         <div class="modal-head">
           <div>
-            <h3>新建项目</h3>
-            <p>接入项目目录，只在项目内分发 skill</p>
+            <h3>{{ $t("projects.create_title") }}</h3>
+            <p>{{ $t("projects.create_sub") }}</p>
           </div>
-          <button class="icon-btn" type="button" data-tip="关闭" @click="closeModal" aria-label="关闭">
+          <button class="icon-btn" type="button" :data-tip="$t('dialog.close')" @click="closeModal" :aria-label="$t('dialog.close')">
             <AppIcon name="x" :size="16" />
           </button>
         </div>
         <div class="modal-body modal-body-tight">
           <div class="form-row">
-            <label>项目名称</label>
-            <input v-model="draftName" class="input" placeholder="例如：Acme 官网" />
+            <label>{{ $t("projects.label_name") }}</label>
+            <input v-model="draftName" class="input" :placeholder="$t('projects.name_placeholder')" />
           </div>
           <div class="form-row">
-            <label>项目目录</label>
+            <label>{{ $t("projects.label_dir") }}</label>
             <div class="dir-input">
               <input v-model="draftPath" class="input mono" placeholder="D:\Workspace\acme" />
-              <button class="btn" type="button" @click="browseDir">浏览…</button>
+              <button class="btn" type="button" @click="browseDir">{{ $t("projects.browse") }}</button>
             </div>
-            <div class="hint">可以手动输入，也可以点「浏览…」从最近目录选择；会在此目录下创建 agent/skills。</div>
+            <div class="hint">{{ $t("projects.dir_hint") }}</div>
           </div>
           <div class="form-row">
-            <label>接入哪些 Agent</label>
+            <label>{{ $t("projects.label_agents") }}</label>
             <div class="pick-list">
               <label
                 v-for="a in agentList"
@@ -977,13 +978,13 @@ onBeforeUnmount(() => {
                 <span class="pa-path mono">{{ a.path }}</span>
               </label>
             </div>
-            <div class="hint">未探测到的 Agent 会灰显；保存后在本地生效（当前只在界面内生效）。</div>
+            <div class="hint">{{ $t("projects.agents_hint") }}</div>
           </div>
         </div>
         <div class="modal-foot">
           <div class="grow"></div>
-          <button class="btn" type="button" @click="closeModal">取消</button>
-          <button class="btn primary" type="button" @click="submitCreate">创建项目</button>
+          <button class="btn" type="button" @click="closeModal">{{ $t("dialog.cancel") }}</button>
+          <button class="btn primary" type="button" @click="submitCreate">{{ $t("projects.create") }}</button>
         </div>
       </div>
     </div>
@@ -993,23 +994,23 @@ onBeforeUnmount(() => {
       <div class="modal" role="dialog" aria-modal="true">
         <div class="modal-head">
           <div>
-            <h3>重命名项目</h3>
+            <h3>{{ $t("projects.rename_title") }}</h3>
             <p>{{ current.path }}</p>
           </div>
-          <button class="icon-btn" type="button" data-tip="关闭" @click="closeModal" aria-label="关闭">
+          <button class="icon-btn" type="button" :data-tip="$t('dialog.close')" @click="closeModal" :aria-label="$t('dialog.close')">
             <AppIcon name="x" :size="16" />
           </button>
         </div>
         <div class="modal-body modal-body-tight">
           <div class="form-row">
-            <label>项目名称</label>
-            <input v-model="renameDraft" class="input" placeholder="项目名称" />
+            <label>{{ $t("projects.label_name") }}</label>
+            <input v-model="renameDraft" class="input" :placeholder="$t('projects.rename_placeholder')" />
           </div>
         </div>
         <div class="modal-foot">
           <div class="grow"></div>
-          <button class="btn" type="button" @click="closeModal">取消</button>
-          <button class="btn primary" type="button" @click="submitRename">保存</button>
+          <button class="btn" type="button" @click="closeModal">{{ $t("dialog.cancel") }}</button>
+          <button class="btn primary" type="button" @click="submitRename">{{ $t("dialog.save") }}</button>
         </div>
       </div>
     </div>
@@ -1019,23 +1020,23 @@ onBeforeUnmount(() => {
       <div class="modal" role="dialog" aria-modal="true">
         <div class="modal-head">
           <div>
-            <h3>移除项目</h3>
-            <p>只从列表移除，不会删除磁盘上的文件</p>
+            <h3>{{ $t("projects.remove_title") }}</h3>
+            <p>{{ $t("projects.remove_sub") }}</p>
           </div>
-          <button class="icon-btn" type="button" data-tip="关闭" @click="closeModal" aria-label="关闭">
+          <button class="icon-btn" type="button" :data-tip="$t('dialog.close')" @click="closeModal" :aria-label="$t('dialog.close')">
             <AppIcon name="x" :size="16" />
           </button>
         </div>
         <div class="modal-body modal-body-tight">
           <div class="muted del-copy">
-            确定要移除 <b>{{ current.name }}</b> 吗？<br />
+            {{ $t("projects.remove_confirm", { name: current.name }) }}<br />
             <span class="mono del-path">{{ current.path }}</span>
           </div>
         </div>
         <div class="modal-foot">
           <div class="grow"></div>
-          <button class="btn" type="button" @click="closeModal">取消</button>
-          <button class="btn primary" type="button" @click="confirmDelete">移除</button>
+          <button class="btn" type="button" @click="closeModal">{{ $t("dialog.cancel") }}</button>
+          <button class="btn primary" type="button" @click="confirmDelete">{{ $t("projects.remove") }}</button>
         </div>
       </div>
     </div>
@@ -1045,16 +1046,16 @@ onBeforeUnmount(() => {
       <div class="modal" role="dialog" aria-modal="true">
         <div class="modal-head">
           <div>
-            <h3>配置 Agent</h3>
-            <p>{{ current.name }} · 选择这个项目接入哪些 Agent 目录</p>
+            <h3>{{ $t("projects.config_agents") }}</h3>
+            <p>{{ $t("projects.config_agents_sub", { name: current.name }) }}</p>
           </div>
-          <button class="icon-btn" type="button" data-tip="关闭" @click="closeModal" aria-label="关闭">
+          <button class="icon-btn" type="button" :data-tip="$t('dialog.close')" @click="closeModal" :aria-label="$t('dialog.close')">
             <AppIcon name="x" :size="16" />
           </button>
         </div>
         <div class="modal-body modal-body-tight">
           <div class="form-row">
-            <label>Agent 目录</label>
+            <label>{{ $t("projects.label_agent_dir") }}</label>
             <div class="pick-list">
               <label
                 v-for="a in agentList"
@@ -1071,10 +1072,10 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div class="modal-foot">
-          <span class="muted pick-count">已选 {{ pickedAgents.length }} 个</span>
+          <span class="muted pick-count">{{ $t("projects.picked", { count: pickedAgents.length }) }}</span>
           <div class="grow"></div>
-          <button class="btn" type="button" @click="closeModal">取消</button>
-          <button class="btn primary" type="button" @click="submitProjectAgents">保存</button>
+          <button class="btn" type="button" @click="closeModal">{{ $t("dialog.cancel") }}</button>
+          <button class="btn primary" type="button" @click="submitProjectAgents">{{ $t("dialog.save") }}</button>
         </div>
       </div>
     </div>
@@ -1084,21 +1085,21 @@ onBeforeUnmount(() => {
       <div class="modal modal-wide" role="dialog" aria-modal="true">
         <div class="modal-head">
           <div>
-            <h3>添加技能</h3>
-            <p>{{ current.name }} · 选技能，再选它支持哪些 Agent</p>
+            <h3>{{ $t("projects.add_skill") }}</h3>
+            <p>{{ $t("projects.add_skill_sub", { name: current.name }) }}</p>
           </div>
-          <button class="icon-btn" type="button" data-tip="关闭" @click="closeModal" aria-label="关闭">
+          <button class="icon-btn" type="button" :data-tip="$t('dialog.close')" @click="closeModal" :aria-label="$t('dialog.close')">
             <AppIcon name="x" :size="16" />
           </button>
         </div>
         <div class="modal-body modal-body-snug">
           <div class="form-row">
-            <label>搜索技能</label>
-            <input v-model="skillQuery" class="input" placeholder="按名称、slug 或分组过滤" />
+            <label>{{ $t("projects.search_skills") }}</label>
+            <input v-model="skillQuery" class="input" :placeholder="$t('projects.search_placeholder')" />
           </div>
           <div class="pick-two">
             <div class="pick-col">
-              <div class="pick-head"><span>仓库技能</span><span>{{ addableSkills.length }} 个</span></div>
+              <div class="pick-head"><span>{{ $t("projects.repo_skills") }}</span><span>{{ addableSkills.length }}</span></div>
               <div class="pick-list">
                 <label v-for="s in addableSkills" :key="s.id" class="pick-row slim">
                   <input v-model="pickedSkills" type="checkbox" :value="s.id" />
@@ -1107,12 +1108,12 @@ onBeforeUnmount(() => {
                   <span class="mono pick-meta">v{{ s.version }}</span>
                 </label>
                 <div v-if="!addableSkills.length" class="muted pick-empty">
-                  没有可添加的技能。
+                  {{ $t("projects.no_addable") }}
                 </div>
               </div>
             </div>
             <div class="pick-col">
-              <div class="pick-head"><span>支持的 Agent</span><span>{{ pickedAgents.length }} 个</span></div>
+              <div class="pick-head"><span>{{ $t("projects.supported_agents") }}</span><span>{{ pickedAgents.length }}</span></div>
               <div class="pick-list">
                 <label v-for="aid in current.agents" :key="aid" class="pick-row slim">
                   <input v-model="pickedAgents" type="checkbox" :value="aid" />
@@ -1124,10 +1125,10 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div class="modal-foot">
-          <span class="muted pick-count">已选 {{ pickedSkills.length }} 个技能</span>
+          <span class="muted pick-count">{{ $t("projects.picked_skills", { count: pickedSkills.length }) }}</span>
           <div class="grow"></div>
-          <button class="btn" type="button" @click="closeModal">取消</button>
-          <button class="btn primary" type="button" @click="submitAddSkill">添加</button>
+          <button class="btn" type="button" @click="closeModal">{{ $t("dialog.cancel") }}</button>
+          <button class="btn primary" type="button" @click="submitAddSkill">{{ $t("projects.add") }}</button>
         </div>
       </div>
     </div>
@@ -1137,16 +1138,16 @@ onBeforeUnmount(() => {
       <div class="modal" role="dialog" aria-modal="true">
         <div class="modal-head">
           <div>
-            <h3>选择支持的 Agent</h3>
+            <h3>{{ $t("projects.skill_agents_title") }}</h3>
             <p>{{ current.name }}</p>
           </div>
-          <button class="icon-btn" type="button" data-tip="关闭" @click="closeModal" aria-label="关闭">
+          <button class="icon-btn" type="button" :data-tip="$t('dialog.close')" @click="closeModal" :aria-label="$t('dialog.close')">
             <AppIcon name="x" :size="16" />
           </button>
         </div>
         <div class="modal-body modal-body-tight">
           <div class="form-row">
-            <label>Agent 目录</label>
+            <label>{{ $t("projects.label_agent_dir") }}</label>
             <div class="pick-list">
               <label v-for="aid in current.agents" :key="aid" class="pick-row slim">
                 <input v-model="pickedAgents" type="checkbox" :value="aid" />
@@ -1158,10 +1159,10 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div class="modal-foot">
-          <span class="muted pick-count">已选 {{ pickedAgents.length }} 个</span>
+          <span class="muted pick-count">{{ $t("projects.picked", { count: pickedAgents.length }) }}</span>
           <div class="grow"></div>
-          <button class="btn" type="button" @click="closeModal">取消</button>
-          <button class="btn primary" type="button" @click="submitSkillAgents">保存</button>
+          <button class="btn" type="button" @click="closeModal">{{ $t("dialog.cancel") }}</button>
+          <button class="btn primary" type="button" @click="submitSkillAgents">{{ $t("dialog.save") }}</button>
         </div>
       </div>
     </div>

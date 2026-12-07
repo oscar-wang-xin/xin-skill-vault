@@ -1,44 +1,45 @@
 <script setup lang="ts">
+
 import { inject } from "vue";
 import type { SettingsContext } from "./context";
 import AppIcon from "@/components/AppIcon.vue";
-import { translateText } from "@/lib/i18n";
+import { themeKey } from "@/lib/theme-keys";
 const { ui, densityOptions, fontOptions, pickTheme, pickDensity, onFontSize, onMotion, dialogModeOptions, pickDialogMode } =
   inject<SettingsContext>("settingsCtx")!;
 </script>
 
 <template>
-          <h2>外观</h2>
-          <p>默认浅色主题，强调色与背景会一起变化。</p>
+          <h2>{{ $t("settings.appearance") }}</h2>
+          <p>{{ $t("settings.the_default_light_theme_the_accent_color_and_background_will_cha") }}</p>
 
           <div class="set-group">
-            <h3>主题预设</h3>
+            <h3>{{ $t("settings.theme_default") }}</h3>
             <div class="theme-grid">
               <button
-                v-for="t in ui.themes"
-                :key="t.id"
+                v-for="theme in ui.themes"
+                :key="theme.id"
                 class="theme-card"
-                :class="{ active: ui.theme === t.id }"
+                :class="{ active: ui.theme === theme.id }"
                 type="button"
-                :data-tip="translateText(`切换到「${translateText(t.name)}」主题`)"
-                @click="pickTheme(t.id, t.name)"
-              :aria-label="translateText(`切换到「${translateText(t.name)}」主题`)">
+                :data-tip="$t('settings.switch_theme_tip', { name: $t(themeKey(theme.id)) })"
+                @click="pickTheme(theme.id)"
+              :aria-label="$t('settings.switch_theme_tip', { name: $t(themeKey(theme.id)) })">
                 <div class="theme-swatch">
-                  <i v-for="c in t.colors" :key="c" :style="{ background: c }"></i>
+                  <i v-for="c in theme.colors" :key="c" :style="{ background: c }"></i>
                 </div>
                 <div class="tc-name">
-                  {{ translateText(t.name) }}
-                  <AppIcon v-if="ui.theme === t.id" name="check" :size="12" />
+                  {{ $t(themeKey(theme.id)) }}
+                  <AppIcon v-if="ui.theme === theme.id" name="check" :size="12" />
                 </div>
               </button>
             </div>
           </div>
 
           <div class="set-group">
-            <h3>布局</h3>
+            <h3>{{ $t("settings.layout") }}</h3>
 
             <div class="set-row">
-              <div class="sr-text"><b>信息密度</b><span>影响列表行高与内边距</span></div>
+              <div class="sr-text"><b>{{ $t("settings.information_density") }}</b><span>{{ $t("settings.affects_list_row_height_and_inner_margin") }}</span></div>
               <div class="sr-ctl">
                 <div class="seg">
                   <button
@@ -46,22 +47,22 @@ const { ui, densityOptions, fontOptions, pickTheme, pickDensity, onFontSize, onM
                     :key="d.id"
                     type="button"
                     :class="{ active: ui.density === d.id }"
-                    :data-tip="`信息密度：${d.label}`"
+                    :data-tip="$t('settings.density_tip', { label: $t(d.key) })"
                     @click="pickDensity(d.id)"
-              :aria-label="`信息密度：${d.label}`">
-                    {{ d.label }}
+              :aria-label="$t('settings.density_tip', { label: $t(d.key) })">
+                    {{ $t(d.key) }}
                   </button>
                 </div>
               </div>
             </div>
 
             <div class="set-row">
-              <div class="sr-text"><b>字体大小</b><span>界面和内容的字体大小</span></div>
+              <div class="sr-text"><b>{{ $t("settings.font_size") }}</b><span>{{ $t("settings.font_size_of_interface_and_content") }}</span></div>
               <div class="sr-ctl">
                 <select
                   :value="ui.fontSize"
                   class="input font-size-select"
-                  aria-label="字体大小"
+                  :aria-label="$t('settings.font_size')"
                   @change="onFontSize"
                 >
                   <option v-for="size in fontOptions" :key="size" :value="size">{{ size }} px</option>
@@ -70,7 +71,7 @@ const { ui, densityOptions, fontOptions, pickTheme, pickDensity, onFontSize, onM
             </div>
 
             <div class="set-row">
-              <div class="sr-text"><b>界面动效</b><span>列表、抽屉与弹层的过渡</span></div>
+              <div class="sr-text"><b>{{ $t("settings.interface_animation") }}</b><span>{{ $t("settings.transition_between_list_drawer_and_pop_up_layer") }}</span></div>
               <div class="sr-ctl">
                 <button
                   class="switch"
@@ -78,7 +79,7 @@ const { ui, densityOptions, fontOptions, pickTheme, pickDensity, onFontSize, onM
                   type="button"
                   role="switch"
                   :aria-checked="ui.motion"
-                  aria-label="界面动效"
+                  :aria-label="$t('settings.interface_animation')"
                   @click="onMotion"
                 ></button>
               </div>
@@ -86,20 +87,20 @@ const { ui, densityOptions, fontOptions, pickTheme, pickDensity, onFontSize, onM
 
             <div class="set-row">
               <div class="sr-text">
-                <b>弹窗模式</b>
-                <span>作用于全部弹窗：详情窗、信息窗、添加窗、确认框等</span>
+                <b>{{ $t("settings.dialog_mode") }}</b>
+                <span>{{ $t("settings.applies_to_every_dialog_details_info_panels_add_dialogs_confirma") }}</span>
               </div>
               <div class="sr-ctl">
-                <div class="seg" role="group" aria-label="弹窗模式">
+                <div class="seg" role="group" :aria-label="$t('settings.dialog_mode')">
                   <button
                     v-for="m in dialogModeOptions"
                     :key="m.id"
                     :class="{ active: ui.dialogMode === m.id }"
                     type="button"
-                    :data-tip="m.hint"
+                    :data-tip="$t(m.hintKey)"
                     :aria-pressed="ui.dialogMode === m.id"
                     @click="pickDialogMode(m.id)"
-                  >{{ m.label }}</button>
+                  >{{ $t(m.key) }}</button>
                 </div>
               </div>
             </div>

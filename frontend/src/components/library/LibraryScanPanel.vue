@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { t } from "@/i18n";
+
 /**
  * 技能库的「发现」页签：扫描结果列表与按状态分类的操作。
  *
@@ -55,12 +57,12 @@ const statusIconName = (status: string) =>
   })[status] || "file";
 
 const FIND_STATUS: Record<string, { cls: string; label: string }> = {
-  new: { cls: "accent", label: "新增" },
-  changed: { cls: "warn", label: "有变更" },
-  missing: { cls: "danger", label: "目标缺失" },
-  unmanaged: { cls: "outline", label: "未入库" },
-  orphan: { cls: "info", label: "未分发" },
-  "source-moved": { cls: "warn", label: "源地址变更" },
+  new: { cls: "accent", label: t("library.new") },
+  changed: { cls: "warn", label: t("library.there_are_changes") },
+  missing: { cls: "danger", label: t("library.missing_target") },
+  unmanaged: { cls: "outline", label: t("library.not_in_vault") },
+  orphan: { cls: "info", label: t("library.not_distributed") },
+  "source-moved": { cls: "warn", label: t("library.source_address_changes") },
 };
 
 const findingStatus = (status: string) => FIND_STATUS[status] || { cls: "", label: status };
@@ -71,20 +73,20 @@ const findingStatus = (status: string) => FIND_STATUS[status] || { cls: "", labe
     <div class="discover-tip">
       <span class="discover-tip-ico"><AppIcon name="compass" :size="15" /></span>
       <div>
-        <strong>发现</strong>
-        <span>对比 Agent 目录和技能库，找出未入库、内容变更、失效链接和移动过的技能；确认后可接管、更新或忽略。</span>
+        <strong>{{ $t("library.discover") }}</strong>
+        <span>{{ $t("library.compare_the_agent_directory_and_the_skills_library_to_find_out_s") }}</span>
       </div>
     </div>
     <div class="toolbar toolbar-tight">
       <span class="muted scan-meta">
-        {{ state.lastScan ? `上次扫描 ${state.lastScan} · ${state.targets} 个目标 · ${state.same} 项一致 · 耗时 ${state.duration.toFixed(1)}s` : "尚未扫描" }} ·
-        {{ pending }} 项待处理
+        {{ state.lastScan ? $t("library.scan_summary", { time: state.lastScan, targets: state.targets, same: state.same, duration: state.duration.toFixed(1) }) : $t("library.never_scanned") }} ·
+        {{ $t("library.pending_items", { count: pending }) }}
       </span>
       <div class="grow"></div>
-      <button class="btn ghost" type="button" title="管理按内容指纹记住的忽略规则" @click="emit('openRules')">管理规则</button>
-      <button class="btn" type="button" title="把当前所有待处理项标记为忽略" @click="emit('ignoreAll')">全部忽略</button>
-      <button class="btn primary" type="button" :disabled="scanning" data-tip="扫描已启用并探测到的 Agent 技能目录" @click="emit('scan')">
-        <AppIcon name="refresh" :size="14" /> {{ scanning ? "扫描中…" : "扫描本机" }}
+      <button class="btn ghost" type="button" :title="$t('library.manage_ignore_rules_remembered_by_content_fingerprint')" @click="emit('openRules')">{{ $t("library.manage_rules") }}</button>
+      <button class="btn" type="button" :title="$t('library.mark_all_currently_pending_items_as_ignored')" @click="emit('ignoreAll')">{{ $t("library.ignore_all") }}</button>
+      <button class="btn primary" type="button" :disabled="scanning" :data-tip="$t('library.scan_enabled_and_detected_agent_skill_directories')" @click="emit('scan')">
+        <AppIcon name="refresh" :size="14" /> {{ scanning ? $t("library.scanning") : $t("library.scan_machine") }}
       </button>
     </div>
 
@@ -95,12 +97,12 @@ const findingStatus = (status: string) => FIND_STATUS[status] || { cls: "", labe
         class="chip"
         :class="{ active: activeFilter === f.id }"
         type="button"
-        :title="`只看${f.label}的技能`"
-        :aria-label="`只看${f.label}的技能`"
+        :title="$t('library.scan_only', { label: f.label })"
+        :aria-label="$t('library.scan_only', { label: f.label })"
         @click="emit('filter', f.id)"
       >{{ f.label }}<span class="chip-count">{{ f.n }}</span></button>
       <div class="grow"></div>
-      <span class="muted scan-count">{{ findings.length }} 个结果</span>
+      <span class="muted scan-count">{{ $t("library.scan_results", { count: findings.length }) }}</span>
     </div>
 
     <div class="find-flat">
@@ -114,41 +116,41 @@ const findingStatus = (status: string) => FIND_STATUS[status] || { cls: "", labe
           </div>
           <div class="f-sub" :title="`${agentName(f.agent)} · ${findingPath(f)} · ${f.size}`">
             {{ agentName(f.agent) }} ·
-            <template v-if="f.status === 'source-moved'">旧：{{ f.from }} → 新：{{ f.to }}</template>
+            <template v-if="f.status === 'source-moved'">{{ $t("library.source_moved", { from: f.from ?? "", to: f.to ?? "" }) }}</template>
             <template v-else>{{ findingPath(f) }} · {{ f.size }}</template>
           </div>
         </div>
         <span class="f-hash">{{ f.hash }}</span>
         <div class="f-actions">
           <template v-if="f.status === 'ignored'">
-            <button class="btn sm" type="button" @click="emit('action', 'restore', f)">恢复</button>
+            <button class="btn sm" type="button" @click="emit('action', 'restore', f)">{{ $t("library.recovery") }}</button>
           </template>
           <template v-else-if="f.status === 'source-moved'">
-            <button class="btn sm primary" type="button" @click="emit('action', 'relocate', f)">更新分配</button>
-            <button class="btn sm" type="button" @click="emit('action', 'relocate-manual', f)">重新定位…</button>
-            <button class="btn ghost sm" type="button" @click="emit('action', 'ignore', f)">忽略</button>
+            <button class="btn sm primary" type="button" @click="emit('action', 'relocate', f)">{{ $t("library.update_distribution") }}</button>
+            <button class="btn sm" type="button" @click="emit('action', 'relocate-manual', f)">{{ $t("library.reposition") }}</button>
+            <button class="btn ghost sm" type="button" @click="emit('action', 'ignore', f)">{{ $t("library.ignore") }}</button>
           </template>
           <template v-else-if="f.status === 'missing'">
-            <button class="btn sm" type="button" @click="emit('action', 'redistribute', f)">重新分发</button>
-            <button class="btn ghost sm" type="button" @click="emit('action', 'remove', f)">取消分配</button>
+            <button class="btn sm" type="button" @click="emit('action', 'redistribute', f)">{{ $t("library.redistribute") }}</button>
+            <button class="btn ghost sm" type="button" @click="emit('action', 'remove', f)">{{ $t("library.cancel_assignment") }}</button>
           </template>
           <template v-else-if="f.status === 'changed'">
-            <button class="btn sm" type="button" @click="emit('action', 'diff', f)"><AppIcon name="eye" :size="12" /> 对比</button>
-            <button class="btn sm primary" type="button" @click="emit('action', 'update', f)">更新</button>
-            <button class="btn ghost sm" type="button" @click="emit('action', 'ignore', f)">忽略</button>
+            <button class="btn sm" type="button" @click="emit('action', 'diff', f)"><AppIcon name="eye" :size="12" /> {{ $t("library.comparison") }}</button>
+            <button class="btn sm primary" type="button" @click="emit('action', 'update', f)">{{ $t("library.update") }}</button>
+            <button class="btn ghost sm" type="button" @click="emit('action', 'ignore', f)">{{ $t("library.ignore") }}</button>
           </template>
           <template v-else-if="f.status === 'unmanaged'">
-            <button class="btn sm primary" type="button" title="导入技能库并记录当前 Agent 分发" @click="emit('action', 'adopt', f)">接管</button>
-            <button class="btn sm" type="button" @click="emit('action', 'import', f)">仅导入</button>
-            <button class="btn ghost sm" type="button" @click="emit('action', 'ignore', f)">忽略</button>
+            <button class="btn sm primary" type="button" :title="$t('library.import_the_skills_library_and_record_the_current_agent_distribut')" @click="emit('action', 'adopt', f)">{{ $t("library.takeover") }}</button>
+            <button class="btn sm" type="button" @click="emit('action', 'import', f)">{{ $t("library.import_only") }}</button>
+            <button class="btn ghost sm" type="button" @click="emit('action', 'ignore', f)">{{ $t("library.ignore") }}</button>
           </template>
           <template v-else-if="f.status === 'new'">
-            <button class="btn sm primary" type="button" @click="emit('action', 'import', f)">导入</button>
-            <button class="btn ghost sm" type="button" @click="emit('action', 'ignore', f)">忽略</button>
+            <button class="btn sm primary" type="button" @click="emit('action', 'import', f)">{{ $t("library.import") }}</button>
+            <button class="btn ghost sm" type="button" @click="emit('action', 'ignore', f)">{{ $t("library.ignore") }}</button>
           </template>
           <template v-else-if="f.status === 'orphan'">
-            <button class="btn sm" type="button" @click="emit('action', 'remove', f)">解除链接</button>
-            <button class="btn ghost sm" type="button" @click="emit('action', 'ignore', f)">忽略</button>
+            <button class="btn sm" type="button" @click="emit('action', 'remove', f)">{{ $t("library.unlink") }}</button>
+            <button class="btn ghost sm" type="button" @click="emit('action', 'ignore', f)">{{ $t("library.ignore") }}</button>
           </template>
         </div>
       </div>
@@ -156,8 +158,8 @@ const findingStatus = (status: string) => FIND_STATUS[status] || { cls: "", labe
         v-if="!findings.length"
         class="empty-compact"
         :icon="pending ? '' : 'compass'"
-        :title="pending ? '' : '没有待处理项'"
-        :desc="pending ? '没有匹配的记录' : '扫描本机后，未入库、内容变更和失效链接会出现在这里。'"
+        :title="pending ? '' : $t('library.no_pending')"
+        :desc="pending ? $t('library.no_match') : $t('library.scan_empty_desc')"
       />
     </div>
   </div>

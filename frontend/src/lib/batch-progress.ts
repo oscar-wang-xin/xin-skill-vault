@@ -1,5 +1,7 @@
 import { reactive } from "vue";
 
+import { t } from "@/i18n";
+
 export interface BatchProgressState {
   open: boolean;
   title: string;
@@ -17,7 +19,7 @@ export const batchProgress = reactive<BatchProgressState>({
   done: 0,
 });
 
-export function beginBatchProgress(title: string, total = 0, label = "准备中…") {
+export function beginBatchProgress(title: string, total = 0, label = t("common.preparing")) {
   batchProgress.open = true;
   batchProgress.title = title;
   batchProgress.total = Math.max(0, total);
@@ -39,7 +41,7 @@ export async function withBatchProgress<T>(
   title: string,
   task: () => Promise<T>,
   total = 0,
-  label = "正在处理…",
+  label = t("common.processing"),
 ): Promise<T> {
   beginBatchProgress(title, total, label);
   try {

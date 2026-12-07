@@ -42,16 +42,16 @@ const emit = defineEmits<{
       v-if="!entries.length"
       class="empty-compact"
       icon="search"
-      title="没有匹配的 Skill"
-      desc="试试其他关键词，或调整入库/链接筛选。"
+      :title="$t('agents.no_matching_skill')"
+      :desc="$t('agents.dir_empty_desc')"
     />
     <template v-else-if="viewMode === 'list'">
       <div class="ag-unmanaged-cols">
         <span></span>
         <span>#</span>
-        <span>条目</span>
-        <span>信息</span>
-        <span>操作</span>
+        <span>{{ $t("agents.entry") }}</span>
+        <span>{{ $t("agents.information") }}</span>
+        <span>{{ $t("agents.actions") }}</span>
       </div>
       <div
         v-for="(entry, i) in entries"
@@ -65,20 +65,20 @@ const emit = defineEmits<{
           :class="{ on: isChecked(entry.id) }"
           type="button"
           :aria-pressed="isChecked(entry.id)"
-          data-tip="选择此扫描条目"
-          :aria-label="`选择 ${entry.name}`"
+          :data-tip="$t('agents.select_this_scanned_entry')"
+          :aria-label="$t('agents.select_entry', { name: entry.name })"
           @click.stop="emit('check', entry.id)"
         ></button>
         <span class="ag-unmanaged-idx">{{ i + 1 }}</span>
         <div class="ag-skill">
           <div class="skill-ico">{{ entry.name.slice(0, 1).toUpperCase() }}</div>
           <div class="r-main">
-            <div class="r-name">{{ entry.name }}<span v-if="showEntrySlug(entry)" class="slug">{{ entry.slug }}</span><span v-if="entryDisabled(entry)" class="badge warn ag-disabled-badge">已禁用</span></div>
+            <div class="r-name">{{ entry.name }}<span v-if="showEntrySlug(entry)" class="slug">{{ entry.slug }}</span><span v-if="entryDisabled(entry)" class="badge warn ag-disabled-badge">{{ $t("agents.disabled") }}</span></div>
             <div class="r-desc">{{ entry.detail }}</div>
           </div>
         </div>
         <div class="ag-skill-meta">
-          <span class="badge outline">{{ entry.kind === "link" ? "链接" : "目录" }}</span>
+          <span class="badge outline">{{ entry.kind === "link" ? $t("agents.kind_link") : $t("agents.kind_dir") }}</span>
           <span class="badge" :class="entryVaultClass(entry)">{{ entryVaultLabel(entry) }}</span>
           <span class="badge dot" :class="entryLinkClass(entry)">{{ entryLinkLabel(entry) }}</span>
         </div>
@@ -90,15 +90,15 @@ const emit = defineEmits<{
             role="switch"
             :aria-checked="!entryDisabled(entry)"
             :disabled="isBusy(entry.id)"
-            :data-tip="entryDisabled(entry) ? '已禁用，点击启用' : '已启用，点击禁用'"
+            :data-tip="entryDisabled(entry) ? $t('agents.enable_hint') : $t('agents.disable_hint')"
             @click="emit('toggle', entry)"
           ><span></span></button>
           <button
             v-if="!entry.linked && entry.status !== 'invalid'"
             class="icon-btn sm"
             type="button"
-            data-tip="关联技能库"
-            aria-label="关联技能库"
+            :data-tip="$t('agents.associated_skill_library')"
+            :aria-label="$t('agents.associated_skill_library')"
             :disabled="isBusy(entry.id)"
             @click="emit('link', entry)"
           >
@@ -108,17 +108,17 @@ const emit = defineEmits<{
             v-if="entry.linked"
             class="icon-btn sm"
             type="button"
-            data-tip="解除链接"
-            aria-label="解除链接"
+            :data-tip="$t('agents.unlink')"
+            :aria-label="$t('agents.unlink')"
             :disabled="isBusy(entry.id)"
             @click="emit('unlink', entry)"
           >
             <AppIcon name="unlink" :size="12" />
           </button>
-          <button v-if="!entry.linked" class="btn sm" type="button" data-tip="导入技能库" :disabled="isBusy(entry.id)" @click="emit('importEntry', entry)">
-            <AppIcon name="download" :size="12" /> 导入
+          <button v-if="!entry.linked" class="btn sm" type="button" :data-tip="$t('agents.import_skill_library')" :disabled="isBusy(entry.id)" @click="emit('importEntry', entry)">
+            <AppIcon name="download" :size="12" /> {{ $t("agents.import") }}
           </button>
-          <button class="icon-btn sm danger-hover" type="button" data-tip="从此 Agent 删除副本" :disabled="isBusy(entry.id)" @click="emit('remove', entry)">
+          <button class="icon-btn sm danger-hover" type="button" :data-tip="$t('agents.delete_the_copy_from_this_agent')" :disabled="isBusy(entry.id)" @click="emit('remove', entry)">
             <AppIcon name="trash" :size="12" />
           </button>
         </div>
@@ -130,20 +130,20 @@ const emit = defineEmits<{
         :key="entry.id"
         class="ag-scan-card"
         :class="{ checked: isChecked(entry.id), disabled: entryDisabled(entry), busy: isBusy(entry.id) }"
-        data-tip="点击查看 Skill 详情"
+        :data-tip="$t('agents.click_to_view_skill_details')"
         @click="emit('open', entry)"
       >
         <header class="ag-scan-card-top">
           <span class="ag-unmanaged-idx">{{ i + 1 }}</span>
           <div class="skill-ico">{{ entry.name.slice(0, 1).toUpperCase() }}</div>
-          <span v-if="entryDisabled(entry)" class="badge warn ag-scan-state">已禁用</span>
+          <span v-if="entryDisabled(entry)" class="badge warn ag-scan-state">{{ $t("agents.disabled") }}</span>
           <button
             class="checkbox"
             :class="{ on: isChecked(entry.id) }"
             type="button"
             :aria-pressed="isChecked(entry.id)"
-            data-tip="选择此 Skill"
-            :aria-label="`选择 ${entry.name}`"
+            :data-tip="$t('agents.select_this_skill')"
+            :aria-label="$t('agents.select_entry', { name: entry.name })"
             @click.stop="emit('check', entry.id)"
           ></button>
         </header>
@@ -154,7 +154,7 @@ const emit = defineEmits<{
         </div>
 
         <div class="ag-scan-card-body">
-          <p class="ag-scan-detail">{{ entry.detail || "该 Skill 位于当前 Agent 技能目录中。" }}</p>
+          <p class="ag-scan-detail">{{ entry.detail || $t("agents.detail_default") }}</p>
           <div class="ag-scan-card-meta">
             <span class="badge" :class="entryVaultClass(entry)">{{ entryVaultLabel(entry) }}</span>
             <span class="badge dot" :class="entryLinkClass(entry)">{{ entryLinkLabel(entry) }}</span>
@@ -163,7 +163,7 @@ const emit = defineEmits<{
         </div>
 
         <footer class="ag-scan-card-foot" @click.stop>
-          <span class="ag-scan-mode">{{ entry.kind === "link" ? "链接模式" : "目录副本" }}</span>
+          <span class="ag-scan-mode">{{ entry.kind === "link" ? $t("agents.mode_link") : $t("agents.mode_copy") }}</span>
           <div class="ag-entry-actions">
             <button
               class="skill-switch"
@@ -172,15 +172,15 @@ const emit = defineEmits<{
               role="switch"
               :aria-checked="!entryDisabled(entry)"
               :disabled="isBusy(entry.id)"
-              :data-tip="entryDisabled(entry) ? '已禁用，点击启用' : '已启用，点击禁用'"
+              :data-tip="entryDisabled(entry) ? $t('agents.enable_hint') : $t('agents.disable_hint')"
               @click="emit('toggle', entry)"
             ><span></span></button>
             <button
               v-if="!entry.linked && entry.status !== 'invalid'"
               class="icon-btn sm"
               type="button"
-              data-tip="关联技能库"
-              aria-label="关联技能库"
+              :data-tip="$t('agents.associated_skill_library')"
+              :aria-label="$t('agents.associated_skill_library')"
               :disabled="isBusy(entry.id)"
               @click="emit('link', entry)"
             >
@@ -190,17 +190,17 @@ const emit = defineEmits<{
               v-if="entry.linked"
               class="icon-btn sm"
               type="button"
-              data-tip="解除链接"
-              aria-label="解除链接"
+              :data-tip="$t('agents.unlink')"
+              :aria-label="$t('agents.unlink')"
               :disabled="isBusy(entry.id)"
               @click="emit('unlink', entry)"
             >
               <AppIcon name="unlink" :size="12" />
             </button>
-            <button v-if="!entry.linked" class="btn sm" type="button" data-tip="导入技能库" :disabled="isBusy(entry.id)" @click="emit('importEntry', entry)">
-              <AppIcon name="download" :size="12" /> 导入
+            <button v-if="!entry.linked" class="btn sm" type="button" :data-tip="$t('agents.import_skill_library')" :disabled="isBusy(entry.id)" @click="emit('importEntry', entry)">
+              <AppIcon name="download" :size="12" /> {{ $t("agents.import") }}
             </button>
-            <button class="icon-btn sm danger-hover" type="button" data-tip="从此 Agent 删除副本" :disabled="isBusy(entry.id)" @click="emit('remove', entry)">
+            <button class="icon-btn sm danger-hover" type="button" :data-tip="$t('agents.delete_the_copy_from_this_agent')" :disabled="isBusy(entry.id)" @click="emit('remove', entry)">
               <AppIcon name="trash" :size="12" />
             </button>
           </div>

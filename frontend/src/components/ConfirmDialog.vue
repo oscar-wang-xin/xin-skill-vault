@@ -46,9 +46,9 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           </div>
           <div class="confirm-copy">
             <h3>{{ confirmState.title }}</h3>
-            <p v-if="confirmState.tone === 'danger'">此操作可能无法撤销</p>
+            <p v-if="confirmState.tone === 'danger'">{{ $t("dialog.danger_note") }}</p>
           </div>
-          <button class="icon-btn sm" type="button" data-tip="关闭" aria-label="关闭" @click="cancel">
+          <button class="icon-btn sm" type="button" :data-tip="$t('dialog.close')" :aria-label="$t('dialog.close')" @click="cancel">
             <AppIcon name="x" :size="14" />
           </button>
         </div>

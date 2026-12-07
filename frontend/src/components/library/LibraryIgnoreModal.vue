@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import type { FindingRow } from "@/lib/sample-data";
-import AppIcon from "@/components/AppIcon.vue";
+import { computed, ref } from "vue";
 
-defineProps<{
+import AppIcon from "@/components/AppIcon.vue";
+import { useFocusTrap } from "@/composables/useFocusTrap";
+
+const props = defineProps<{
   open: boolean;
   items: FindingRow[];
 }>();
+
+const modalEl = ref<HTMLElement | null>(null);
+useFocusTrap(computed(() => props.open), modalEl);
 
 const emit = defineEmits<{
   (e: "close"): void;
@@ -16,30 +22,30 @@ const emit = defineEmits<{
 
 <template>
   <div v-if="open" class="overlay" @click.self="emit('close')">
-    <div class="modal" role="dialog" aria-modal="true" aria-label="忽略规则">
+    <div ref="modalEl" tabindex="-1" class="modal" role="dialog" aria-modal="true" :aria-label="$t('library.ignore_rules')">
       <div class="modal-head">
         <div>
-          <h3>忽略规则</h3>
-          <p>按 Agent + 技能内容指纹记忆；技能再次变化时会重新出现。</p>
+          <h3>{{ $t("library.ignore_rules") }}</h3>
+          <p>{{ $t("library.press_agent_skill_content_fingerprint_memory_it_will_reappear_wh") }}</p>
         </div>
-        <button class="icon-btn" type="button" data-tip="关闭" @click="emit('close')" aria-label="关闭">
+        <button class="icon-btn" type="button" :data-tip="$t('library.close')" @click="emit('close')" :aria-label="$t('library.close')">
           <AppIcon name="x" :size="16" />
         </button>
       </div>
       <div class="modal-body modal-body-tight">
-        <div v-if="!items.length" class="muted">当前没有忽略记录。</div>
+        <div v-if="!items.length" class="muted">{{ $t("library.there_are_currently_no_ignored_records") }}</div>
         <div v-for="f in items" :key="f.id" class="ignore-rule-row">
           <div class="ignore-rule-main">
             <b>{{ f.name }}</b>
             <span class="mono">{{ f.agent }} · {{ f.path }}</span>
           </div>
-          <button class="btn sm" type="button" @click="emit('restore', f)">恢复</button>
+          <button class="btn sm" type="button" @click="emit('restore', f)">{{ $t("library.recovery") }}</button>
         </div>
       </div>
       <div class="modal-foot">
-        <button class="btn ghost" type="button" :disabled="!items.length" @click="emit('restore-all')">恢复全部</button>
+        <button class="btn ghost" type="button" :disabled="!items.length" @click="emit('restore-all')">{{ $t("library.restore_all") }}</button>
         <div class="grow"></div>
-        <button class="btn primary" type="button" @click="emit('close')">完成</button>
+        <button class="btn primary" type="button" @click="emit('close')">{{ $t("library.complete") }}</button>
       </div>
     </div>
   </div>

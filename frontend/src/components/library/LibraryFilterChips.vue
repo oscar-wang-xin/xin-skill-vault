@@ -23,8 +23,8 @@ const emit = defineEmits<{ select: [id: RepoFilter] }>();
       class="chip"
       :class="{ active: active === item.id }"
       type="button"
-      :title="`只看${item.label}的技能（${item.n} 个）`"
-      :aria-label="`只看${item.label}的技能（${item.n} 个）`"
+      :title="$t('library.filter_only', { label: item.label, count: item.n })"
+      :aria-label="$t('library.filter_only', { label: item.label, count: item.n })"
       @click="emit('select', item.id)"
     >{{ item.label }}<span class="chip-count">{{ item.n }}</span></button>
   </div>

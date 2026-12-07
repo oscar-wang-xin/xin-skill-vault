@@ -46,7 +46,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           <div class="confirm-copy">
             <h3>{{ choiceState.title }}</h3>
           </div>
-          <button class="icon-btn sm" type="button" data-tip="关闭" aria-label="关闭" @click="cancel">
+          <button class="icon-btn sm" type="button" :data-tip="$t('dialog.close')" :aria-label="$t('dialog.close')" @click="cancel">
             <AppIcon name="x" :size="14" />
           </button>
         </div>

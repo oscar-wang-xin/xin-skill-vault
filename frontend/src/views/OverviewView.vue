@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
+
+import { t } from "@/i18n";
+import { locale } from "@/lib/i18n";
 import { useRouter } from "vue-router";
 
 import AppIcon from "@/components/AppIcon.vue";
@@ -49,21 +52,23 @@ const updatesLoading = ref(false);
 const updating = ref("");
 
 const updateCount = computed(() => updates.value.length);
-const releaseNotes = APP_META.releaseNotes;
+const releaseNotes = computed(() =>
+  locale.value === "en" ? APP_META.releaseNotesEn : APP_META.releaseNotes,
+);
 
 const metrics = computed(() => {
   const all = skills.value;
   const distributed = all.filter((s) => (s.agents || []).length > 0).length;
   return [
-    { label: "技能库", value: all.length, foot: "唯一原件", icon: "library" },
-    { label: "已分发", value: distributed, foot: `${vault.agents.filter((a) => a.detected).length} 个 Agent 接收`, icon: "distribute" },
+    { label: t("overview.stat_library"), value: all.length, foot: t("overview.foot_unique"), icon: "library" },
+    { label: t("overview.stat_distributed"), value: distributed, foot: t("overview.foot_agents", { count: vault.agents.filter((a) => a.detected).length }), icon: "distribute" },
     {
-      label: "可更新",
+      label: t("overview.stat_updatable"),
       value: updatesLoading.value ? "…" : updateCount.value,
-      foot: updateCount.value ? "市场有可用版本" : "没有更新",
+      foot: updateCount.value ? t("overview.foot_market") : t("overview.foot_no_updates"),
       icon: "download",
     },
-    { label: "仓库体积", value: volumeMB.value, unit: "MB", foot: "上限 512 MB", icon: "database" },
+    { label: t("overview.stat_volume"), value: volumeMB.value, unit: "MB", foot: t("overview.foot_limit"), icon: "database" },
   ];
 });
 
@@ -87,10 +92,10 @@ const applyUpdate = async (entry: MarketUpdate) => {
   const ok = await vault.updateMarketItem(entry.item);
   updating.value = "";
   if (!ok) {
-    ui.toast(`更新失败：${serviceErrorText(entry.skill.name)}`, "warn");
+    ui.toast(t("overview.update_failed", { error: serviceErrorText(entry.skill.name) }), "warn");
     return;
   }
-  ui.toast(`已更新 ${entry.skill.name}`, "ok");
+  ui.toast(t("overview.updated", { name: entry.skill.name }), "ok");
   await refreshUpdates();
 };
 
@@ -110,7 +115,7 @@ watch(
 const scanAgents = async () => {
   await vault.refreshAgentDetection();
   await vault.scanAgentDirs();
-  ui.toast("已刷新 Agent 差异与本机探测结果", "ok");
+  ui.toast(t("overview.scan_done"), "ok");
   await router.push("/library");
 };
 </script>
@@ -121,24 +126,24 @@ const scanAgents = async () => {
     <section class="hero">
       <div class="hero-copy">
         <p class="eyebrow-line">LOCAL-FIRST SKILL VAULT</p>
-        <h2 class="hero-title">一份技能，<span>所有 Agent 共用。</span></h2>
+        <h2 class="hero-title">{{ $t("overview.hero_title_a") }}<span>{{ $t("overview.hero_title_b") }}</span></h2>
         <p class="hero-sub">
-          技能库是唯一原件，Agent 目录只接收链接或复制件。改一处、处处生效，删错了还能从回收站拿回来。
+          {{ $t("overview.hero_sub") }}
         </p>
         <div class="hero-actions">
-          <button class="btn primary" type="button" data-tip="打开技能库，选择技能后分发" @click="goLibrary">
-            <AppIcon name="distribute" :size="14" /> 分发技能
+          <button class="btn primary" type="button" :data-tip="$t('overview.tip_distribute')" @click="goLibrary">
+            <AppIcon name="distribute" :size="14" /> {{ $t("overview.distribute") }}
           </button>
-          <button class="btn" type="button" data-tip="扫描本机所有 Agent 的技能目录" @click="scanAgents">
-            <AppIcon name="scan" :size="14" /> 扫描本机
+          <button class="btn" type="button" :data-tip="$t('overview.tip_scan')" @click="scanAgents">
+            <AppIcon name="scan" :size="14" /> {{ $t("overview.scan") }}
           </button>
-          <button class="btn" type="button" :disabled="updateStore.checking" data-tip="手动检查软件版本更新" @click="checkVersionUpdate">
+          <button class="btn" type="button" :disabled="updateStore.checking" :data-tip="$t('overview.tip_check_version')" @click="checkVersionUpdate">
             <span :class="updateStore.checking ? 'spin' : ''"><AppIcon name="refresh" :size="14" /></span>
-            {{ updateStore.checking ? "检查中…" : "检查更新" }}
+            {{ updateStore.checking ? $t("overview.checking") : $t("overview.check_updates") }}
           </button>
           <span class="hero-version">v{{ APP_META.version }}</span>
-          <button v-if="updateStore.hasUpdate" class="btn version-update" type="button" :disabled="updateStore.busy" data-tip="查看新版本并更新" @click="updateStore.openModal">
-            新版本 v{{ latestVersion }}
+          <button v-if="updateStore.hasUpdate" class="btn version-update" type="button" :disabled="updateStore.busy" :data-tip="$t('overview.tip_view_update')" @click="updateStore.openModal">
+            {{ $t("overview.new_version", { version: latestVersion }) }}
           </button>
         </div>
       </div>
@@ -147,7 +152,7 @@ const scanAgents = async () => {
       </div>
     </section>
 
-    <ViewSkeleton v-if="booting" variant="stats" label="正在统计技能库" />
+    <ViewSkeleton v-if="booting" variant="stats" :label="$t('overview.skeleton_stats')" />
     <section v-else class="telemetry">
       <div v-for="m in metrics" :key="m.label" class="metric">
         <div class="metric-label">
@@ -165,15 +170,15 @@ const scanAgents = async () => {
       <section class="panel">
         <div class="panel-head">
           <div>
-            <h3>可更新</h3>
-            <p>{{ updatesLoading ? "正在检查市场版本…" : "市场里有可用版本的已安装技能" }}</p>
+            <h3>{{ $t("overview.updatable_title") }}</h3>
+            <p>{{ updatesLoading ? $t("overview.checking_market") : $t("overview.updatable_sub") }}</p>
           </div>
-          <button class="btn sm" type="button" :disabled="updatesLoading" data-tip="重新检查市场源" @click="refreshUpdates">刷新</button>
+          <button class="btn sm" type="button" :disabled="updatesLoading" :data-tip="$t('overview.tip_refresh_market')" @click="refreshUpdates">{{ $t("overview.refresh") }}</button>
         </div>
-        <ViewSkeleton v-if="booting" variant="rows" :count="3" label="正在载入可更新技能" />
+        <ViewSkeleton v-if="booting" variant="rows" :count="3" :label="$t('overview.skeleton_rows')" />
         <ul v-else class="attn update-list">
-          <li v-if="updatesLoading" class="feed-empty">正在检查市场更新…</li>
-          <li v-else-if="!updates.length" class="feed-empty">没有可更新的技能</li>
+          <li v-if="updatesLoading" class="feed-empty">{{ $t("overview.checking_market_dots") }}</li>
+          <li v-else-if="!updates.length" class="feed-empty">{{ $t("overview.no_updates") }}</li>
           <li v-for="entry in updates" :key="entry.item.id" class="update-row">
             <span class="attn-dot warn"></span>
             <div class="attn-main">
@@ -184,10 +189,10 @@ const scanAgents = async () => {
               class="btn sm"
               type="button"
               :disabled="updating === entry.item.id"
-              :data-tip="`更新 ${entry.skill.name}`"
+              :data-tip="$t('overview.tip_update_skill', { name: entry.skill.name })"
               @click="applyUpdate(entry)"
             >
-              {{ updating === entry.item.id ? "更新中…" : "更新" }}
+              {{ updating === entry.item.id ? $t("overview.updating") : $t("overview.update") }}
             </button>
           </li>
         </ul>
@@ -196,10 +201,10 @@ const scanAgents = async () => {
       <section class="panel">
         <div class="panel-head">
           <div>
-            <h3>版本说明</h3>
-            <p>当前 v{{ APP_META.version }} 的更新内容</p>
+            <h3>{{ $t("overview.release_notes") }}</h3>
+            <p>{{ $t("overview.release_notes_sub", { version: APP_META.version }) }}</p>
           </div>
-          <span class="panel-meta">本版本</span>
+          <span class="panel-meta">{{ $t("overview.this_version") }}</span>
         </div>
         <ul class="release-notes">
           <li v-for="(note, index) in releaseNotes" :key="note">

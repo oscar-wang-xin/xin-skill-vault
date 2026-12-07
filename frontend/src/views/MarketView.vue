@@ -21,7 +21,7 @@ const resourceTab = ref<ResourceTab>("market");
   <div class="view">
     <!-- 资源页顶级分类：市场 / 推荐，固定在页面最顶部 -->
     <div class="res-tabbar">
-      <div class="res-tabs" role="tablist" aria-label="资源分类">
+      <div class="res-tabs" role="tablist" :aria-label="$t('market.resource_categories')">
         <button
           class="res-tab"
           :class="{ active: resourceTab === 'market' }"
@@ -30,7 +30,7 @@ const resourceTab = ref<ResourceTab>("market");
           :aria-selected="resourceTab === 'market'"
           @click="resourceTab = 'market'"
         >
-          <AppIcon name="market" :size="13" /> 市场
+          <AppIcon name="market" :size="13" /> {{ $t("market.market") }}
         </button>
         <button
           class="res-tab"
@@ -40,7 +40,7 @@ const resourceTab = ref<ResourceTab>("market");
           :aria-selected="resourceTab === 'recommend'"
           @click="resourceTab = 'recommend'"
         >
-          <AppIcon name="sparkles" :size="13" /> 推荐
+          <AppIcon name="sparkles" :size="13" /> {{ $t("market.recommended") }}
         </button>
       </div>
     </div>
@@ -50,7 +50,7 @@ const resourceTab = ref<ResourceTab>("market");
       <MarketPanel v-if="resourceTab === 'market'" />
     </KeepAlive>
 
-    <div v-if="resourceTab === 'recommend'" class="res-panel" role="tabpanel" aria-label="推荐">
+    <div v-if="resourceTab === 'recommend'" class="res-panel" role="tabpanel" :aria-label="$t('market.recommended')">
       <MarketRecommend />
     </div>
   </div>

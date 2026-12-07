@@ -6,6 +6,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComputedRef, type Ref } from "vue";
 
+import { t } from "@/i18n";
 import type { RepoFilter, ViewMode } from "@/lib/library-filters";
 
 /**
@@ -52,7 +53,7 @@ export function useLibraryToolbar({ filter, query, viewMode, repoFilters, isVaul
   };
 
   /** 当前筛选的显示名，窄窗按钮上直接用。 */
-  const filterLabel = computed(() => repoFilters.value.find((item) => item.id === filter.value)?.label ?? "全部");
+  const filterLabel = computed(() => repoFilters.value.find((item) => item.id === filter.value)?.label ?? t("library.filter_all"));
 
   const toggleFilter = () => {
     filterOpen.value = !filterOpen.value;

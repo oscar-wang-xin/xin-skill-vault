@@ -16,11 +16,11 @@ const emit = defineEmits<{
 
 <template>
   <div class="bulkbar">
-    <span>已选 {{ count }} 个技能</span>
+    <span>{{ $t("agents.selected_skills", { count }) }}</span>
     <button class="btn sm" type="button" @click="emit('importSelected')">
-      <AppIcon name="download" :size="12" /> 批量导入
+      <AppIcon name="download" :size="12" /> {{ $t("agents.batch_import") }}
     </button>
-    <button class="icon-btn sm" type="button" data-tip="清空选择" aria-label="清空选择" @click="emit('clear')">
+    <button class="icon-btn sm" type="button" :data-tip="$t('agents.clear_selections')" :aria-label="$t('agents.clear_selections')" @click="emit('clear')">
       <AppIcon name="x" :size="12" />
     </button>
   </div>

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { t } from "@/i18n";
+
 /**
  * 技能详情抽屉：概览 / 分发状态 / SKILL.md / 版本 / 备注五段式。
  */
@@ -9,6 +11,7 @@ import { promptAction } from "@/lib/prompt";
 
 import { useFocusTrap } from "@/composables/useFocusTrap";
 
+import { sourceLabel, updatedLabel } from "@/lib/skill-view";
 import type { Skill } from "@/lib/types";
 import { loadMarketUpdates, type MarketUpdate } from "@/lib/market-updates";
 import { openExternalURL, type SkillVersion } from "@/services/vault";
@@ -105,7 +108,7 @@ const loadContent = async (seq: number) => {
     if (result.version) s.version = result.version;
   } else {
     content.value = "";
-    contentError.value = "无法读取真实 SKILL.md，请确认技能仍存在于技能库。";
+    contentError.value = t("drawer.unable_to_read_the_real_skill_md_please_confirm_that_the_skill_s");
   }
   contentLoading.value = false;
 };
@@ -159,7 +162,7 @@ const versions = computed(() => {
     id: v.id,
     tag: v.createdAt.slice(11, 19),
     time: v.createdAt.slice(0, 10),
-    note: "保存前快照",
+    note: t("drawer.snapshot_before_saving"),
     hash: String(v.sizeBytes) + " B",
     current: false,
   }));
@@ -167,7 +170,7 @@ const versions = computed(() => {
     id: "",
     tag: s.version,
     time: s.updated,
-    note: "当前版本",
+    note: t("drawer.current_version"),
     hash: s.hash,
     current: true,
   });
@@ -186,9 +189,9 @@ const toggleEnabled = async () => {
   if (!s || toggling.value) return;
   if (agentContext.value) {
     const next = !s.enabled;
-    if (!next && !(await confirmAction(`禁用会把这个技能移到 ${agentContext.value.name} 自己的 .disabled/ 目录，只影响当前 Agent。继续？`, {
-      title: "禁用 Agent 技能",
-      confirmText: "禁用",
+    if (!next && !(await confirmAction(t("drawer.agent_disable_confirm", { agent: agentContext.value.name }), {
+      title: t("drawer.disable_agent_skills"),
+      confirmText: t("drawer.disable"),
       tone: "danger",
     }))) return;
     toggling.value = true;
@@ -201,12 +204,12 @@ const toggleEnabled = async () => {
     });
     toggling.value = false;
     if (ok) s.enabled = next;
-    ui.toast(ok ? (next ? `已在 ${agentContext.value.name} 启用` : `已在 ${agentContext.value.name} 禁用`) : "保存 Agent 技能状态失败", ok ? "ok" : "warn");
+    ui.toast(ok ? (next ? t("drawer.agent_enabled_in", { agent: agentContext.value.name }) : t("drawer.agent_disabled_in", { agent: agentContext.value.name })) : t("drawer.failed_to_save_agent_skill_status"), ok ? "ok" : "warn");
     return;
   }
-  if (s.enabled && !(await confirmAction("停用会解除该技能在 Agent / 项目中的分发，并移动到 .disabled/。继续？", {
-    title: "停用技能",
-    confirmText: "停用",
+  if (s.enabled && !(await confirmAction(t("drawer.disabling_removes_this_skill_s_distributions_in_agents_and_proje"), {
+    title: t("drawer.deactivate_skills"),
+    confirmText: t("drawer.deactivate"),
     tone: "danger",
   }))) return;
   const next = !s.enabled;
@@ -218,7 +221,7 @@ const toggleEnabled = async () => {
     s.enabled = next;
     if (!next) s.agents = [];
   }
-  ui.toast(ok ? (next ? "已启用" : "已禁用") : "保存启用状态失败", ok ? "ok" : "warn");
+  ui.toast(ok ? (next ? t("drawer.enabled") : t("drawer.disabled")) : t("drawer.failed_to_save_enabled_status"), ok ? "ok" : "warn");
 };
 
 const requestClose = () => {
@@ -228,7 +231,7 @@ const requestClose = () => {
 const openSource = async () => {
   if (!sourceURL.value) return;
   const ok = await openExternalURL(sourceURL.value);
-  if (!ok) ui.toast("无法打开来源地址，请检查系统浏览器", "warn");
+  if (!ok) ui.toast(t("drawer.unable_to_open_the_source_address_please_check_the_system_browse"), "warn");
 };
 
 const checkSkillUpdate = async () => {
@@ -241,12 +244,12 @@ const checkSkillUpdate = async () => {
       (entry) => entry.skill.id === s.id || entry.skill.slug === s.slug,
     );
     if (!found) {
-      ui.toast("已经最新版，或该技能没有启用的市场源", "info");
+      ui.toast(t("drawer.already_up_to_date_or_this_skill_has_no_enabled_market_source"), "info");
       return;
     }
     skillUpdate.value = found;
     s.latest = found.item.version;
-    ui.toast(`发现新版本 v${found.item.version}`, "info");
+    ui.toast(t("drawer.new_version", { version: found.item.version }), "info");
   } finally {
     checkingSkillUpdate.value = false;
   }
@@ -260,15 +263,15 @@ const applySkillUpdate = async () => {
   const ok = await vault.updateMarketItem(entry.item);
   updatingSkill.value = false;
   if (!ok) {
-    ui.toast("更新失败：市场源不可用或安装包无法读取", "warn");
+    ui.toast(t("drawer.update_failed_market_source_unavailable_or_installation_package_"), "warn");
     return;
   }
   if (entry.item.version && entry.item.version !== "—") s.version = entry.item.version;
   s.latest = undefined;
-  s.updated = "刚刚";
+  s.updated = t("drawer.just");
   s.updatedAt = 0;
   skillUpdate.value = null;
-  ui.toast(`已更新到 v${s.version}`, "ok");
+  ui.toast(t("drawer.updated_to", { version: s.version }), "ok");
 };
 
 const persistTags = async (next: string[], successMessage: string) => {
@@ -279,7 +282,7 @@ const persistTags = async (next: string[], successMessage: string) => {
     s.tags = next;
     ui.toast(successMessage, "ok");
   } else {
-    ui.toast("标签保存失败：检查数量、长度或后端状态", "warn");
+    ui.toast(t("drawer.tag_save_failed_check_quantity_length_or_backend_status"), "warn");
   }
   return ok;
 };
@@ -288,49 +291,49 @@ const renameTag = async (name: string) => {
   const s = skill.value;
   if (!s) return;
   const raw = await promptAction({
-    title: "重命名标签",
-    message: `修改「${name}」的名称`,
-    label: "标签名称",
+    title: t("drawer.rename_tag"),
+    message: t("drawer.rename_tag_msg", { name }),
+    label: t("drawer.tag_name"),
     value: name,
-    placeholder: "例如 design",
+    placeholder: t("drawer.for_example_design"),
     maxLength: 40,
   });
   if (raw === null) return;
   const nextName = raw.trim();
   if (!nextName || nextName === name) return;
   if (s.tags.some((item) => item !== name && item === nextName)) {
-    ui.toast(`标签「${nextName}」已存在`, "warn");
+    ui.toast(t("drawer.tag_exists", { name: nextName }), "warn");
     return;
   }
   const next = s.tags.map((item) => (item === name ? nextName : item));
-  await persistTags(next, `标签已重命名为「${nextName}」`);
+  await persistTags(next, t("drawer.tag_renamed", { name: nextName }));
 };
 
 const removeTag = async (name: string) => {
   const s = skill.value;
   if (!s) return;
-  if (!(await confirmAction(`删除标签「${name}」？`, {
-    title: "删除标签",
-    confirmText: "删除",
+  if (!(await confirmAction(t("drawer.delete_tag_confirm", { name }), {
+    title: t("drawer.delete_tag"),
+    confirmText: t("drawer.delete"),
     tone: "danger",
   }))) return;
-  await persistTags(s.tags.filter((item) => item !== name), `已删除标签「${name}」`);
+  await persistTags(s.tags.filter((item) => item !== name), t("drawer.tag_deleted", { name }));
 };
 
 const editTags = async () => {
   const s = skill.value;
   if (!s) return;
   const raw = await promptAction({
-    title: "编辑标签",
-    message: "多个标签用逗号分隔，最多 20 个",
-    label: "标签",
+    title: t("drawer.edit_tag"),
+    message: t("drawer.multiple_tags_separated_by_commas_up_to_20"),
+    label: t("drawer.tag"),
     value: s.tags.join(", "),
     placeholder: "design, frontend",
     maxLength: 200,
   });
   if (raw === null) return;
   const tags = [...new Set(raw.split(/[,，]/).map((t) => t.trim()).filter(Boolean))].slice(0, 20);
-  await persistTags(tags, "标签已保存");
+  await persistTags(tags, t("drawer.tag_saved"));
 };
 
 const startEdit = () => {
@@ -342,14 +345,14 @@ const saveMd = async () => {
   if (!s) return;
   const result = await vault.saveSkillContent({ skillId: s.id, content: draft.value });
   if (!result) {
-    ui.toast("保存失败：后端不可用或 frontmatter 不合法", "warn");
+    ui.toast(t("drawer.saving_failed_the_backend_is_unavailable_or_the_frontmatter_is_i"), "warn");
     return;
   }
   content.value = result.content;
   s.version = result.version;
   editing.value = false;
   await loadVersions(loadSeq);
-  ui.toast("已保存；旧版本已进入快照", "ok");
+  ui.toast(t("drawer.saved_the_old_version_has_entered_the_snapshot"), "ok");
 };
 const persistNote = async (body: string, successMessage: string) => {
   const s = skill.value;
@@ -361,7 +364,7 @@ const persistNote = async (body: string, successMessage: string) => {
   savingNote.value = false;
   if (!result) {
     note.value = previous;
-    ui.toast("备注保存失败，请稍后重试", "warn");
+    ui.toast(t("drawer.notes_failed_to_save_please_try_again_later"), "warn");
     return;
   }
   // 后端保留原始文本；徽标只反映已保存内容，草稿不会提前改变状态。
@@ -371,19 +374,19 @@ const persistNote = async (body: string, successMessage: string) => {
   ui.toast(successMessage, "ok");
 };
 
-const saveNote = () => persistNote(note.value, "备注已保存");
+const saveNote = () => persistNote(note.value, t("drawer.notes_saved"));
 
 const restoreVersion = async (version: { id: string; current: boolean }) => {
   if (version.current || !version.id || !skill.value) return;
   const result = await vault.restoreSkillVersion({ skillId: skill.value.id, versionId: version.id });
   if (!result) {
-    ui.toast("选用版本失败，请查看日志", "warn");
+    ui.toast(t("drawer.version_selection_failed_please_check_the_log"), "warn");
     return;
   }
   content.value = result.content;
   if (result.version) skill.value.version = result.version;
   await loadVersions(loadSeq);
-  ui.toast("已选用该版本", "ok");
+  ui.toast(t("drawer.this_version_has_been_selected"), "ok");
 };
 </script>
 
@@ -395,27 +398,27 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
       class="inspector"
       role="dialog"
       aria-modal="true"
-      aria-label="技能详情"
+      :aria-label="$t('drawer.skill_details')"
       tabindex="-1"
     >
       <button
         class="ins-collapse"
         type="button"
-        data-tip="收起详情面板"
+        :data-tip="$t('drawer.collapse_details_panel')"
         data-tip-side="left"
-        aria-label="收起详情面板"
+        :aria-label="$t('drawer.collapse_details_panel')"
         @click="requestClose"
       >
         <AppIcon name="chevronRight" :size="12" />
       </button>
       <div class="ins-head">
         <div class="ins-nav">
-          <button class="btn sm ins-nav-btn" type="button" :disabled="!prevSkill" data-tip="上一个技能" @click="goSibling(-1)">
-            <AppIcon name="chevronLeft" :size="12" /> 上一个
+          <button class="btn sm ins-nav-btn" type="button" :disabled="!prevSkill" :data-tip="$t('drawer.previous_skill')" @click="goSibling(-1)">
+            <AppIcon name="chevronLeft" :size="12" /> {{ $t("drawer.previous") }}
           </button>
           <span class="ins-position">{{ currentIndex >= 0 ? currentIndex + 1 : "—" }} / {{ siblings.length || "—" }}</span>
-          <button class="btn sm ins-nav-btn" type="button" :disabled="!nextSkill" data-tip="下一个技能" @click="goSibling(1)">
-            下一个 <AppIcon name="chevronRight" :size="12" />
+          <button class="btn sm ins-nav-btn" type="button" :disabled="!nextSkill" :data-tip="$t('drawer.next_skill')" @click="goSibling(1)">
+            {{ $t("drawer.next") }} <AppIcon name="chevronRight" :size="12" />
           </button>
         </div>
         <div class="ins-title-row">
@@ -426,7 +429,7 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
               <span
                 v-if="showSkillNameTag(skill)"
                 class="ins-name-tag"
-                :data-tip="`SKILL.md 名称：${skillName(skill)}`"
+                :data-tip="$t('drawer.skill_md_name', { name: skillName(skill) })"
                 data-tip-side="left"
               >{{ skillName(skill) }}</span>
             </h2>
@@ -439,8 +442,8 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
           data-tip-side="left"
         >{{ skill.desc }}</p>
         <div class="rowflex ins-badges">
-          <span v-if="skill.sourceLabel !== '本地'" :class="sourceBadgeClass">{{ skill.sourceLabel }}</span>
-          <span class="badge dot" :class="skill.enabled ? 'success' : ''">{{ skill.enabled ? "启用中" : "已禁用" }}</span>
+          <span v-if="skill.source !== 'scan'" :class="sourceBadgeClass">{{ sourceLabel(skill.source) }}</span>
+          <span class="badge dot" :class="skill.enabled ? 'success' : ''">{{ skill.enabled ? $t("drawer.enabled_state") : $t("drawer.disabled_state") }}</span>
           <button
             class="ins-switch"
             :class="{ on: skill.enabled }"
@@ -448,8 +451,8 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
             role="switch"
             :aria-checked="skill.enabled"
             :disabled="toggling"
-            :data-tip="toggling ? '正在保存启用状态' : skill.enabled ? '禁用技能' : '启用技能'"
-            :aria-label="toggling ? '正在保存启用状态' : skill.enabled ? '禁用技能' : '启用技能'"
+            :data-tip="toggling ? $t('drawer.saving_state') : skill.enabled ? $t('drawer.disable') : $t('drawer.enable')"
+            :aria-label="toggling ? $t('drawer.saving_state') : skill.enabled ? $t('drawer.disable') : $t('drawer.enable')"
             @click="toggleEnabled"
           >
             <span class="ins-switch-knob"></span>
@@ -460,41 +463,41 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
               class="btn sm primary ins-dist-btn"
               type="button"
               :disabled="!inVault || !skill.enabled"
-              :data-tip="!inVault ? '先安装到技能库，再分发' : skill.enabled ? '选择 Agent 或项目作为分发目标' : '技能已禁用，先启用再分发'"
+              :data-tip="!inVault ? $t('drawer.install_first') : skill.enabled ? $t('drawer.choose_target') : $t('drawer.disabled_first')"
               @click="inVault && skill.enabled && ui.openDistribute([skill])"
             >
-              <AppIcon name="distribute" :size="12" /> 分发
+              <AppIcon name="distribute" :size="12" /> {{ $t("drawer.distribute") }}
             </button>
           </div>
         </div>
       </div>
 
-      <div class="tabs ins-tabs" role="tablist" aria-label="技能详情分区">
+      <div class="tabs ins-tabs" role="tablist" :aria-label="$t('drawer.skill_details_partition')">
         <button class="tab" :class="{ active: tab === 'overview' }" type="button" role="tab" :aria-selected="tab === 'overview'" @click="tab = 'overview'">
-          <AppIcon name="overview" :size="11" /> 概览
+          <AppIcon name="overview" :size="11" /> {{ $t("drawer.overview") }}
         </button>
         <button v-if="!agentContext" class="tab" :class="{ active: tab === 'distribution' }" type="button" role="tab" :aria-selected="tab === 'distribution'" @click="tab = 'distribution'">
-          <AppIcon name="distribute" :size="11" /> 分发状态
+          <AppIcon name="distribute" :size="11" /> {{ $t("drawer.distribution_status") }}
         </button>
         <button v-if="!agentContext" class="tab" :class="{ active: tab === 'md' }" type="button" role="tab" :aria-selected="tab === 'md'" @click="tab = 'md'">
           <AppIcon name="file" :size="11" /> SKILL.md
         </button>
         <button v-if="!agentContext" class="tab" :class="{ active: tab === 'versions' }" type="button" role="tab" :aria-selected="tab === 'versions'" @click="tab = 'versions'">
-          <AppIcon name="clock" :size="11" /> 版本
+          <AppIcon name="clock" :size="11" /> {{ $t("drawer.version") }}
         </button>
         <button v-if="showVaultMeta" class="tab note-tab" :class="{ active: tab === 'notes' }" type="button" role="tab" :aria-selected="tab === 'notes'" @click="tab = 'notes'">
-          <AppIcon name="note" :size="11" /> 备注
-          <span v-if="hasNote" class="tab-dot" data-tip="有备注" aria-label="有备注"></span>
+          <AppIcon name="note" :size="11" /> {{ $t("drawer.note") }}
+          <span v-if="hasNote" class="tab-dot" :data-tip="$t('drawer.there_are_remarks')" :aria-label="$t('drawer.there_are_remarks')"></span>
         </button>
       </div>
 
       <div class="ins-body">
         <template v-if="tab === 'overview'">
           <div class="ins-section">
-            <h4>信息</h4>
+            <h4>{{ $t("drawer.information") }}</h4>
             <dl class="kv">
-              <dt>来源</dt><dd>{{ skill.sourceLabel }}<template v-if="skill.author"> · {{ skill.author }}</template></dd>
-              <dt>来源地址</dt>
+              <dt>{{ $t("drawer.source") }}</dt><dd>{{ sourceLabel(skill.source) }}<template v-if="skill.author"> · {{ skill.author }}</template></dd>
+              <dt>{{ $t("drawer.source_url") }}</dt>
               <dd class="source-url-cell">
                 <button
                   v-if="sourceURL"
@@ -502,13 +505,13 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
                   type="button"
                   :data-tip="sourceURL"
                   data-tip-side="left"
-                  :aria-label="`打开来源地址：${sourceURL}`"
+                  :aria-label="$t('drawer.open_source', { url: sourceURL })"
                   @click="openSource"
                 >
                   <span>{{ sourceURL }}</span><AppIcon name="external" :size="10" />
                 </button>
               </dd>
-              <dt>版本</dt>
+              <dt>{{ $t("drawer.version") }}</dt>
               <dd class="version-cell">
                 <span class="version-number mono">{{ skill.version }}</span>
                 <button
@@ -516,10 +519,10 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
                   class="btn sm version-check"
                   type="button"
                   :disabled="!inVault || checkingSkillUpdate || updatingSkill"
-                  :data-tip="inVault ? '从已启用的市场源检查该技能的新版本' : '先安装到技能库，再检查更新'"
+                  :data-tip="inVault ? $t('drawer.check_market_update') : $t('drawer.install_first_check')"
                   @click="checkSkillUpdate"
                 >
-                  <AppIcon name="refresh" :size="11" /> {{ checkingSkillUpdate ? "检查中…" : "检查更新" }}
+                  <AppIcon name="refresh" :size="11" /> {{ checkingSkillUpdate ? $t("drawer.checking") : $t("drawer.check_updates") }}
                 </button>
                 <template v-if="skillUpdate">
                   <span class="badge warn version-latest">v{{ skillUpdate.item.version }}</span>
@@ -527,53 +530,53 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
                     class="btn sm primary version-update"
                     type="button"
                     :disabled="updatingSkill"
-                    data-tip="下载并更新该技能"
+                    :data-tip="$t('drawer.download_and_update_the_skill')"
                     @click="applySkillUpdate"
                   >
-                    <AppIcon name="download" :size="11" /> {{ updatingSkill ? "更新中…" : "立即更新" }}
+                    <AppIcon name="download" :size="11" /> {{ updatingSkill ? $t("drawer.updating") : $t("drawer.update_now") }}
                   </button>
                 </template>
               </dd>
-              <dt>许可证</dt><dd>{{ skill.license }}</dd>
-              <dt>体积</dt><dd>{{ skill.size }} · {{ skill.files }} 个文件</dd>
-              <dt>最近更新</dt><dd>{{ skill.updated }}</dd>
-              <dt>分组</dt><dd>{{ skill.group }}</dd>
+              <dt>{{ $t("drawer.license") }}</dt><dd>{{ skill.license }}</dd>
+              <dt>{{ $t("drawer.volume") }}</dt><dd>{{ $t("drawer.size_files", { size: skill.size, files: skill.files }) }}</dd>
+              <dt>{{ $t("drawer.last_updated") }}</dt><dd>{{ updatedLabel(skill) }}</dd>
+              <dt>{{ $t("drawer.group") }}</dt><dd>{{ skill.group }}</dd>
             </dl>
           </div>
 
           <div v-if="showVaultMeta" class="ins-section">
-            <h4>标签</h4>
+            <h4>{{ $t("drawer.tag") }}</h4>
             <div class="rowflex ins-tags">
               <template v-if="!agentContext">
                 <span
-                  v-for="t in skill.tags"
-                  :key="t"
+                  v-for="tag in skill.tags"
+                  :key="tag"
                   class="tag-edit"
-                  :style="{ '--tag-c': tagColor(t) }"
+                  :style="{ '--tag-c': tagColor(tag) }"
                 >
-                  <button class="tag-edit-name" type="button" data-tip="点击重命名标签" @click="renameTag(t)">{{ t }}</button>
+                  <button class="tag-edit-name" type="button" :data-tip="$t('drawer.click_rename_label')" @click="renameTag(tag)">{{ tag }}</button>
                   <button
                     class="tag-edit-del"
                     type="button"
-                    data-tip="删除标签"
-                    :aria-label="`删除标签 ${t}`"
-                    @click.stop="removeTag(t)"
+                    :data-tip="$t('drawer.delete_tag')"
+                    :aria-label="$t('drawer.delete_tag', { tag })"
+                    @click.stop="removeTag(tag)"
                   >
                     <AppIcon name="x" :size="8" />
                   </button>
                 </span>
-                <button class="chip tag-add" type="button" data-tip="编辑标签（逗号分隔）" @click="editTags">
-                  <AppIcon name="plus" :size="10" /> 标签
+                <button class="chip tag-add" type="button" :data-tip="$t('drawer.edit_tags_comma_separated')" @click="editTags">
+                  <AppIcon name="plus" :size="10" /> {{ $t("drawer.tag") }}
                 </button>
               </template>
               <template v-else>
                 <span
-                  v-for="t in skill.tags"
-                  :key="t"
+                  v-for="tag in skill.tags"
+                  :key="tag"
                   class="tag-edit tag-readonly"
-                  :style="{ '--tag-c': tagColor(t) }"
-                >{{ t }}</span>
-                <span v-if="!skill.tags.length" class="muted">没有标签</span>
+                  :style="{ '--tag-c': tagColor(tag) }"
+                >{{ tag }}</span>
+                <span v-if="!skill.tags.length" class="muted">{{ $t("drawer.no_tags") }}</span>
               </template>
             </div>
           </div>
@@ -584,8 +587,8 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
           <div class="ins-section dist-section">
             <div class="dist-head">
               <div>
-                <h4>分发状态</h4>
-                <p class="dist-summary">{{ skill.agents.length ? `已分发到 ${skill.agents.length} 个 Agent` : "尚未分发到任何 Agent" }}</p>
+                <h4>{{ $t("drawer.distribution_status") }}</h4>
+                <p class="dist-summary">{{ skill.agents.length ? $t("drawer.distributed_to", { count: skill.agents.length }) : $t("drawer.not_distributed") }}</p>
               </div>
               <span class="dist-orb" :class="{ on: skill.agents.length }"><AppIcon name="distribute" :size="14" /></span>
             </div>
@@ -598,14 +601,14 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
                   :size="20"
                 />
                 <span class="ar-name">{{ agent(a)?.name }}</span>
-                <span class="badge success">链接</span>
-                <button class="icon-btn sm" type="button" disabled data-tip="分发模式由 Agent 目录设置决定" data-tip-side="left" aria-label="分发模式由 Agent 目录设置决定">
+                <span class="badge success">{{ $t("drawer.links") }}</span>
+                <button class="icon-btn sm" type="button" disabled :data-tip="$t('drawer.distribution_mode_is_determined_by_the_agent_directory_settings')" data-tip-side="left" :aria-label="$t('drawer.distribution_mode_is_determined_by_the_agent_directory_settings')">
                   <AppIcon name="refresh" :size="12" />
                 </button>
               </div>
-              <div v-if="!skill.agents.length" class="muted assign-empty">尚无分发记录；选择目标后会把技能链接或复制过去。</div>
+              <div v-if="!skill.agents.length" class="muted assign-empty">{{ $t("drawer.there_is_no_distribution_record_yet_the_skill_will_be_linked_or_") }}</div>
             </div>
-            <p v-if="!inVault" class="muted dist-hint">市场技能需先「安装到技能库」，再分发。</p>
+            <p v-if="!inVault" class="muted dist-hint">{{ $t("drawer.market_skills_need_to_be_installed_in_the_skills_library_before_") }}</p>
           </div>
         </template>
 
@@ -613,40 +616,40 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
           <div class="ins-section">
             <div class="fv-head">
               <h4 class="fv-title">SKILL.md</h4>
-              <span class="badge" :class="editing ? 'warn' : 'outline'">{{ editing ? "编辑中" : "真实文件" }}</span>
+              <span class="badge" :class="editing ? 'warn' : 'outline'">{{ editing ? $t("drawer.editing") : $t("drawer.real_file") }}</span>
             </div>
             <div class="file-viewer">
               <div class="fv-toolbar">
                 <button class="btn sm" type="button" :disabled="editing || contentLoading || !!contentError" @click="startEdit">
-                  <AppIcon name="note" :size="12" /> 编辑
+                  <AppIcon name="note" :size="12" /> {{ $t("drawer.edit") }}
                 </button>
                 <button class="btn sm primary" type="button" :disabled="!editing" @click="saveMd">
-                  <AppIcon name="check" :size="12" /> 保存
+                  <AppIcon name="check" :size="12" /> {{ $t("drawer.save") }}
                 </button>
-                <button class="btn sm" type="button" :disabled="!editing" @click="editing = false">撤回</button>
+                <button class="btn sm" type="button" :disabled="!editing" @click="editing = false">{{ $t("drawer.recall") }}</button>
                 <span class="grow"></span>
                 <span class="muted fv-ver">v{{ skill.version }}</span>
               </div>
-              <div v-if="contentLoading" class="muted fv-hint">正在读取真实 SKILL.md…</div>
+              <div v-if="contentLoading" class="muted fv-hint">{{ $t("drawer.loading_the_real_skill_md") }}</div>
               <div v-else-if="contentError" class="muted fv-hint">{{ contentError }}</div>
               <textarea v-else-if="editing" v-model="draft" class="fv-editor" spellcheck="false"></textarea>
               <pre v-else class="fv-code">{{ skillMd }}</pre>
             </div>
-            <div class="muted fv-hint">保存前会把当前 SKILL.md 写入 snapshots，可在「版本」页恢复。</div>
+            <div class="muted fv-hint">{{ $t("drawer.the_current_skill_md_is_written_to_snapshots_before_saving_resto") }}</div>
           </div>
         </template>
 
         <template v-else-if="tab === 'versions'">
           <div class="ins-section">
-            <h4>版本历史</h4>
+            <h4>{{ $t("drawer.version_history") }}</h4>
             <div class="ver-list">
               <div v-for="v in versions" :key="v.tag + v.hash" class="ver-row">
                 <span class="ver-no mono">{{ v.tag }}</span>
-                <span v-if="v.current" class="badge success ver-current">当前版本</span>
+                <span v-if="v.current" class="badge success ver-current">{{ $t("drawer.current_version") }}</span>
                 <span v-else class="ver-note">{{ v.note }}</span>
                 <span class="ver-time mono">{{ v.time }}</span>
                 <button class="btn sm" type="button" :disabled="v.current" @click="restoreVersion(v)">
-                  选用
+                  {{ $t("drawer.select") }}
                 </button>
               </div>
             </div>
@@ -656,19 +659,19 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
         <template v-else>
           <div class="ins-section">
             <div class="note-head">
-              <h4>备注</h4>
+              <h4>{{ $t("drawer.note") }}</h4>
               <div v-if="!agentContext" class="note-mode-tabs">
                 <button class="btn sm note-mode-btn" :class="{ active: noteMode === 'edit' }" type="button" @click="noteMode = 'edit'">
-                  <AppIcon name="edit" :size="11" /> 编辑
+                  <AppIcon name="edit" :size="11" /> {{ $t("drawer.edit") }}
                 </button>
                 <button class="btn sm note-mode-btn" :class="{ active: noteMode === 'preview' }" type="button" @click="noteMode = 'preview'">
-                  <AppIcon name="eye" :size="11" /> 预览
+                  <AppIcon name="eye" :size="11" /> {{ $t("drawer.preview") }}
                 </button>
                 <button class="btn sm note-mode-btn" type="button" :disabled="savingNote" @click="saveNote">
-                  <AppIcon name="check" :size="11" /> 保存
+                  <AppIcon name="check" :size="11" /> {{ $t("drawer.save") }}
                 </button>
               </div>
-              <span v-else class="badge outline">只读</span>
+              <span v-else class="badge outline">{{ $t("drawer.read_only") }}</span>
             </div>
 
             <template v-if="!agentContext && noteMode === 'edit'">
@@ -676,7 +679,7 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
                 v-model="note"
                 class="fv-editor note-editor"
                 spellcheck="false"
-                placeholder="（还没有备注）&#10;&#10;支持直接写 HTML，例如 &lt;b&gt;重点&lt;/b&gt;。"
+                :placeholder="$t('drawer.no_comments_yet_supports_writing_html_directly_such_as_b_key_poi')"
               ></textarea>
             </template>
 
@@ -684,7 +687,7 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
               <!-- 备注按原始 HTML 渲染；编辑区仍保留用户输入的原文。 -->
               <!-- eslint-disable-next-line vue/no-v-html -->
               <div v-if="note.trim()" class="note-preview" v-html="safeNote"></div>
-              <div v-else class="muted note-empty">暂无备注</div>
+              <div v-else class="muted note-empty">{{ $t("drawer.no_remarks") }}</div>
             </template>
           </div>
         </template>

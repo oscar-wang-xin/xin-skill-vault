@@ -5,6 +5,7 @@
  * 真正的状态与动作仍在 stores/vault.ts。
  */
 import sampleData from "@/lib/sample-data";
+import { t } from "@/i18n";
 import { PRESET_AGENT_DIRS } from "@/lib/agent-scan";
 import { EXAMPLE_USER_DIRS } from "@/lib/agent-catalog";
 import { mergeAgentDirs, splitLegacyAgentDirs, type AgentDirOverride } from "@/lib/agent-dirs";
@@ -149,14 +150,14 @@ export const toSkill = (m: MarketItem, sourceLabel: string): Skill => ({
   marketSource: sourceLabel,
   author: m.author,
   license: "MIT",
-  updated: "刚刚",
+  updated: t("common.just_now"),
   updatedAt: 0,
   size: "—",
   files: 1,
   hash: `mkt${m.id}`,
   enabled: true,
   agents: [],
-  group: "未分组",
+  group: t("common.ungrouped"),
   note: false,
   favorite: false,
 });
@@ -171,7 +172,7 @@ export const fromBackend = (dto: SkillDTO): Skill => ({
   tags: [...(dto.tags ?? [])],
   version: dto.version || "—",
   source: dto.source === "market" ? "market" : "scan",
-  sourceLabel: dto.source === "market" ? "市场" : "本地",
+  sourceLabel: dto.source,
   sourceUrl: dto.sourceUrl || "",
   updated: relativeTime(dto.updatedAt),
   // 统一用「距今小时数」，与示例数据和排序逻辑保持一致
@@ -188,7 +189,7 @@ export const fromBackend = (dto: SkillDTO): Skill => ({
   hash: dto.contentHash || "",
   enabled: dto.enabled,
   agents: [...(dto.agents ?? [])],
-  group: "未分组",
+  group: t("common.ungrouped"),
   note: dto.note,
   favorite: dto.favorite,
 });
@@ -215,11 +216,11 @@ export const relativeTime = (iso?: string): string => {
   const ts = Date.parse(iso);
   if (Number.isNaN(ts)) return "—";
   const minutes = Math.max(0, Math.floor((Date.now() - ts) / 60000));
-  if (minutes < 1) return "刚刚";
-  if (minutes < 60) return `${minutes} 分钟前`;
+  if (minutes < 1) return t("common.just_now");
+  if (minutes < 60) return t("common.minutes_ago", { count: minutes });
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} 小时前`;
+  if (hours < 24) return t("common.hours_ago", { count: hours });
   const days = Math.floor(hours / 24);
-  if (days < 30) return `${days} 天前`;
+  if (days < 30) return t("common.days_ago", { count: days });
   return new Date(ts).toLocaleDateString("zh-CN");
 };

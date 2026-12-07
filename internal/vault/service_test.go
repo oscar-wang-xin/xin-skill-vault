@@ -643,6 +643,9 @@ version: 1.0.0
 	if _, err := svc.InstallFromURL(ipc.InstallURLRequest{URL: server.URL + "/missing.zip", Slug: "missing"}); err == nil {
 		t.Fatal("expected 404 error")
 	}
+	if _, err := svc.InstallFromURL(ipc.InstallURLRequest{URL: "http://example.com/skill.zip"}); err == nil || !strings.Contains(err.Error(), "HTTPS") {
+		t.Fatalf("want HTTPS-only error, got %v", err)
+	}
 }
 
 func TestListMarketAndCache(t *testing.T) {
@@ -2222,6 +2225,22 @@ func TestOpenExternalURLRejectsNonHTTP(t *testing.T) {
 	svc := NewService()
 	if err := svc.OpenExternalURL("file:///C:/secret.txt"); err == nil {
 		t.Fatal("expected non-http URL to be rejected")
+	}
+}
+
+func TestShutdownStopsUpstreamBackfillPromptly(t *testing.T) {
+	paths := appdir.At(t.TempDir())
+	svc := NewService()
+	if err := svc.startupAt(paths); err != nil {
+		t.Fatal(err)
+	}
+
+	started := time.Now()
+	if err := svc.ServiceShutdown(); err != nil {
+		t.Fatal(err)
+	}
+	if elapsed := time.Since(started); elapsed > 2*time.Second {
+		t.Fatalf("shutdown waited for the backfill delay: %s", elapsed)
 	}
 }
 
