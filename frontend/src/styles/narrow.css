@@ -1,0 +1,160 @@
+/**
+ * 窄窗策略：页面最小宽度 360px，超过 360px 时由内容自适应。
+ *
+ * 只在低于 360px 时出现页面级横向滚动；内部表格仍按自身宽度滚动。
+ * 侧栏在 <900px 时收成图标栏，把空间留给页面内容。
+ */
+
+.content {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.view {
+  min-width: var(--page-min-w);
+}
+
+/* 工具条与设置行保持单行；页面本身负责横向滚动，不在控件内部换行。 */
+.view-head,
+.toolbar,
+.lib-row,
+.lib-row-2,
+.lib-filters,
+.set-row {
+  flex-wrap: nowrap;
+}
+
+/* 窄窗只收侧栏，不改页面布局。 */
+@media (max-width: 900px) {
+  .app {
+    --sidebar-w: 60px;
+  }
+
+  .sidebar {
+    padding: 8px;
+    gap: 4px;
+  }
+
+  .sb-head {
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 0 10px;
+  }
+
+  .sb-repo {
+    display: none !important;
+  }
+
+  .sb-repo-name,
+  .sb-repo-count,
+  .sb-repo-chev,
+  .sb-repo-body,
+  .sb-title,
+  .sb-label,
+  .nav-item > span:not(.ico),
+  .sb-meter,
+  .nav-item .dot-badge,
+  .nav-item .count {
+    display: none;
+  }
+
+  .sb-version {
+    justify-content: center;
+    padding: 2px 0 6px;
+    gap: 3px;
+  }
+
+  .sb-version .sv-app {
+    font-size: 9px;
+  }
+
+  .sb-version .sv-latest,
+  .sb-collapse {
+    display: none;
+  }
+
+  .sb-version .sv-update {
+    margin-left: 0;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    font-size: 0;
+    justify-content: center;
+  }
+
+  .sb-section {
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .sb-section + .sb-section {
+    margin: 0;
+    padding: 10px 0 0;
+    position: relative;
+  }
+
+  .sb-section + .sb-section::before {
+    content: "";
+    position: absolute;
+    left: 6px;
+    right: 6px;
+    top: -2.5px;
+    height: 1px;
+    background: var(--border-soft);
+  }
+
+  .nav-item {
+    width: 40px;
+    height: 40px;
+    margin: 0 auto;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+    overflow: hidden;
+    border-radius: 9px;
+  }
+
+  .nav-item svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  .nav-item.active::before {
+    display: none;
+  }
+}
+
+
+/* 窄窗侧栏与手动折叠一致：只显示图标。 */
+@media (max-width: 900px) {
+  .sidebar .nav-item .count,
+  .sidebar .nav-item .dot-badge,
+  .sidebar .nav-item .kbd-hint,
+  .sidebar .sb-repo {
+    display: none !important;
+  }
+}
+
+/* 英文设置项比中文长，窄窗口把控件移到文字下方，避免描述被挤成一列单词。 */
+@media (max-width: 760px) {
+  .set-row {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .set-row .sr-text {
+    flex-basis: 100%;
+  }
+
+  .set-row .sr-ctl {
+    width: 100%;
+  }
+
+  .set-row .input {
+    width: 100%;
+    min-width: 0;
+  }
+}

@@ -1,0 +1,465 @@
+package vault
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"xinskillvault/internal/ipc"
+)
+
+// marketRepoTTL 是提交信息的缓存有效期。
+// GitHub 未认证接口每小时只允许 60 次，必须缓存；同一目录的提交不变时也没有重查的必要。
+const marketRepoTTL = 6 * time.Hour
+
+// marketRepoWorkers 限制并发，避免瞬间打满 GitHub 的速率限制。
+const marketRepoWorkers = 4
+
+// githubAPIBase 是 GitHub REST 接口地址；抽成变量便于测试替换。
+var githubAPIBase = "https://api.github.com"
+
+// upstreamCommit 是一次提交查询的结果。
+type upstreamCommit struct {
+	SHA     string `json:"sha"`
+	Date    string `json:"date"`
+	Message string `json:"message"`
+	Missing bool   `json:"missing,omitempty"`
+	Fetched int64  `json:"fetched"`
+}
+
+// upstreamCache 是「仓库+目录+分支 → 提交」的本地缓存。
+type upstreamCache struct {
+	At map[string]upstreamCommit `json:"at"`
+}
+
+func marketRepoCachePath(appDir string) string {
+	return filepath.Join(appDir, "cache", "market-upstream.json")
+}
+
+func loadUpstreamCache(appDir string) map[string]upstreamCommit {
+	out := map[string]upstreamCommit{}
+	if strings.TrimSpace(appDir) == "" {
+		return out
+	}
+	data, err := os.ReadFile(marketRepoCachePath(appDir))
+	if err != nil {
+		return out
+	}
+	var cache upstreamCache
+	if err := json.Unmarshal(data, &cache); err != nil || cache.At == nil {
+		return out
+	}
+	return cache.At
+}
+
+func saveUpstreamCache(appDir string, entries map[string]upstreamCommit) {
+	// 没有应用目录时不落盘：否则相对路径会在当前工作目录里建出 cache/。
+	if strings.TrimSpace(appDir) == "" {
+		return
+	}
+	path := marketRepoCachePath(appDir)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return
+	}
+	data, err := json.Marshal(upstreamCache{At: entries})
+	if err != nil {
+		return
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return
+	}
+	_ = os.Rename(tmp, path)
+}
+
+// upstreamKey 唯一标识「哪个仓库的哪个目录在哪个分支上」。
+func upstreamKey(repo, path, ref string) string {
+	if strings.TrimSpace(ref) == "" {
+		ref = "HEAD"
+	}
+	return repo + "\x00" + path + "\x00" + ref
+}
+
+// CheckMarketUpdates 判断已安装技能在上游仓库是否有新提交。
+//
+// 判定方式和版本号无关：skills.sh 的索引与详情页都不提供版本字段，
+// 但 GitHub 能给出「最后一次改动这个目录的提交」。安装时把该提交记进
+// skills.source_commit，之后只查同一个目录的提交，SHA 不同即为有更新。
+// 这样仓库里改别的技能不会误报。
+func (s *Service) CheckMarketUpdates(req ipc.MarketUpdateRequest) (ipc.MarketUpdateResult, error) {
+	result := ipc.MarketUpdateResult{Items: []ipc.MarketUpdateDTO{}}
+	if len(req.Repos) == 0 {
+		return result, nil
+	}
+
+	s.marketMu.Lock()
+	if s.marketUpstream == nil {
+		s.marketUpstream = loadUpstreamCache(s.paths.AppDir)
+	}
+	cache := s.marketUpstream
+	s.marketMu.Unlock()
+
+	now := time.Now().Unix()
+	queue := []string{}
+	seen := map[string]bool{}
+	for _, entry := range req.Repos {
+		repo := normalizeRepo(entry.Repo)
+		if repo == "" {
+			continue
+		}
+		key := upstreamKey(repo, strings.Trim(entry.Path, "/"), entry.Ref)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		cached, ok := cache[key]
+		if ok && now-cached.Fetched <= int64(marketRepoTTL.Seconds()) {
+			continue
+		}
+		queue = append(queue, key)
+	}
+
+	if len(queue) > 0 {
+		s.fetchUpstream(queue, cache, now)
+		s.marketMu.Lock()
+		s.marketUpstream = cache
+		saveUpstreamCache(s.paths.AppDir, cache)
+		s.marketMu.Unlock()
+	}
+
+	for _, entry := range req.Repos {
+		repo := normalizeRepo(entry.Repo)
+		item := ipc.MarketUpdateDTO{Slug: entry.Slug, Repo: entry.Repo}
+		if repo == "" {
+			item.Unavailable = true
+			result.Items = append(result.Items, item)
+			continue
+		}
+		key := upstreamKey(repo, strings.Trim(entry.Path, "/"), entry.Ref)
+		cached, ok := cache[key]
+		if !ok || cached.Missing || cached.SHA == "" {
+			item.Unavailable = true
+			result.Items = append(result.Items, item)
+			continue
+		}
+		item.Commit = cached.SHA
+		item.Date = cached.Date
+		item.Message = cached.Message
+		item.HasUpdate = cached.SHA != strings.TrimSpace(entry.Commit)
+		if item.HasUpdate && strings.TrimSpace(entry.Commit) != "" {
+			// 直接给出新旧提交的 compare 页，用户点开就能看到改了什么。
+			item.URL = "https://github.com/" + repo + "/compare/" + entry.Commit + "..." + cached.SHA
+		}
+		result.Items = append(result.Items, item)
+	}
+	return result, nil
+}
+
+// fetchUpstream 并发拉取一批上游提交，结果写进 cache。
+func (s *Service) fetchUpstream(keys []string, cache map[string]upstreamCommit, now int64) {
+	client := &http.Client{Timeout: 15 * time.Second}
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	jobs := make(chan string)
+	workers := marketRepoWorkers
+	if len(keys) < workers {
+		workers = len(keys)
+	}
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for key := range jobs {
+				parts := strings.SplitN(key, "\x00", 3)
+				if len(parts) != 3 {
+					continue
+				}
+				entry := fetchUpstreamCommit(client, parts[0], parts[1], parts[2])
+				entry.Fetched = now
+				mu.Lock()
+				cache[key] = entry
+				mu.Unlock()
+			}
+		}()
+	}
+	for _, key := range keys {
+		jobs <- key
+	}
+	close(jobs)
+	wg.Wait()
+}
+
+// fetchUpstreamCommit 读某个目录在某个分支上的最后一次提交。
+//
+// path 参数是关键：只查这一个目录的历史，仓库里别处的改动不会影响结果。
+func fetchUpstreamCommit(client *http.Client, repo, path, ref string) upstreamCommit {
+	q := url.Values{"per_page": {"1"}}
+	if path != "" {
+		q.Set("path", path)
+	}
+	if ref != "" && ref != "HEAD" {
+		q.Set("sha", ref)
+	}
+	endpoint := githubAPIBase + "/repos/" + repo + "/commits?" + q.Encode()
+	httpReq, err := http.NewRequest(http.MethodGet, endpoint, nil)
+	if err != nil {
+		return upstreamCommit{Missing: true}
+	}
+	httpReq.Header.Set("Accept", "application/vnd.github+json")
+	httpReq.Header.Set("User-Agent", "xin-skill-vault")
+	resp, err := client.Do(httpReq)
+	if err != nil {
+		return upstreamCommit{Missing: true}
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return upstreamCommit{Missing: true}
+	}
+	if resp.StatusCode != http.StatusOK {
+		// 404 仓库/目录不存在，422 分支不存在，其余（含限流）都算无法判断。
+		return upstreamCommit{Missing: true}
+	}
+	var list []struct {
+		SHA    string `json:"sha"`
+		Commit struct {
+			Message   string `json:"message"`
+			Committer struct {
+				Date string `json:"date"`
+			} `json:"committer"`
+		} `json:"commit"`
+	}
+	if err := json.Unmarshal(body, &list); err != nil || len(list) == 0 {
+		return upstreamCommit{Missing: true}
+	}
+	first := list[0]
+	return upstreamCommit{
+		SHA:     first.SHA,
+		Date:    first.Commit.Committer.Date,
+		Message: firstCommitLine(first.Commit.Message),
+	}
+}
+
+// firstCommitLine 取提交说明的第一行，用作列表里的简短描述。
+func firstCommitLine(message string) string {
+	if idx := strings.IndexByte(message, '\n'); idx >= 0 {
+		message = message[:idx]
+	}
+	message = strings.TrimSpace(message)
+	if len(message) > 120 {
+		message = message[:120] + "…"
+	}
+	return message
+}
+
+// normalizeRepo 把 owner/repo 或 GitHub 地址统一成 owner/repo。
+func normalizeRepo(raw string) string {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return ""
+	}
+	value = strings.TrimPrefix(value, "https://")
+	value = strings.TrimPrefix(value, "http://")
+	value = strings.TrimPrefix(value, "github.com/")
+	value = strings.TrimSuffix(value, ".git")
+	value = strings.Trim(value, "/")
+	parts := strings.Split(value, "/")
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
+		return ""
+	}
+	return parts[0] + "/" + parts[1]
+}
+
+// probeUpstreamCommit 在安装完成后记下技能目录的当前提交。
+//
+// 查询失败不算安装失败：拿不到 SHA 时留空，下次检查会退化为「无法判断」，
+// 不会误报有更新。
+func probeUpstreamCommit(repo, path, ref string) string {
+	if strings.TrimSpace(repo) == "" {
+		return ""
+	}
+	client := &http.Client{Timeout: 15 * time.Second}
+	entry := fetchUpstreamCommit(client, normalizeRepo(repo), strings.Trim(path, "/"), ref)
+	if entry.Missing {
+		return ""
+	}
+	return entry.SHA
+}
+
+// errRepoGone 表示仓库或目录在上游已经不存在。
+var errRepoGone = errors.New("上游仓库中已经没有这个技能")
+
+// upstreamRef 是从技能地址推断出的上游定位。
+type upstreamRef struct {
+	Repo string
+	Path string
+	// Site 为真表示这不是仓库里的技能，而是独立站点或没有可查的目录，
+	// 无法用提交比对判断更新。
+	Site bool
+}
+
+// parseUpstreamURL 从技能的来源地址推断仓库与目录。
+//
+// 支持三种已知形态：
+//   - https://skills.sh/<owner>/<repo>/<skill>      仓库里的技能
+//   - https://skills.sh/site/<host>/<skill>         站点技能，没有仓库
+//   - https://github.com/<owner>/<repo>             整仓库，目录留空
+//
+// 认不出的地址返回 Site，避免拿错误的路径去查提交。
+func parseUpstreamURL(raw string) upstreamRef {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return upstreamRef{Site: true}
+	}
+	u, err := url.Parse(value)
+	if err != nil {
+		return upstreamRef{Site: true}
+	}
+	host := strings.ToLower(u.Hostname())
+	parts := []string{}
+	for _, seg := range strings.Split(strings.Trim(u.Path, "/"), "/") {
+		if seg != "" {
+			parts = append(parts, seg)
+		}
+	}
+	switch host {
+	case "skills.sh", "www.skills.sh":
+		if len(parts) < 3 || parts[0] == "site" {
+			return upstreamRef{Site: true}
+		}
+		return upstreamRef{
+			Repo: parts[0] + "/" + parts[1],
+			Path: strings.Join(parts[2:], "/"),
+		}
+	case "github.com":
+		if len(parts) < 2 {
+			return upstreamRef{Site: true}
+		}
+		repo := parts[0] + "/" + strings.TrimSuffix(parts[1], ".git")
+		if len(parts) >= 4 && parts[2] == "tree" {
+			return upstreamRef{Repo: repo, Path: strings.Join(parts[4:], "/")}
+		}
+		return upstreamRef{Repo: repo}
+	default:
+		return upstreamRef{Site: true}
+	}
+}
+
+// BackfillUpstream 为已安装的市场技能补齐上游定位与提交。
+//
+// 这次检查之前装的技能没有 source_commit，只能靠 source_url 反推。
+// 反推不出目录的（站点技能、整仓库安装、手工放进去的）跳过并说明原因，
+// 不猜路径——猜错了会把别的目录的提交当成这个技能的版本。
+func (s *Service) BackfillUpstream() (ipc.BackfillUpstreamResult, error) {
+	return s.backfillUpstream(false)
+}
+
+// backfillMissingUpstream 只处理缺提交号的记录，供启动时的后台任务使用。
+//
+// 已经补过的技能再探测一遍纯属浪费：GitHub 未认证接口每小时只有 60 次配额，
+// 每次启动都全量重探会把配额耗光，让「检查更新」直接报限流。
+func (s *Service) backfillMissingUpstream() (ipc.BackfillUpstreamResult, error) {
+	return s.backfillUpstream(true)
+}
+
+// backfillUpstream 执行回填；onlyMissing 为真时只取缺 source_commit 的记录。
+func (s *Service) backfillUpstream(onlyMissing bool) (ipc.BackfillUpstreamResult, error) {
+	result := ipc.BackfillUpstreamResult{Skipped: []string{}}
+	if s.conn == nil {
+		return result, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
+	}
+
+	query := `
+SELECT id, slug, COALESCE(source,''), COALESCE(source_url,'')
+FROM skills
+WHERE COALESCE(source_url,'') <> ''`
+	if onlyMissing {
+		query += `
+  AND COALESCE(source_commit,'') = ''`
+	}
+	query += `
+ORDER BY slug`
+	rows, err := s.conn.Query(query)
+	if err != nil {
+		return result, ipc.Wrap(ipc.CodeDB, "读取技能来源失败", err)
+	}
+	type candidate struct {
+		id, slug, source, url string
+	}
+	var list []candidate
+	for rows.Next() {
+		var item candidate
+		if err := rows.Scan(&item.id, &item.slug, &item.source, &item.url); err != nil {
+			rows.Close()
+			return result, ipc.Wrap(ipc.CodeDB, "解析技能来源失败", err)
+		}
+		list = append(list, item)
+	}
+	rows.Close()
+
+	for _, item := range list {
+		result.Total++
+		ref := parseUpstreamURL(item.url)
+		if ref.Site || ref.Repo == "" {
+			result.Skipped = append(result.Skipped, item.slug)
+			continue
+		}
+		commit := probeUpstreamCommit(ref.Repo, ref.Path, "")
+		if _, err := s.conn.Exec(
+			"UPDATE skills SET source_repo = ?, source_path = ?, source_commit = ? WHERE id = ?",
+			ref.Repo, ref.Path, commit, item.id,
+		); err != nil {
+			s.audit("market", item.slug, "", "回填上游信息失败: "+err.Error())
+			result.Skipped = append(result.Skipped, item.slug)
+			continue
+		}
+		result.Updated++
+	}
+	s.audit("market", "", "", fmt.Sprintf("回填上游信息 total=%d updated=%d skipped=%d",
+		result.Total, result.Updated, len(result.Skipped)))
+	return result, nil
+}
+
+// repoPathExists 判断仓库里是否还有这个目录，用于识别「上游已删除」。
+func repoPathExists(repo, path, ref string) (bool, error) {
+	if strings.TrimSpace(repo) == "" || strings.TrimSpace(path) == "" {
+		return true, nil
+	}
+	client := &http.Client{Timeout: 15 * time.Second}
+	q := url.Values{}
+	if strings.TrimSpace(ref) != "" {
+		q.Set("ref", ref)
+	}
+	endpoint := githubAPIBase + "/repos/" + normalizeRepo(repo) + "/contents/" + strings.Trim(path, "/")
+	if encoded := q.Encode(); encoded != "" {
+		endpoint += "?" + encoded
+	}
+	httpReq, err := http.NewRequest(http.MethodGet, endpoint, nil)
+	if err != nil {
+		return false, err
+	}
+	httpReq.Header.Set("Accept", "application/vnd.github+json")
+	httpReq.Header.Set("User-Agent", "xin-skill-vault")
+	resp, err := client.Do(httpReq)
+	if err != nil {
+		return false, err
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return true, nil
+	case http.StatusNotFound:
+		return false, errRepoGone
+	default:
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
+		return false, nil
+	}
+}

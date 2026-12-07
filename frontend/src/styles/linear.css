@@ -1,0 +1,365 @@
+/**
+ * 扁平风格层：彻底去掉拟态。
+ *
+ * 基础样式里的拟态不在开关里，而在 --shadow-sm 的 inset 高光里——所有用它的控件都会
+ * 带上"凸起"感。这里把 token 换成"1px 线 + 极轻投影"，并清掉几处写死的 inset。
+ */
+
+:root {
+  /* 顶栏单行面包屑；抽屉顶部对齐同一变量 */
+  --topbar-h: 46px;
+
+  --shadow-sm: 0 1px 2px rgba(16, 18, 22, 0.05);
+  --shadow-md: 0 1px 2px rgba(16, 18, 22, 0.05), 0 4px 12px -4px rgba(16, 18, 22, 0.12);
+  --shadow-lg: 0 1px 2px rgba(16, 18, 22, 0.05), 0 16px 40px -12px rgba(16, 18, 22, 0.24);
+
+  /* 拟态变量归零，防止任何残留引用把凹凸带回来 */
+  --nm-shadow: 0 1px 2px rgba(16, 18, 22, 0.05);
+  --nm-inset: none;
+  --nm-shadow-sm: 0 1px 2px rgba(16, 18, 22, 0.05);
+}
+
+/* 主按钮：纯色块，没有内高光 */
+.btn.primary,
+.btn.primary:hover {
+  box-shadow: none;
+}
+
+.btn.primary.dist-cta,
+.btn.primary.dist-cta:hover {
+  box-shadow: 0 1px 2px rgba(16, 18, 22, 0.08);
+}
+
+/* 其余零散写死的 inset 高光 */
+.badge,
+.chip.active,
+.row.selected.checked,
+.seg button.active {
+  box-shadow: none;
+}
+
+/* 选中态改用描边表达，不靠凹陷 */
+.row.selected.checked {
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--accent) 22%, transparent);
+}
+
+/* 图标块与色卡：去掉内高光，只留 1px 线 */
+.skill-ico,
+.theme-swatch,
+.theme-swatch i,
+.ag-ava,
+.pjc-ico,
+.brand-tile .tile-face {
+  box-shadow: none;
+}
+
+/* ── 折叠侧栏：只留图标，数字与角标一律不显示 ───────────── */
+:is(.app[data-collapsed="true"], .app[data-side-compact="true"]) .nav-item,
+.app .nav-item {
+  position: relative;
+}
+
+:is(.app[data-collapsed="true"], .app[data-side-compact="true"]) .nav-item .count,
+:is(.app[data-collapsed="true"], .app[data-side-compact="true"]) .nav-item .dot-badge,
+:is(.app[data-collapsed="true"], .app[data-side-compact="true"]) .sb-repo-count {
+  display: none;
+}
+
+
+
+/* ── 折叠侧栏：分区之间的分割线与下方图标留出呼吸位 ─────── */
+:is(.app[data-collapsed="true"], .app[data-side-compact="true"]) .sb-section + .sb-section {
+  padding-top: 12px;
+}
+:is(.app[data-collapsed="true"], .app[data-side-compact="true"]) .sb-section + .sb-section::before {
+  top: 4px;
+}
+
+
+
+/* ── 折叠侧栏：仓库卡片整个隐藏，只留版本号 ─────────────── */
+:is(.app[data-collapsed="true"], .app[data-side-compact="true"]) .sb-repo {
+  display: none;
+}
+
+
+
+/* ── 选中工具条：居中靠 fit-content，不再被 50% 宽度卡住 ─── */
+.bulkbar {
+  left: 0;
+  right: 0;
+  margin: 0 auto;
+  width: fit-content;
+  max-width: calc(100% - 32px);
+  transform: none;
+  animation: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  row-gap: 6px;
+}
+
+.bulkbar > span {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* 深色条上的按钮：用 html[data-neumorph="off"] 前缀压过基础样式的同名规则
+   （它是 (0,2,1)，普通的 .bulkbar .btn 只有 (0,2,0)，会被刷成白底白字） */
+html[data-neumorph="off"] .bulkbar .btn,
+.bulkbar .btn {
+  flex: none;
+  background: rgba(255, 255, 255, 0.18);
+  border-color: transparent;
+  color: #fff;
+}
+
+html[data-neumorph="off"] .bulkbar .btn:hover,
+.bulkbar .btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+  border-color: transparent;
+}
+
+html[data-neumorph="off"] .bulkbar .btn.ghost,
+.bulkbar .btn.ghost {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+
+html[data-neumorph="off"] .bulkbar .btn.ghost:hover,
+.bulkbar .btn.ghost:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+html[data-neumorph="off"] .bulkbar .btn svg,
+.bulkbar .btn svg {
+  color: #fff;
+}
+
+/* ── 提示气泡 ────────────────────────────────────────
+   独立类名 .xtip，不复用基础样式里的 .tip（那条规则默认 opacity:0，
+   只有配 .tip.on 才可见，混用会让气泡渲染出来却永远透明）。 */
+.xtip {
+  position: fixed;
+  z-index: 400;
+  transform: translate(-50%, -100%);
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #1b1f26;
+  color: #f7f7f8;
+  font-size: 11px;
+  font-weight: 450;
+  line-height: 1.45;
+  letter-spacing: 0;
+  white-space: nowrap;   /* 一句话说完，不折行 */
+  text-align: center;
+  opacity: 0;
+  box-shadow: 0 4px 14px -4px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+  animation: xtipIn 110ms var(--ease) forwards;
+}
+
+.xtip--bottom {
+  transform: translate(-50%, 0);
+}
+
+.xtip--left {
+  transform: translate(-100%, -50%);
+}
+
+.xtip--right {
+  transform: translate(0, -50%);
+}
+
+.xtip--left::after {
+  left: auto;
+  right: -4px;
+  top: 50%;
+  bottom: auto;
+  margin: -4px 0 0;
+}
+
+.xtip--right::after {
+  left: -4px;
+  right: auto;
+  top: 50%;
+  bottom: auto;
+  margin: -4px 0 0;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* 气泡里是一行文字 + 可选的「禁用」小徽标 */
+.xtip-text {
+  vertical-align: middle;
+}
+
+.xtip-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  vertical-align: middle;
+  margin-left: 5px;
+  padding: 1px 4px 1px 3px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.13);
+  color: #c9ccd2;
+  font-size: 9.5px;
+  font-weight: 500;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+
+.xtip-badge svg {
+  opacity: 0.85;
+}
+
+/* 只有长提示（超过一屏宽）才允许折行 */
+.xtip--wrap {
+  width: max-content;   /* 先按一行算宽，再被 max-width 截住折行 */
+  max-width: min(420px, calc(100vw - 16px));
+  /* pre-wrap：超宽自动折行，同时保留备注里用户敲的换行 */
+  white-space: pre-wrap;
+  line-height: 1.5;
+  text-align: left;
+}
+
+/* 小尖角：贴在控件那一侧 */
+.xtip::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  transform: rotate(45deg);
+  border-radius: 2px;
+  background: inherit;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.xtip--bottom::after {
+  top: -4px;
+  bottom: auto;
+  border-right: 0;
+  border-bottom: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+@keyframes xtipIn {
+  from {
+    opacity: 0;
+    margin-top: 2px;
+  }
+  to {
+    opacity: 1;
+    margin-top: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xtip {
+    animation: none;
+    opacity: 1;
+  }
+}
+
+/* ── Toast：同样收小一号，和提示气泡同一语言 ─────────── */
+.toast {
+  padding: 7px 11px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  gap: 7px;
+  max-width: 330px;
+  box-shadow: 0 6px 20px -8px rgba(0, 0, 0, 0.3), 0 1px 2px rgba(0, 0, 0, 0.14);
+}
+
+.toast svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* 禁用的控件不派发任何指针事件（浏览器直接吞掉），
+   交给 pointer-events:none 让指针落到父元素，由 AppTooltip 按坐标找回 */
+[data-tip]:disabled,
+[title]:disabled,
+[data-tip][aria-disabled="true"],
+[data-tip][data-disabled],
+[data-tip].disabled,
+[title].disabled {
+  pointer-events: none;
+}
+
+/* ── 主题色板 ───────────────────────────────────────
+   base.css 里 .theme-swatch 被两种形态共用：
+   · 顶栏下拉里的圆点（单个，14×14 圆）
+   · 设置页主题卡里的色块行（容器 + 多个 <i>）
+   后一条「圆点」规则会把卡片容器压成 14×14，色块只剩细条。
+   这里按容器分别约束，不要再让它们互相覆盖。 */
+.theme-card .theme-swatch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  height: auto;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.theme-card .theme-swatch i {
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.theme-item .theme-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+
+/* 设置分区列表：行距放宽，别挤在一起 */
+.set-nav-item {
+  height: 34px;
+  margin-bottom: 4px;
+}
+
+.set-nav {
+  padding: 8px;
+}
+
+
+
+
+
+/* ── 字号缩放 ───────────────────────────────────────
+   用 transform 比例缩放整个应用；宽高反向除以比例，
+   这样视觉上填满窗口，布局尺寸不变、不会撑出滚动条。
+   html 上裁掉 overflow，避免缩放后的溢出区域出现滚动条。 */
+html {
+  overflow: hidden;
+}
+
+#app {
+  transform: scale(var(--ui-zoom, 1));
+  transform-origin: 0 0;
+  width: calc(100% / var(--ui-zoom, 1));
+  height: calc(100dvh / var(--ui-zoom, 1));
+}
+
+/* ── 界面动效开关 ─────────────────────────────────── */
+html[data-motion="off"] *,
+html[data-motion="off"] *::before,
+html[data-motion="off"] *::after {
+  transition: none !important;
+  animation: none !important;
+  scroll-behavior: auto !important;
+}

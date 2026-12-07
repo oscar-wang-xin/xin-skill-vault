@@ -1,0 +1,175 @@
+<script setup lang="ts">
+/**
+ * Agent 的「已分发技能」区：列表、卡片与空状态。
+ *
+ * 展示规则（分发方式、状态徽标、选中态）由页面计算后以函数传入；
+ * 打开详情、勾选、切换方式、导入、删除、添加全部抛事件。
+ */
+import AppIcon from "@/components/AppIcon.vue";
+import EmptyState from "@/components/EmptyState.vue";
+import type { Skill } from "@/lib/types";
+
+const props = defineProps<{
+  skills: Skill[];
+  hasDirectoryEntries: boolean;
+  viewMode: "list" | "card";
+  compactListMode: boolean;
+  isChecked: (id: string) => boolean;
+  statusOf: (skill: Skill) => { label: string; cls: string };
+  modeOf: (id: string) => string;
+  modeLabel: (id: string) => string;
+}>();
+
+const emit = defineEmits<{
+  open: [skill: Skill];
+  check: [skill: Skill];
+  toggleMode: [skill: Skill];
+  importSkill: [skill: Skill];
+  removeSkill: [skill: Skill];
+  addSkill: [];
+}>();
+
+const hasSkills = () => props.skills.length > 0 || props.hasDirectoryEntries;
+</script>
+
+<template>
+  <div v-if="viewMode === 'list' && skills.length && !hasDirectoryEntries" class="ag-list">
+    <div class="ag-table" :class="{ 'ag-table-compact': compactListMode }">
+      <div class="ag-row ag-row-head">
+        <span>#</span>
+        <span></span>
+        <span>技能</span>
+        <span>方式</span>
+        <span>关联</span>
+        <span>最后同步</span>
+        <span>操作</span>
+      </div>
+      <div
+        v-for="(s, i) in skills"
+        :key="s.id"
+        class="ag-row"
+        :class="{ checked: isChecked(s.id) }"
+        data-tip="查看技能详情"
+        @click="emit('open', s)"
+      >
+        <span class="ag-idx">{{ i + 1 }}</span>
+        <button
+          class="checkbox"
+          :class="{ on: isChecked(s.id) }"
+          type="button"
+          data-tip="选择此技能"
+          aria-label="选择此技能"
+          @click.stop="emit('check', s)"
+        >
+          <AppIcon name="check" :size="10" />
+        </button>
+        <div class="ag-skill">
+          <div class="skill-ico">{{ s.icon }}</div>
+          <div class="r-main">
+            <div class="r-name">{{ s.name }}<span class="slug">v{{ s.version }}</span></div>
+            <div class="r-desc">{{ s.slug }}</div>
+          </div>
+        </div>
+        <button
+          class="chip ag-mode-chip"
+          type="button"
+          data-tip="点击切换链接 / 复制"
+          aria-label="点击切换链接 / 复制"
+          @click.stop="emit('toggleMode', s)"
+        >
+          <AppIcon :name="modeOf(s.id) === 'copy' ? 'copy' : 'link'" :size="11" />
+          {{ modeLabel(s.id) }}
+        </button>
+        <span class="badge dot ag-status" :class="statusOf(s).cls">{{ statusOf(s).label }}</span>
+        <span class="ag-time">{{ s.updated }}</span>
+        <div class="ag-row-actions">
+          <button
+            class="icon-btn sm"
+            type="button"
+            data-tip="从该 Agent 目录同步回仓库；旧副本进回收站"
+            aria-label="导入到仓库（重复时提示覆盖）"
+            @click.stop="emit('importSkill', s)"
+          >
+            <AppIcon name="download" :size="13" />
+          </button>
+          <button
+            class="icon-btn sm"
+            type="button"
+            data-tip="从该 Agent 删除"
+            aria-label="从该 Agent 删除"
+            @click.stop="emit('removeSkill', s)"
+          >
+            <AppIcon name="trash" :size="13" />
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div v-else-if="viewMode === 'card' && skills.length && !hasDirectoryEntries" class="ag-cards">
+    <div
+      v-for="s in skills"
+      :key="s.id"
+      class="ag-card"
+      :class="{ checked: isChecked(s.id) }"
+      data-tip="查看技能详情"
+      @click="emit('open', s)"
+    >
+      <div class="ag-card-top">
+        <div class="skill-ico">{{ s.icon }}</div>
+        <div class="r-main">
+          <div class="r-name">{{ s.name }}<span class="slug">v{{ s.version }}</span></div>
+          <div class="r-desc">{{ s.slug }}</div>
+        </div>
+        <button
+          class="checkbox"
+          :class="{ on: isChecked(s.id) }"
+          type="button"
+          data-tip="选择此技能"
+          aria-label="选择此技能"
+          @click.stop="emit('check', s)"
+        >
+          <AppIcon name="check" :size="10" />
+        </button>
+      </div>
+      <div class="ag-card-foot">
+        <button class="chip ag-mode-chip" type="button" @click.stop="emit('toggleMode', s)">
+          <AppIcon :name="modeOf(s.id) === 'copy' ? 'copy' : 'link'" :size="11" />
+          {{ modeLabel(s.id) }}
+        </button>
+        <span class="badge dot" :class="statusOf(s).cls">{{ statusOf(s).label }}</span>
+        <span class="ag-time">{{ s.updated }}</span>
+        <button
+          class="icon-btn sm"
+          type="button"
+          data-tip="从该 Agent 目录同步回仓库；旧副本进回收站"
+          aria-label="导入到仓库（重复时提示覆盖）"
+          @click.stop="emit('importSkill', s)"
+        >
+          <AppIcon name="download" :size="12" />
+        </button>
+        <button
+          class="icon-btn sm"
+          type="button"
+          data-tip="从该 Agent 删除"
+          aria-label="从该 Agent 删除"
+          @click.stop="emit('removeSkill', s)"
+        >
+          <AppIcon name="trash" :size="12" />
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <EmptyState
+    v-else-if="!hasSkills()"
+    class="empty-compact"
+    icon="library"
+    title="这个 Agent 还没有技能"
+    desc="从仓库挑几个技能添加进来，或先点右上角「刷新」重新扫描目录。"
+  >
+    <button class="btn sm primary empty-action" type="button" @click="emit('addSkill')">
+      <AppIcon name="plus" :size="12" /> 添加技能
+    </button>
+  </EmptyState>
+</template>

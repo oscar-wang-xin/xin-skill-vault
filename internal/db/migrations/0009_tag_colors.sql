@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS tag_colors (
+  tag   TEXT PRIMARY KEY,
+  color TEXT NOT NULL
+);

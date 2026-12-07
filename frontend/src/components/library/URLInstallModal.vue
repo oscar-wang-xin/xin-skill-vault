@@ -1,0 +1,180 @@
+<script setup lang="ts">
+import { nextTick, ref, watch } from "vue";
+
+import AppIcon from "@/components/AppIcon.vue";
+
+export interface URLInstallStatus {
+  kind: "success" | "error";
+  text: string;
+}
+
+const props = defineProps<{
+  open: boolean;
+  url: string;
+  installing: boolean;
+  status: URLInstallStatus | null;
+}>();
+
+const emit = defineEmits<{
+  (e: "close"): void;
+  (e: "update:url", value: string): void;
+  (e: "install"): void;
+}>();
+
+const inputEl = ref<HTMLInputElement | null>(null);
+
+watch(
+  () => props.open,
+  async (open) => {
+    if (!open) return;
+    await nextTick();
+    inputEl.value?.focus();
+  },
+  { immediate: true },
+);
+
+const submit = () => {
+  if (!props.url.trim() || props.installing) return;
+  emit("install");
+};
+</script>
+
+<template>
+  <div v-if="open" class="overlay" @click.self="emit('close')">
+    <section class="modal url-install" role="dialog" aria-modal="true" aria-labelledby="url-install-title">
+      <header class="modal-head">
+        <div>
+          <h3 id="url-install-title">网址安装</h3>
+          <p>支持 GitHub 仓库、技能目录、SKILL.md 或 ZIP 下载地址。</p>
+        </div>
+        <button class="icon-btn" type="button" data-tip="关闭" aria-label="关闭" @click="emit('close')">
+          <AppIcon name="x" :size="16" />
+        </button>
+      </header>
+
+      <form class="url-install-body" @submit.prevent="submit">
+        <label class="url-install-label" for="url-install-input">Skill 网址</label>
+        <div class="url-install-input">
+          <AppIcon name="link" :size="14" />
+          <input
+            id="url-install-input"
+            ref="inputEl"
+            :value="url"
+            class="input"
+            type="text"
+            inputmode="url"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="https://github.com/owner/repo/tree/main/skills/name"
+            @input="emit('update:url', ($event.target as HTMLInputElement).value)"
+          />
+          <button
+            v-if="url"
+            class="url-install-clear"
+            type="button"
+            title="清除网址"
+            aria-label="清除网址"
+            @click="emit('update:url', '')"
+          >
+            <AppIcon name="x" :size="12" />
+          </button>
+        </div>
+
+        <div v-if="installing" class="url-install-status is-installing" role="status">
+          <span class="spin"><AppIcon name="refresh" :size="13" /></span>
+          正在下载并安装，关闭窗口不会中断。
+        </div>
+        <div v-else-if="status" class="url-install-status" :class="`is-${status.kind}`" role="status">
+          <AppIcon :name="status.kind === 'success' ? 'check' : 'alert'" :size="13" />
+          {{ status.text }}
+        </div>
+
+        <div class="url-install-actions">
+          <span class="muted">安装后只加入技能库，不会自动分发。</span>
+          <div class="grow"></div>
+          <button class="btn" type="button" @click="emit('close')">关闭</button>
+          <button class="btn primary" type="submit" :disabled="installing || !url.trim()">
+            <span v-if="installing" class="spin"><AppIcon name="refresh" :size="13" /></span>
+            {{ installing ? "安装中…" : "安装" }}
+          </button>
+        </div>
+      </form>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+.url-install {
+  width: min(560px, calc(100vw - 32px));
+}
+.url-install-body {
+  padding: 2px 18px 16px;
+}
+.url-install-label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--text-3);
+  font-size: 11px;
+}
+.url-install-input {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.url-install-input > .ico {
+  position: absolute;
+  left: 10px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+.url-install-input .input {
+  width: 100%;
+  padding-left: 30px;
+  padding-right: 32px;
+}
+.url-install-clear {
+  position: absolute;
+  right: 6px;
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-3);
+}
+.url-install-clear:hover {
+  background: var(--panel-3);
+  color: var(--text);
+}
+.url-install-status {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+.url-install-status.is-installing {
+  background: var(--panel-2);
+  color: var(--text-3);
+}
+.url-install-status.is-success {
+  background: var(--success-soft);
+  color: var(--success);
+}
+.url-install-status.is-error {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+.url-install-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+}
+.url-install-actions .grow { flex: 1; }
+</style>

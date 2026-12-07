@@ -1,0 +1,24 @@
+/**
+ * 样式入口。
+ * base.css  设计令牌、基础组件与默认值
+ * 去拟态：扁平面板 + 细线 + 极轻投影
+ * flow.css  总览页的动态分发演示
+ */
+@import "./base.css";
+@import "./linear.css";
+@import "./flow.css";
+@import "./narrow.css";
+
+html,
+body,
+#app {
+  height: 100dvh;
+}
+
+/* 抽屉 / 弹层内允许选中文字 */
+.inspector,
+.drawer,
+.modal,
+.palette {
+  user-select: text;
+}

@@ -1,0 +1,333 @@
+package vault
+
+import (
+	"archive/zip"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"xinskillvault/internal/fsx"
+	"xinskillvault/internal/ipc"
+)
+
+const maxSkillsShArchiveBytes = 200 << 20
+
+// 仓库地址必须是 owner/repo，两段都不许以点开头（挡掉 ../x 与 .hidden）、
+// 也不许以点结尾（挡掉 Windows 上会被截断的 "a." 这类名字）。
+var skillsShRepoPattern = regexp.MustCompile(`^[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*$`)
+
+// safeSkillDirName 判断技能 ID 能否安全地当作技能库下的目录名。
+//
+// 规则：非空、不含路径分隔符、不是 "." 或 ".."、不以点开头（隐藏目录），
+// 且不含 Windows 不允许出现在文件名里的字符。
+func safeSkillDirName(name string) bool {
+	if name == "" || name == "." || name == ".." {
+		return false
+	}
+	if strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".") {
+		return false
+	}
+	if strings.ContainsAny(name, `/\:<>"|?*`) {
+		return false
+	}
+	for _, r := range name {
+		if r < 0x20 {
+			return false
+		}
+	}
+	return true
+}
+
+// zipWrapperName 是 codeload 归档的顶层包装目录名。
+//
+// 按分支下载时是 <repo>-<branch>（如 skills-main），按提交下载时是
+// <repo>-<sha>。这里按仓库名与分支拼出来判断，比猜目录名可靠：
+// 仓库里恰好有个叫 skills 的目录时不会被误当成包装层。
+func zipWrapperName(repo, branch string) string {
+	repo = strings.TrimSpace(repo)
+	if idx := strings.LastIndexByte(repo, '/'); idx >= 0 {
+		repo = repo[idx+1:]
+	}
+	if strings.TrimSpace(repo) == "" {
+		return ""
+	}
+	if branch = strings.TrimSpace(branch); branch == "" {
+		return ""
+	}
+	return repo + "-" + branch
+}
+
+// InstallSkillsSh 从 skills.sh 的 source（owner/repo）下载仓库归档，找到 skillID 对应的目录后安装。
+func (s *Service) InstallSkillsSh(req ipc.SkillsShInstallRequest) (ipc.InstallResult, error) {
+	s.beginOp()
+	defer s.endOp()
+	if s.conn == nil {
+		return ipc.InstallResult{}, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
+	}
+	source := strings.TrimSpace(req.Source)
+	skillID := strings.TrimSpace(req.SkillID)
+	// skillID 会成为技能库里的目录名：除了分隔符，还要挡掉 "." 与 ".."，
+	// 以及以点开头的隐藏名，否则会写到库外或生成看不见的目录。
+	if !skillsShRepoPattern.MatchString(source) || !safeSkillDirName(skillID) {
+		return ipc.InstallResult{}, ipc.NewError(ipc.CodeInvalidArg, "skills.sh 来源或技能 ID 不合法")
+	}
+	branch, err := githubDefaultBranch(source)
+	if err != nil || strings.TrimSpace(branch) == "" {
+		branch = "main"
+	}
+	tmpRoot, err := os.MkdirTemp(filepath.Join(s.paths.AppDir, "cache"), "skillssh-*")
+	if err != nil {
+		return ipc.InstallResult{}, ipc.Wrap(ipc.CodeIO, "创建临时目录失败", err)
+	}
+	defer os.RemoveAll(tmpRoot)
+	archivePath := filepath.Join(tmpRoot, "repo.zip")
+	branches := []string{branch}
+	if branch != "master" {
+		branches = append(branches, "master")
+	}
+	var downloadErr error
+	usedBranch := branches[0]
+	for _, name := range branches {
+		if err := downloadFile(githubCodeloadBase+source+"/zip/refs/heads/"+url.PathEscape(name), archivePath); err == nil {
+			downloadErr = nil
+			usedBranch = name
+			break
+		} else {
+			downloadErr = err
+		}
+	}
+	if downloadErr != nil {
+		return ipc.InstallResult{}, ipc.Wrap(ipc.CodeDownload, "下载 GitHub 归档失败", downloadErr)
+	}
+	extractDir := filepath.Join(tmpRoot, "repo")
+	if _, err := fsx.ExtractZipSkipSymlinks(archivePath, extractDir, fsx.DefaultZipLimits); err != nil {
+		return ipc.InstallResult{}, ipc.Wrap(ipc.CodeZipUnsafe, "解压 GitHub 归档失败", err)
+	}
+	skillDir, err := findNamedSkillDir(extractDir, skillID)
+	if err != nil {
+		return ipc.InstallResult{}, ipc.Wrap(ipc.CodeNotFound, "仓库里找不到技能目录", err)
+	}
+	bundle := filepath.Join(tmpRoot, "skill.zip")
+	if err := zipDir(skillDir, bundle); err != nil {
+		return ipc.InstallResult{}, ipc.Wrap(ipc.CodeIO, "打包技能目录失败", err)
+	}
+	homepage := "https://skills.sh/" + source + "/" + skillID
+	result, err := s.InstallArchive(ipc.InstallArchiveRequest{
+		ArchivePath: bundle,
+		Slug:        skillID,
+		Name:        strings.TrimSpace(req.Name),
+		Version:     strings.TrimSpace(req.Version),
+		SourceURL:   homepage,
+		Source:      "market",
+		Update:      req.Update,
+		Resolve:     req.Resolve,
+	})
+	if err != nil {
+		return result, err
+	}
+	// 记下技能在仓库里的目录和当前提交，之后判断更新时只查这一个目录。
+	wrapper := zipWrapperName(source, usedBranch)
+	s.recordUpstream(result.SkillID, source, repoRelativePath(extractDir, skillDir, wrapper), usedBranch)
+	return result, nil
+}
+
+// repoRelativePath 把解压后的目录转成仓库里的相对路径（GitHub commits API 的 path 参数）。
+//
+// codeload 打出的 zip 顶层多一层包装目录，名字由仓库名与分支拼成。
+// 只有顶层与预期名字一致时才剥掉，否则保持原样——仓库里真有个同名目录时不会误伤。
+func repoRelativePath(root, dir, wrapper string) string {
+	rel, err := filepath.Rel(root, dir)
+	if err != nil {
+		return ""
+	}
+	rel = filepath.ToSlash(rel)
+	if rel == "." {
+		return ""
+	}
+	parts := strings.Split(rel, "/")
+	if wrapper != "" && len(parts) > 1 && parts[0] == wrapper {
+		parts = parts[1:]
+	}
+	return strings.Join(parts, "/")
+}
+
+// recordUpstream 把上游定位写回技能记录；查不到提交时只存仓库与目录。
+func (s *Service) recordUpstream(skillID, repo, path, ref string) {
+	if s.conn == nil || strings.TrimSpace(skillID) == "" {
+		return
+	}
+	commit := probeUpstreamCommit(repo, path, ref)
+	_, err := s.conn.Exec(
+		"UPDATE skills SET source_repo = ?, source_path = ?, source_commit = ? WHERE id = ?",
+		normalizeRepo(repo), strings.Trim(path, "/"), commit, skillID,
+	)
+	if err != nil {
+		s.audit("market", skillID, "", "记录上游提交失败: "+err.Error())
+	}
+}
+
+func githubDefaultBranch(source string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/"+source, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("User-Agent", "xin-skill-vault")
+	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return "", fmt.Errorf("github returned HTTP %d", resp.StatusCode)
+	}
+	var meta struct {
+		DefaultBranch string `json:"default_branch"`
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&meta); err != nil {
+		return "", err
+	}
+	if strings.TrimSpace(meta.DefaultBranch) == "" {
+		return "main", nil
+	}
+	return meta.DefaultBranch, nil
+}
+
+func downloadFile(endpoint, dest string) error {
+	client := &http.Client{
+		Timeout: 90 * time.Second,
+		CheckRedirect: func(next *http.Request, via []*http.Request) error {
+			if next.URL.Scheme != "http" && next.URL.Scheme != "https" {
+				return fmt.Errorf("redirect to unsupported scheme")
+			}
+			if len(via) >= 5 {
+				return fmt.Errorf("too many redirects")
+			}
+			return nil
+		},
+	}
+	resp, err := client.Get(endpoint)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("download returned HTTP %d", resp.StatusCode)
+	}
+	file, err := os.Create(dest)
+	if err != nil {
+		return err
+	}
+	written, err := io.Copy(file, io.LimitReader(resp.Body, maxSkillsShArchiveBytes+1))
+	closeErr := file.Close()
+	if err == nil {
+		err = closeErr
+	}
+	if err != nil {
+		return err
+	}
+	if written > maxSkillsShArchiveBytes {
+		return fmt.Errorf("GitHub archive exceeds 200 MB")
+	}
+	return nil
+}
+
+func findNamedSkillDir(root, skillID string) (string, error) {
+	var found string
+	err := filepath.WalkDir(root, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !entry.IsDir() {
+			return nil
+		}
+		if _, err := os.Stat(filepath.Join(path, "SKILL.md")); err != nil {
+			return nil
+		}
+		meta, err := fsx.ReadSkill(path)
+		if err == nil {
+			if filepath.Base(path) == skillID || meta.Slug == skillID || strings.EqualFold(meta.Name, skillID) {
+				found = path
+				return filepath.SkipAll
+			}
+		}
+		return filepath.SkipDir
+	})
+	if err != nil {
+		return "", err
+	}
+	if found == "" {
+		return "", fmt.Errorf("技能 %q 不在仓库中", skillID)
+	}
+	return found, nil
+}
+
+func zipDir(src, dest string) error {
+	file, err := os.Create(dest)
+	if err != nil {
+		return err
+	}
+	zw := zip.NewWriter(file)
+	ok := false
+	defer func() {
+		_ = zw.Close()
+		_ = file.Close()
+		if !ok {
+			_ = os.Remove(dest)
+		}
+	}()
+	err = filepath.WalkDir(src, func(path string, entry os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() || entry.Type()&os.ModeSymlink != 0 {
+			return nil
+		}
+		rel, err := filepath.Rel(src, path)
+		if err != nil {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		header, err := zip.FileInfoHeader(info)
+		if err != nil {
+			return err
+		}
+		header.Name = filepath.ToSlash(rel)
+		header.Method = zip.Deflate
+		writer, err := zw.CreateHeader(header)
+		if err != nil {
+			return err
+		}
+		reader, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		_, copyErr := io.Copy(writer, reader)
+		closeErr := reader.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		return closeErr
+	})
+	if err != nil {
+		return err
+	}
+	if err := zw.Close(); err != nil {
+		return err
+	}
+	ok = true
+	return file.Close()
+}
