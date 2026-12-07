@@ -6,15 +6,26 @@
  * 读取远程精选清单。两边都用 KeepAlive 缓存，切回来时筛选、滚动位置
  * 和已加载的列表都还在，不会重新拉一遍。
  */
-import { ref } from "vue";
+import { ref, watch } from "vue";
 
 import AppIcon from "@/components/AppIcon.vue";
 import MarketPanel from "@/components/market/MarketPanel.vue";
 import MarketRecommend from "@/components/market/MarketRecommend.vue";
+import { useFeatureStore } from "@/stores/features";
 
 /** 资源页的两个顶级页签：市场（来源列表）与推荐（远程清单）。 */
 type ResourceTab = "market" | "recommend";
 const resourceTab = ref<ResourceTab>("market");
+const features = useFeatureStore();
+
+// 设置里关闭推荐后，正在推荐页也回到市场，避免留下一个不可见页签的内容。
+watch(
+  () => features.disableRecommend,
+  (disabled) => {
+    if (disabled && resourceTab.value === "recommend") resourceTab.value = "market";
+  },
+  { immediate: true },
+);
 </script>
 
 <template>
@@ -33,6 +44,7 @@ const resourceTab = ref<ResourceTab>("market");
           <AppIcon name="market" :size="13" /> {{ $t("market.market") }}
         </button>
         <button
+          v-if="!features.disableRecommend"
           class="res-tab"
           :class="{ active: resourceTab === 'recommend' }"
           type="button"
@@ -50,7 +62,7 @@ const resourceTab = ref<ResourceTab>("market");
       <MarketPanel v-if="resourceTab === 'market'" />
     </KeepAlive>
 
-    <div v-if="resourceTab === 'recommend'" class="res-panel" role="tabpanel" :aria-label="$t('market.recommended')">
+    <div v-if="resourceTab === 'recommend' && !features.disableRecommend" class="res-panel" role="tabpanel" :aria-label="$t('market.recommended')">
       <MarketRecommend />
     </div>
   </div>

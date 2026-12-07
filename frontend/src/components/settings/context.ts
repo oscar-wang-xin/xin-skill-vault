@@ -28,6 +28,8 @@ export interface SettingsForm {
   backupKeep: number;
   recommendUrl: string;
   promptTipsUrl: string;
+  disableRecommend: boolean;
+  disablePromptTips: boolean;
 }
 
 export interface SettingsToggleState {

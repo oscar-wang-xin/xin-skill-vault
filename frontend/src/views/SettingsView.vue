@@ -20,12 +20,14 @@ import { APP_META } from "@/lib/app-meta";
 import { brandTile } from "@/lib/icons";
 import donateQr from "@/assets/donate-wechat.jpg";
 import { APP_DIR_WIN, DB_FILE_WIN, VAULT_ROOT_WIN } from "@/lib/paths";
+import { useFeatureStore } from "@/stores/features";
 import { useUiStore, type Density, type DialogMode, type FontSize } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
 import { checkUpdate as checkUpdateBackend, downloadUpdate as downloadUpdateBackend, exportBackup as exportBackupBackend, exportDiagnostics as exportDiagnosticsBackend, getAppConfig, importBackup as importBackupBackend, listTrashPage, openExternalURL, openPath, restoreTrash, runUpdate as runUpdateBackend, saveAppConfig, serviceErrorText, type AppConfigDTO, type DownloadedUpdate, type TrashItemDTO, type UpdateInfo } from "@/services/vault";
 
 const ui = useUiStore();
 const vault = useVault();
+const features = useFeatureStore();
 
 type SectionId = "general" | "appearance" | "distribute" | "agents" | "data" | "about";
 
@@ -78,9 +80,12 @@ const save = async (text = t("settings.saved")): Promise<boolean> => {
     backupKeep: settings.backupKeep,
     recommendUrl: settings.recommendUrl,
     promptTipsUrl: settings.promptTipsUrl,
+    disableRecommend: settings.disableRecommend,
+    disablePromptTips: settings.disablePromptTips,
   };
   const saved = await saveAppConfig(cfg);
   if (saved) {
+    features.apply(saved);
     vault.setDistributeMode(settings.mode === "copy" ? "copy" : "link");
     vault.setAgentImportMode(settings.agentImportMode);
   }
@@ -146,6 +151,8 @@ const settings = reactive({
   backupKeep: 10,
   recommendUrl: "",
   promptTipsUrl: "",
+  disableRecommend: false,
+  disablePromptTips: false,
 });
 
 const pickLinkMode = async (mode: "junction" | "symlink") => {
@@ -181,6 +188,9 @@ const loadConfig = async () => {
     settings.backupKeep = cfg.backupKeep || 10;
     settings.recommendUrl = cfg.recommendUrl || "";
     settings.promptTipsUrl = cfg.promptTipsUrl || "";
+    settings.disableRecommend = Boolean(cfg.disableRecommend);
+    settings.disablePromptTips = Boolean(cfg.disablePromptTips);
+    features.apply(cfg);
     ui.applyDialogMode(cfg.dialogMode === "backdrop" ? "backdrop" : "modal");
     vault.linkMode = cfg.linkMode === "symlink" ? "symlink" : "junction";
     loaded = true;

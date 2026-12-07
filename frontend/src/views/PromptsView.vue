@@ -6,13 +6,14 @@ import { t } from "@/i18n";
  * 类名沿用 .view / .view-head / .prompt-layout / .pcat-* / .prompt-card / .pd-* / .pv-* 。
  * 桌面端优先读 Go 服务；浏览器预览或服务不可用时保留示例数据。
  */
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { confirmAction } from "@/lib/confirm";
 import { promptAction } from "@/lib/prompt";
 import { renderMarkdown } from "@/lib/markdown";
 
 import sampleData, { type PromptCategory, type PromptRecord, type PromptVersion } from "@/lib/sample-data";
 import { tagOf } from "@/lib/tags";
+import { useFeatureStore } from "@/stores/features";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
 import AppIcon from "@/components/AppIcon.vue";
@@ -97,6 +98,16 @@ const loadCategories = async () => {
 /** 顶部页签：我的（本地提示词）与技巧（远程清单）。 */
 type PromptTab = "mine" | "tips";
 const promptTab = ref<PromptTab>("mine");
+const features = useFeatureStore();
+
+// 设置里关闭技巧后，正在技巧页也回到「我的」，避免留下不可见页签的内容。
+watch(
+  () => features.disablePromptTips,
+  (disabled) => {
+    if (disabled && promptTab.value === "tips") promptTab.value = "mine";
+  },
+  { immediate: true },
+);
 
 /** 首屏是否还在读提示词；读之前显示占位，避免先闪「这个分类还没有提示词」。 */
 const booting = ref(true);
@@ -652,6 +663,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           <AppIcon name="file" :size="13" /> {{ $t("prompts.mine") }}
         </button>
         <button
+          v-if="!features.disablePromptTips"
           class="prompt-tab"
           :class="{ active: promptTab === 'tips' }"
           type="button"
@@ -665,7 +677,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
     </div>
 
     <!-- 技巧页：远程清单，可一键加入「我的」 -->
-    <PromptTips v-if="promptTab === 'tips'" :on-added="onTipAdded" />
+    <PromptTips v-if="promptTab === 'tips' && !features.disablePromptTips" :on-added="onTipAdded" />
 
     <template v-else>
       <ViewHead>

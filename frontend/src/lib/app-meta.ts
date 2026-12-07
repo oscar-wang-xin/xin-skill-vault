@@ -14,6 +14,7 @@ export const APP_META = {
     "修复侧栏与命令面板导航整块消失的回归。",
     "英文计数支持单复数（1 skill / 2 skills），相对更新时间随语言实时变化。",
     "网址安装只接受 HTTPS，本机测试地址除外，重定向同样校验。",
+    "设置 → 数据与备份 → 模块显示可分别关闭 Skill 推荐和提示词技巧。",
   ],
   /** 与 releaseNotes 一一对应的英文版本。 */
   releaseNotesEn: [
@@ -22,5 +23,6 @@ export const APP_META = {
     "Fixed the regression that removed the sidebar and command-palette navigation.",
     "English counts handle singular and plural forms, and relative update times follow the active language.",
     "URL installs require HTTPS except for local test addresses, including redirects.",
+    "Settings → Data & Backup → Module visibility can hide Skill recommendations and prompt tips independently.",
   ],
 } as const;

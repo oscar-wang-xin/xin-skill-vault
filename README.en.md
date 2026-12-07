@@ -214,6 +214,8 @@ Requirements: Windows 10/11 x64; macOS 12+; Linux with GTK4 and WebKitGTK 6.0. O
 
 The interface supports Simplified Chinese and English. Switch languages in **Settings → General → Language**; the change applies immediately.
 
+**Settings → Data & Backup → Module visibility** has two independent switches: disable Skill recommendations and disable prompt tips. Both are off by default; turning one on hides the corresponding **Resources → Recommended** or **Prompts → Tips** tab.
+
 ## Data directories
 
 | Path | Contents |

@@ -232,6 +232,8 @@ export interface AppConfigDTO {
     "dialogMode": string;
     "recommendUrl"?: string;
     "promptTipsUrl"?: string;
+    "disableRecommend": boolean;
+    "disablePromptTips": boolean;
     "updateRepo"?: string;
     "updateMirrors"?: string[] | null;
     "updateManifests"?: string[] | null;

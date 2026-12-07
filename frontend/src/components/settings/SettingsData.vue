@@ -103,6 +103,11 @@ const openClearLogs = () => {
   clearLogsOpen.value = true;
 };
 
+const toggleModule = (key: "disableRecommend" | "disablePromptTips") => {
+  settings[key] = !settings[key];
+  void save();
+};
+
 const confirmClearLogs = async () => {
   if (clearingLogs.value) return;
   clearingLogs.value = true;
@@ -127,6 +132,46 @@ const confirmClearLogs = async () => {
 <template>
           <h2>{{ $t("settings.data_and_backup") }}</h2>
           <p>{{ $t("settings.the_file_system_is_the_only_source_of_truth_and_the_database_can") }}</p>
+
+          <div class="set-group">
+            <h3>{{ $t("settings.module_visibility") }}</h3>
+
+            <div class="set-row">
+              <div class="sr-text">
+                <b>{{ $t("settings.disable_skill_recommendations") }}</b>
+                <span>{{ $t("settings.hide_resource_recommend") }}</span>
+              </div>
+              <div class="sr-ctl">
+                <button
+                  class="switch"
+                  :class="{ on: settings.disableRecommend }"
+                  type="button"
+                  role="switch"
+                  :aria-checked="settings.disableRecommend"
+                  :aria-label="$t('settings.disable_skill_recommendations')"
+                  @click="toggleModule('disableRecommend')"
+                ></button>
+              </div>
+            </div>
+
+            <div class="set-row">
+              <div class="sr-text">
+                <b>{{ $t("settings.disable_prompt_tips") }}</b>
+                <span>{{ $t("settings.hide_prompt_tips") }}</span>
+              </div>
+              <div class="sr-ctl">
+                <button
+                  class="switch"
+                  :class="{ on: settings.disablePromptTips }"
+                  type="button"
+                  role="switch"
+                  :aria-checked="settings.disablePromptTips"
+                  :aria-label="$t('settings.disable_prompt_tips')"
+                  @click="toggleModule('disablePromptTips')"
+                ></button>
+              </div>
+            </div>
+          </div>
 
           <div class="set-group">
             <div class="set-row">

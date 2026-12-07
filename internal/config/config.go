@@ -39,9 +39,11 @@ type Config struct {
 	BackupKeep           int            `json:"backupKeep,omitempty"`
 	LogRetentionDays     int            `json:"logRetentionDays"`
 	AgentImportMode      string         `json:"agentImportMode,omitempty"`
-	DialogMode           string         `json:"dialogMode"`    // modal / backdrop
-	RecommendURL         string         `json:"recommendUrl"`  // 推荐清单地址
-	PromptTipsURL        string         `json:"promptTipsUrl"` // 提示词技巧清单地址
+	DialogMode           string         `json:"dialogMode"`        // modal / backdrop
+	RecommendURL         string         `json:"recommendUrl"`      // 推荐清单地址
+	PromptTipsURL        string         `json:"promptTipsUrl"`     // 提示词技巧清单地址
+	DisableRecommend     bool           `json:"disableRecommend"`  // 关闭资源 → 推荐
+	DisablePromptTips    bool           `json:"disablePromptTips"` // 关闭提示词 → 技巧
 	UpdateRepo           string         `json:"updateRepo,omitempty"`
 	UpdateMirrors        []string       `json:"updateMirrors,omitempty"`
 	UpdateManifests      []string       `json:"updateManifests,omitempty"`

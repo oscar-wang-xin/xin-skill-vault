@@ -200,6 +200,8 @@ type AppConfigDTO struct {
 	DialogMode           string   `json:"dialogMode"` // modal / backdrop
 	RecommendURL         string   `json:"recommendUrl,omitempty"`
 	PromptTipsURL        string   `json:"promptTipsUrl,omitempty"`
+	DisableRecommend     bool     `json:"disableRecommend"`
+	DisablePromptTips    bool     `json:"disablePromptTips"`
 	UpdateRepo           string   `json:"updateRepo,omitempty"`
 	UpdateMirrors        []string `json:"updateMirrors,omitempty"`
 	UpdateManifests      []string `json:"updateManifests,omitempty"`

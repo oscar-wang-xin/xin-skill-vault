@@ -16,6 +16,7 @@ import { VAULT_ROOT } from "@/lib/paths";
 import { APP_META } from "@/lib/app-meta";
 import { onVaultChanged } from "@/lib/vault-events";
 import { installDialogGuard } from "@/lib/dialog-guard";
+import { useFeatureStore } from "@/stores/features";
 import { useUpdateStore } from "@/stores/updates";
 import { brandTile, rocket } from "@/lib/icons";
 import AppIcon from "@/components/AppIcon.vue";
@@ -35,6 +36,7 @@ const router = useRouter();
 const ui = useUiStore();
 const vault = useVault();
 const updates = useUpdateStore();
+const features = useFeatureStore();
 vault.seedSampleData();
 
 // 详情抽屉是全局选中态；切页后必须清掉，否则下一页会继续渲染上一个页面的技能。
@@ -425,6 +427,7 @@ onMounted(() => {
   void (async () => {
     const cfg = await getAppConfig();
     if (!cfg) return;
+    features.apply(cfg);
     if (cfg.theme) ui.applyTheme(cfg.theme);
     setLocale(cfg.language || "zh");
     vault.setDistributeMode(cfg.distributeMode === "copy" ? "copy" : "link");

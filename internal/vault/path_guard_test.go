@@ -69,6 +69,30 @@ func TestConfigSnapshotIsIsolated(t *testing.T) {
 	}
 }
 
+func TestSaveConfigModuleVisibility(t *testing.T) {
+	paths := appdir.At(t.TempDir())
+	svc := NewService()
+	if err := svc.startupAt(paths); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.ServiceShutdown()
+
+	saved, err := svc.SaveConfig(ipc.AppConfigDTO{DisableRecommend: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !saved.DisableRecommend || saved.DisablePromptTips {
+		t.Fatalf("module flags = recommend:%v tips:%v", saved.DisableRecommend, saved.DisablePromptTips)
+	}
+	saved, err = svc.SaveConfig(ipc.AppConfigDTO{DisablePromptTips: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.DisableRecommend || !saved.DisablePromptTips {
+		t.Fatalf("module flags = recommend:%v tips:%v", saved.DisableRecommend, saved.DisablePromptTips)
+	}
+}
+
 func TestSaveConfigRejectsInsecureUpdateSources(t *testing.T) {
 	paths := appdir.At(t.TempDir())
 	svc := NewService()

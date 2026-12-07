@@ -36,7 +36,11 @@ func configDTO(c config.Config) ipc.AppConfigDTO {
 		DistributeMode: c.DistributeMode, ConflictBehavior: c.ConflictBehavior,
 		DriftBehavior: c.DriftBehavior, IgnoreRules: c.IgnoreRules, BatchAbort: c.BatchAbort,
 		MarketAutoRefresh: c.MarketAutoRefresh, MarketRefreshMinutes: c.MarketRefreshMinutes,
-		BackupDir: c.BackupDir, BackupKeep: c.BackupKeep, LogRetentionDays: c.LogRetentionDays, AgentImportMode: c.AgentImportMode, DialogMode: c.DialogMode, RecommendURL: c.RecommendURL, PromptTipsURL: c.PromptTipsURL, UpdateRepo: c.UpdateRepo,
+		BackupDir: c.BackupDir, BackupKeep: c.BackupKeep, LogRetentionDays: c.LogRetentionDays,
+		AgentImportMode: c.AgentImportMode, DialogMode: c.DialogMode,
+		RecommendURL: c.RecommendURL, PromptTipsURL: c.PromptTipsURL,
+		DisableRecommend: c.DisableRecommend, DisablePromptTips: c.DisablePromptTips,
+		UpdateRepo:    c.UpdateRepo,
 		UpdateMirrors: append([]string{}, c.UpdateMirrors...), UpdateManifests: append([]string{}, c.UpdateManifests...),
 	}
 }
@@ -153,6 +157,8 @@ func (s *Service) SaveConfig(req ipc.AppConfigDTO) (ipc.AppConfigDTO, error) {
 	} else {
 		return ipc.AppConfigDTO{}, ipc.NewError(ipc.CodeInvalidArg, "更新仓库格式应为 owner/repo")
 	}
+	cfg.DisableRecommend = req.DisableRecommend
+	cfg.DisablePromptTips = req.DisablePromptTips
 	cfg.UpdateMirrors = normalizeUpdateURLs(req.UpdateMirrors)
 	cfg.UpdateManifests = normalizeUpdateURLs(req.UpdateManifests)
 	for _, value := range cfg.UpdateMirrors {
