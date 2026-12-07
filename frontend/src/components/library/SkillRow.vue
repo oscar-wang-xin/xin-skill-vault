@@ -43,7 +43,6 @@ const emit = defineEmits<{
   distribute: [];
 }>();
 
-const showNameTag = computed(() => !!props.skill.name && props.skill.name !== folderName(props.skill));
 const badges = computed(() => statusBadges(props.skill, props.updateAvailable));
 </script>
 
@@ -82,7 +81,7 @@ const badges = computed(() => statusBadges(props.skill, props.updateAvailable));
           @click.stop="emit('favorite')"
           @keydown.stop
         ><AppIcon name="star" :size="12" /></button>
-        <span v-if="showNameTag" class="r-skillname" :title="$t('library.skill_md_name', { name: skillName(skill) })">{{ skillName(skill) }}</span>
+        <span class="r-skillname" :title="$t('library.skill_md_name', { name: skillName(skill) })">{{ skillName(skill) }}</span>
       </div>
       <div class="r-desc">{{ skill.desc }}</div>
     </div>

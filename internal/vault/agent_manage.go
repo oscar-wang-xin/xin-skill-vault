@@ -36,23 +36,40 @@ func (s *Service) SetAgentSkillEnabled(req ipc.AgentSkillToggleRequest) error {
 	disabled := filepath.Join(disabledRoot, slug)
 
 	if req.Enabled {
-		if _, err := os.Lstat(disabled); err != nil {
-			return ipc.NewError(ipc.CodeNotFound, "Agent 中没有已禁用的技能："+slug)
+		// 列表可能来自旧快照，实际位置与预期不一致：先把两处都探一遍再判断。
+		from := ""
+		switch {
+		case pathExists(disabled):
+			from = disabled
+		case pathExists(active):
+			// 已经处于启用位置：不需要移动，只补一次关系记录。
+			if err := s.restoreAgentDistribution(req, slug, active); err != nil {
+				return err
+			}
+			s.audit("agent.skill_enable", "sk_"+slug, req.AgentID, "already-enabled")
+			return nil
 		}
-		if _, err := os.Lstat(active); err == nil {
-			return ipc.NewError(ipc.CodeConflict, "Agent 目录中已有同名技能："+slug)
+		if from == "" {
+			return ipc.NewError(ipc.CodeNotFound, "Agent 中没有可启用的技能："+slug)
 		}
-		if err := moveDir(disabled, active); err != nil {
+		if err := moveDir(from, active); err != nil {
 			return ipc.Wrap(ipc.CodeIO, "启用 Agent 技能失败", err)
 		}
 		if err := s.restoreAgentDistribution(req, slug, active); err != nil {
 			return err
 		}
+		s.audit("agent.skill_enable", "sk_"+slug, req.AgentID, "enabled="+slug)
 		return nil
 	}
 
-	if _, err := os.Lstat(active); err != nil {
-		return ipc.NewError(ipc.CodeNotFound, "Agent 中没有这个技能："+slug)
+	if !pathExists(active) {
+		// 停用后再停用：已经在 .disabled 里就视为成功，避免界面报错。
+		if pathExists(disabled) {
+			return nil
+		}
+		_ = s.deleteAgentSkillRelation(req.AgentID, slug)
+		return ipc.NewError(ipc.CodeNotFound,
+			fmt.Sprintf("该技能在 Agent 目录中已不存在，已清理分发记录：%s", slug))
 	}
 	if err := os.MkdirAll(disabledRoot, 0o700); err != nil {
 		return ipc.Wrap(ipc.CodeIO, "创建 Agent 禁用目录失败", err)
@@ -74,35 +91,99 @@ func (s *Service) SetAgentSkillEnabled(req ipc.AgentSkillToggleRequest) error {
 }
 
 // DeleteAgentSkill 删除指定 Agent 目录中的链接或副本，技能库源目录保持不动。
-func (s *Service) DeleteAgentSkill(req ipc.AgentSkillDeleteRequest) error {
+// 删除真实目录时，会一并清理其他 Agent 中指向它的快捷方式。
+func (s *Service) DeleteAgentSkill(req ipc.AgentSkillDeleteRequest) (ipc.AgentSkillDeleteResult, error) {
+	result := ipc.AgentSkillDeleteResult{}
 	s.beginOp()
 	defer s.endOp()
 	if s.conn == nil {
-		return ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
+		return result, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
 	}
 	root, err := s.agentSkillRoot(req.AgentPath)
 	if err != nil {
-		return err
+		return result, err
 	}
 	slug, err := cleanAgentSkillSlug(req.Slug)
 	if err != nil {
-		return err
+		return result, err
 	}
 	target := filepath.Join(root, slug)
 	if req.Disabled {
 		target = filepath.Join(root, agentDisabledDir, slug)
 	}
 	if _, err := os.Lstat(target); err != nil {
-		return ipc.NewError(ipc.CodeNotFound, "Agent 中没有这个技能："+slug)
+		// 列表可能来自旧扫描，disabled 标记与实际位置不一致；在另一处再找一次。
+		alt := filepath.Join(root, slug)
+		if !req.Disabled {
+			alt = filepath.Join(root, agentDisabledDir, slug)
+		}
+		if _, altErr := os.Lstat(alt); altErr == nil {
+			target = alt
+		} else {
+			// 目录已经不在了：把残留的分发关系一起清掉，避免界面一直显示「已分发」却无法操作。
+			_ = s.deleteAgentSkillRelation(req.AgentID, slug)
+			return result, ipc.NewError(ipc.CodeNotFound,
+				fmt.Sprintf("该技能在 Agent 目录中已不存在，已清理分发记录：%s", slug))
+		}
 	}
+	// 真实目录被删掉后，其他 Agent 里指向它的快捷方式会变成死链；先清掉它们。
+	removedLinks := s.cascadeAgentLinks(req.AgentID, target, slug)
 	if err := removeAgentSkillPath(target); err != nil {
-		return ipc.Wrap(ipc.CodeIO, "删除 Agent 技能失败", err)
+		return result, ipc.Wrap(ipc.CodeIO, "删除 Agent 技能失败", err)
 	}
 	if err := s.deleteAgentSkillRelation(req.AgentID, slug); err != nil {
-		return err
+		return result, err
 	}
-	s.audit("agent.skill_delete", "sk_"+slug, req.AgentID, "deleted="+slug)
-	return nil
+	s.audit("agent.skill_delete", "sk_"+slug, req.AgentID,
+		fmt.Sprintf("deleted=%s cascaded=%d", slug, len(removedLinks)))
+	result.CascadedLinks = removedLinks
+	return result, nil
+}
+
+// cascadeAgentLinks 删除指向 target 的 Agent 快捷方式（不含 sourceAgentID 自己），
+// 返回被清理的路径。只在删除真实目录时调用；链接本身没有下游，不需要级联。
+func (s *Service) cascadeAgentLinks(sourceAgentID, target, slug string) []string {
+	if isLinkPath(target) {
+		return nil
+	}
+	rows, err := s.conn.Query(
+		"SELECT agent_id, target_path FROM skill_agents WHERE skill_id IN (SELECT id FROM skills WHERE slug = ?)",
+		slug,
+	)
+	if err != nil {
+		return nil
+	}
+	type rel struct{ agentID, path string }
+	var rels []rel
+	for rows.Next() {
+		var item rel
+		if err := rows.Scan(&item.agentID, &item.path); err != nil {
+			continue
+		}
+		rels = append(rels, item)
+	}
+	_ = rows.Close()
+
+	var removed []string
+	for _, item := range rels {
+		if item.agentID == sourceAgentID || item.path == "" {
+			continue
+		}
+		if _, err := os.Lstat(item.path); err != nil {
+			continue
+		}
+		if err := removeAgentSkillPath(item.path); err != nil {
+			continue
+		}
+		removed = append(removed, item.path)
+		if _, err := s.conn.Exec(
+			"DELETE FROM skill_agents WHERE agent_id = ? AND skill_id IN (SELECT id FROM skills WHERE slug = ?)",
+			item.agentID, slug,
+		); err != nil {
+			continue
+		}
+	}
+	return removed
 }
 
 // LinkAgentSkill 删除 Agent 本地副本，改为指向技能库同名 Skill 的链接。
@@ -151,6 +232,10 @@ func (s *Service) LinkAgentSkill(req ipc.AgentSkillLinkRequest) error {
 	if err := fsx.LinkDir(vaultPath, target, linkMode); err != nil {
 		return ipc.Wrap(ipc.CodeIO, "创建技能库链接失败", err)
 	}
+	if err := verifyDistribution(target, vaultPath, "link"); err != nil {
+		_ = removeAgentSkillPath(target)
+		return ipc.Wrap(ipc.CodeIO, "创建技能库链接后目标不可用", err)
+	}
 	if !req.Disabled {
 		if err := s.recordDistribution(skillID, ipc.DistributeTarget{
 			ID:   req.AgentID,
@@ -180,55 +265,101 @@ func (s *Service) UnlinkAgentSkill(req ipc.AgentSkillUnlinkRequest) error {
 	if err != nil {
 		return err
 	}
-	target := filepath.Join(root, slug)
-	if req.Disabled {
-		target = filepath.Join(root, agentDisabledDir, slug)
-	}
-	if _, err := os.Lstat(target); err != nil {
-		return ipc.NewError(ipc.CodeNotFound, "Agent 中没有这个技能："+slug)
-	}
-	if _, err := os.Readlink(target); err != nil {
-		return ipc.NewError(ipc.CodeInvalidArg, "目标不是链接："+slug)
-	}
 	mode := strings.ToLower(strings.TrimSpace(req.Mode))
 	if mode != "delete" && mode != "copy" {
 		return ipc.NewError(ipc.CodeInvalidArg, "未知解除链接方式")
 	}
 
-	var skillID, vaultPath string
-	err = s.conn.QueryRow("SELECT id, path FROM skills WHERE slug = ?", slug).Scan(&skillID, &vaultPath)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return ipc.Wrap(ipc.CodeDB, "读取技能库索引失败", err)
+	// 列表可能来自旧扫描，disabled 标记与实际位置不一致；两处都看一次。
+	primary := filepath.Join(root, slug)
+	if req.Disabled {
+		primary = filepath.Join(root, agentDisabledDir, slug)
 	}
+	alt := filepath.Join(root, slug)
+	if !req.Disabled {
+		alt = filepath.Join(root, agentDisabledDir, slug)
+	}
+	target := ""
+	for _, candidate := range []string{primary, alt} {
+		if _, err := os.Lstat(candidate); err == nil {
+			target = candidate
+			break
+		}
+	}
+
+	var skillID, vaultPath string
+	lookupErr := s.conn.QueryRow("SELECT id, path FROM skills WHERE slug = ?", slug).Scan(&skillID, &vaultPath)
+	if lookupErr != nil && !errors.Is(lookupErr, sql.ErrNoRows) {
+		return ipc.Wrap(ipc.CodeDB, "读取技能库索引失败", lookupErr)
+	}
+
+	// 「复制到本目录」= 把技能库这份内容落到 Agent 目录。
+	// 链接被外部删掉、或从来没建成功，都不应阻止复制，因此这里不要求 target 存在。
 	if mode == "copy" {
-		if errors.Is(err, sql.ErrNoRows) || vaultPath == "" {
+		if errors.Is(lookupErr, sql.ErrNoRows) || vaultPath == "" {
 			return ipc.NewError(ipc.CodeNotFound, "技能库中没有同名 Skill，无法复制："+slug)
 		}
 		if _, statErr := os.Stat(vaultPath); statErr != nil {
 			return ipc.NewError(ipc.CodeNotFound, "技能库中的同名 Skill 目录不存在："+slug)
 		}
-		tmp := target + fmt.Sprintf(".unlink-%d", time.Now().UnixNano())
+		dest := target
+		if dest == "" {
+			dest = primary
+		}
+		// 已经是真实目录（不是链接）说明本来就是本地副本，只补一次关系记录。
+		if target != "" && !isLinkPath(target) {
+			if err := s.recordDistribution(skillID, ipc.DistributeTarget{
+				ID: req.AgentID, Name: req.AgentName, Path: req.AgentPath,
+			}, target, "copy"); err != nil {
+				return err
+			}
+			s.audit("agent.skill_unlink", "sk_"+slug, req.AgentID, "mode=copy already-local")
+			return nil
+		}
+		tmp := dest + fmt.Sprintf(".unlink-%d", time.Now().UnixNano())
 		if err := fsx.CopyDir(vaultPath, tmp); err != nil {
 			_ = os.RemoveAll(tmp)
 			return ipc.Wrap(ipc.CodeIO, "复制技能到 Agent 目录失败", err)
 		}
-		if err := removeAgentSkillPath(target); err != nil {
-			_ = os.RemoveAll(tmp)
-			return ipc.Wrap(ipc.CodeIO, "删除技能库链接失败", err)
+		if target != "" {
+			if err := removeAgentSkillPath(target); err != nil {
+				_ = os.RemoveAll(tmp)
+				return ipc.Wrap(ipc.CodeIO, "删除技能库链接失败", err)
+			}
 		}
-		if err := os.Rename(tmp, target); err != nil {
+		if err := os.Rename(tmp, dest); err != nil {
 			_ = os.RemoveAll(tmp)
 			return ipc.Wrap(ipc.CodeIO, "替换 Agent 本地副本失败", err)
 		}
-	} else {
-		if err := removeAgentSkillPath(target); err != nil {
-			return ipc.Wrap(ipc.CodeIO, "删除技能库链接失败", err)
+		if err := verifyDistribution(dest, vaultPath, "copy"); err != nil {
+			_ = os.RemoveAll(dest)
+			return ipc.Wrap(ipc.CodeIO, "复制后的本地副本不可用", err)
 		}
+		if err := s.recordDistribution(skillID, ipc.DistributeTarget{
+			ID: req.AgentID, Name: req.AgentName, Path: req.AgentPath,
+		}, dest, "copy"); err != nil {
+			return err
+		}
+		s.audit("agent.skill_unlink", "sk_"+slug, req.AgentID, "mode=copy")
+		return nil
+	}
+
+	// 直接删除必须命中真实链接。
+	if target == "" {
+		_ = s.deleteAgentSkillRelation(req.AgentID, slug)
+		return ipc.NewError(ipc.CodeNotFound,
+			fmt.Sprintf("该技能在 Agent 目录中已不存在，已清理分发记录：%s", slug))
+	}
+	if !isLinkPath(target) {
+		return ipc.NewError(ipc.CodeInvalidArg, "目标不是链接："+slug)
+	}
+	if err := removeAgentSkillPath(target); err != nil {
+		return ipc.Wrap(ipc.CodeIO, "删除技能库链接失败", err)
 	}
 	if err := s.deleteAgentSkillRelation(req.AgentID, slug); err != nil {
 		return err
 	}
-	s.audit("agent.skill_unlink", "sk_"+slug, req.AgentID, "mode="+mode)
+	s.audit("agent.skill_unlink", "sk_"+slug, req.AgentID, "mode=delete")
 	return nil
 }
 
@@ -351,18 +482,44 @@ func (s *Service) restoreAgentDistribution(req ipc.AgentSkillToggleRequest, slug
 	return s.recordDistribution(skillID, target, path, mode)
 }
 
+// pathExists 判断路径本身是否存在（不跟随链接），用于区分「文件不在」和「没有权限」。
+func pathExists(path string) bool {
+	_, err := os.Lstat(path)
+	return err == nil
+}
+
 func isLinkPath(path string) bool {
+	// Windows junction 的 Lstat 不带 ModeSymlink，但 Readlink 能读出目标。
+	if _, err := os.Readlink(path); err == nil {
+		return true
+	}
 	info, err := os.Lstat(path)
 	return err == nil && info.Mode()&os.ModeSymlink != 0
 }
 
-// removeAgentSkillPath 只删链接本身或目录副本，不跟随到技能库源目录。
-func removeAgentSkillPath(path string) error {
-	info, err := os.Lstat(path)
+// resolveDirLink 把链接解析成它指向的真实路径；不是链接时返回空串。
+//
+// 用于「要清空目录内容」的场景：直接 RemoveAll 链接会把目标位置一起删掉。
+func resolveDirLink(path string) string {
+	target, err := os.Readlink(path)
 	if err != nil {
+		return ""
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(filepath.Dir(path), target)
+	}
+	return filepath.Clean(target)
+}
+
+// removeAgentSkillPath 只删链接本身或目录副本，不跟随到技能库源目录。
+//
+// Windows junction 的 Lstat 不带 ModeSymlink，但 Readlink 能读出目标；
+// 这类目录必须用 os.Remove 删挂载点，用 RemoveAll 会穿过去删掉真实内容。
+func removeAgentSkillPath(path string) error {
+	if _, err := os.Lstat(path); err != nil {
 		return err
 	}
-	if info.Mode()&os.ModeSymlink != 0 {
+	if isLinkPath(path) {
 		return os.Remove(path)
 	}
 	return os.RemoveAll(path)

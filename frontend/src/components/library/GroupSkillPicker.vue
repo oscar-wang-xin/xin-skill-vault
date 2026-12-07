@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 
+import { folderName } from "@/lib/library-filters";
+import { skillName } from "@/lib/skill-view";
 import type { Skill, SkillGroup } from "@/lib/types";
 import AppIcon from "@/components/AppIcon.vue";
 import { useFocusTrap } from "@/composables/useFocusTrap";
 import EmptyState from "@/components/EmptyState.vue";
+
 
 const modalEl = ref<HTMLElement | null>(null);
 useFocusTrap(computed(() => true), modalEl);
@@ -89,7 +92,10 @@ const clear = () => selected.value.clear();
           <span class="group-picker-check"><AppIcon v-if="selected.has(skill.id)" name="check" :size="11" /></span>
           <span class="group-picker-ico">{{ skill.icon || "📦" }}</span>
           <span class="group-picker-main">
-            <strong>{{ skill.name }}</strong>
+            <span class="group-picker-title">
+              <strong>{{ folderName(skill) }}</strong>
+              <span class="r-skillname" :title="$t('library.skill_md_name', { name: skillName(skill) })">{{ skillName(skill) }}</span>
+            </span>
             <small>{{ skill.desc || skill.slug }}</small>
           </span>
           <span class="badge outline">{{ skill.version }}</span>
@@ -185,6 +191,13 @@ const clear = () => selected.value.clear();
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+/* 与技能库行一致：目录名 + SKILL.md 名称标签同排 */
+.group-picker-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
 }
 .group-picker-main strong {
   overflow: hidden;

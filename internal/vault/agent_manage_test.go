@@ -71,7 +71,7 @@ func TestDeleteAgentSkillOnlyRemovesAgentCopy(t *testing.T) {
 	}
 	defer svc.ServiceShutdown()
 
-	if err := svc.DeleteAgentSkill(ipc.AgentSkillDeleteRequest{
+	if _, err := svc.DeleteAgentSkill(ipc.AgentSkillDeleteRequest{
 		AgentID: "demo", AgentName: "Demo", AgentPath: agentRoot, Slug: "active",
 	}); err != nil {
 		t.Fatal(err)
@@ -83,7 +83,7 @@ func TestDeleteAgentSkillOnlyRemovesAgentCopy(t *testing.T) {
 		t.Fatalf("vault source should remain untouched: %v", err)
 	}
 
-	if err := svc.DeleteAgentSkill(ipc.AgentSkillDeleteRequest{
+	if _, err := svc.DeleteAgentSkill(ipc.AgentSkillDeleteRequest{
 		AgentID: "demo", AgentName: "Demo", AgentPath: agentRoot, Slug: "disabled", Disabled: true,
 	}); err != nil {
 		t.Fatal(err)
@@ -249,5 +249,66 @@ func TestUnlinkAgentSkillCopyAndDelete(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(agentRoot, "alpha")); !os.IsNotExist(err) {
 		t.Fatalf("unlink delete should remove the link: %v", err)
+	}
+}
+
+func TestUnlinkAgentSkillFindsTargetWhenDisabledFlagIsStale(t *testing.T) {
+	home := t.TempDir()
+	paths := appdir.At(home)
+	agentRoot := filepath.Join(home, "agent-skills")
+	vaultSkill := filepath.Join(paths.Skills, "alpha")
+	writeSkill(t, vaultSkill, "alpha", "vault")
+	if err := os.MkdirAll(agentRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := fsx.LinkDir(vaultSkill, filepath.Join(agentRoot, "alpha"), "junction"); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := NewService()
+	if err := svc.startupAt(paths); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.ServiceShutdown()
+	if _, err := svc.ScanSkills(); err != nil {
+		t.Fatal(err)
+	}
+
+	// 列表来自旧扫描：disabled=true，但真实链接在启用目录。
+	if err := svc.UnlinkAgentSkill(ipc.AgentSkillUnlinkRequest{
+		AgentID: "demo", AgentName: "Demo", AgentPath: agentRoot, Slug: "alpha",
+		Disabled: true, Mode: "copy",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Lstat(filepath.Join(agentRoot, "alpha"))
+	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		t.Fatalf("stale disabled flag should still unlink the real target: %v %v", info, err)
+	}
+}
+
+func TestScanAgentDirEntryCarriesAgentPath(t *testing.T) {
+	home := t.TempDir()
+	paths := appdir.At(home)
+	agentRoot := filepath.Join(home, "agent-skills")
+	writeSkill(t, filepath.Join(agentRoot, "alpha"), "alpha", "agent")
+	if err := os.MkdirAll(agentRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := NewService()
+	if err := svc.startupAt(paths); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.ServiceShutdown()
+
+	res, err := svc.ScanAgentDirs(ipc.ScanAgentDirsRequest{
+		Targets: []ipc.ScanTarget{{ID: "demo", Name: "Demo", Path: agentRoot}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Entries) != 1 || !samePath(res.Entries[0].AgentPath, agentRoot) {
+		t.Fatalf("entry agent path = %+v", res.Entries)
 	}
 }

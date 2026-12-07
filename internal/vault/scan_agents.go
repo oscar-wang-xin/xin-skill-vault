@@ -75,6 +75,7 @@ func (s *Service) ScanAgentDirs(req ipc.ScanAgentDirsRequest) (ipc.ScanAgentDirs
 					ID:         target.ID + ":" + slug + ":invalid",
 					AgentID:    target.ID,
 					AgentName:  target.Name,
+					AgentPath:  path,
 					Slug:       slug,
 					Name:       slug,
 					Path:       dir,
@@ -99,6 +100,7 @@ func (s *Service) ScanAgentDirs(req ipc.ScanAgentDirsRequest) (ipc.ScanAgentDirs
 							ID:         target.ID + ":" + slug + ":foreign",
 							AgentID:    target.ID,
 							AgentName:  target.Name,
+							AgentPath:  path,
 							Slug:       slug,
 							Name:       slug,
 							Path:       dir,
@@ -146,6 +148,7 @@ func (s *Service) ScanAgentDirs(req ipc.ScanAgentDirsRequest) (ipc.ScanAgentDirs
 				ID:         target.ID + ":" + meta.Slug + ":" + shortHash(meta.Hash),
 				AgentID:    target.ID,
 				AgentName:  target.Name,
+				AgentPath:  path,
 				Slug:       meta.Slug,
 				Name:       meta.Name,
 				Path:       dir,
@@ -214,6 +217,7 @@ func (s *Service) ScanAgentDirs(req ipc.ScanAgentDirsRequest) (ipc.ScanAgentDirs
 						ID:         target.ID + ":" + slug + ":disabled:invalid",
 						AgentID:    target.ID,
 						AgentName:  target.Name,
+						AgentPath:  path,
 						Slug:       slug,
 						Name:       slug,
 						Path:       dir,
@@ -237,6 +241,7 @@ func (s *Service) ScanAgentDirs(req ipc.ScanAgentDirsRequest) (ipc.ScanAgentDirs
 							ID:         target.ID + ":" + slug + ":disabled:foreign",
 							AgentID:    target.ID,
 							AgentName:  target.Name,
+							AgentPath:  path,
 							Slug:       slug,
 							Name:       slug,
 							Path:       dir,
@@ -285,6 +290,7 @@ func (s *Service) ScanAgentDirs(req ipc.ScanAgentDirsRequest) (ipc.ScanAgentDirs
 					ID:         target.ID + ":" + meta.Slug + ":disabled:" + shortHash(meta.Hash),
 					AgentID:    target.ID,
 					AgentName:  target.Name,
+					AgentPath:  path,
 					Slug:       meta.Slug,
 					Name:       meta.Name,
 					Path:       dir,
@@ -330,6 +336,11 @@ func (s *Service) ScanAgentDirs(req ipc.ScanAgentDirsRequest) (ipc.ScanAgentDirs
 
 	if err := s.reconcileScannedAgentRelations(scannedTargets, req.Targets, result.Entries, bySlug); err != nil {
 		return result, ipc.Wrap(ipc.CodeDB, "更新 Agent 分发关系失败", err)
+	}
+	// 再兜一次底：清掉目标目录已经不存在的记录（跨盘链接被外部删除后常见）。
+	// 只在扫描完成后执行，避免扫描中途看到的临时状态被当成失效。
+	if err := s.reconcileAgentDistributions(); err != nil {
+		return result, ipc.Wrap(ipc.CodeDB, "清理失效分发关系失败", err)
 	}
 	return result, nil
 }

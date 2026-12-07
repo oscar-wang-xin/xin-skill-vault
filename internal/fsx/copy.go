@@ -9,6 +9,14 @@ import (
 
 // CopyDir 递归复制目录，保留文件权限；不跟随符号链接。
 func CopyDir(src, dst string) error {
+	// 源目录本身可能是 junction/symlink。WalkDir 不会跟进去，Windows 上还会报
+	// "Incorrect function"，所以先解析到真实目录再遍历。
+	if target, err := os.Readlink(src); err == nil {
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(src), target)
+		}
+		src = target
+	}
 	if _, err := os.Lstat(dst); err == nil {
 		return fmt.Errorf("destination exists: %s", dst)
 	} else if !os.IsNotExist(err) {

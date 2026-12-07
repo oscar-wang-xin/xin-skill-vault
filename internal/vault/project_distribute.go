@@ -158,6 +158,15 @@ outer:
 				}
 				continue
 			}
+			// 与 Agent 分发一致：写完之后必须能在磁盘上真实看到，再记录关系。
+			if err := verifyDistribution(dest, source, actualMode); err != nil {
+				_ = removeAgentSkillPath(dest)
+				result.Errors = append(result.Errors, ipc.ScanError{Path: dest, Message: err.Error()})
+				if cfg.BatchAbort {
+					break outer
+				}
+				continue
+			}
 			if err := s.recordProjectDistribution(req.ProjectID, skillID, agentID, dest, actualMode); err != nil {
 				if fsx.IsLinkTo(dest, source) {
 					_ = os.Remove(dest)

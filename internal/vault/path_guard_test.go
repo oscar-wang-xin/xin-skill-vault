@@ -34,6 +34,46 @@ func TestSafeAgentRootRejectsProtectedDirectories(t *testing.T) {
 	}
 }
 
+func TestOpenAgentDirOpensValidatedDirectory(t *testing.T) {
+	home := t.TempDir()
+	paths := appdir.At(home)
+	svc := NewService()
+	svc.paths = paths
+
+	agentDir := filepath.Join(home, "agents-open")
+	if err := os.MkdirAll(agentDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	original := openInFileManager
+	var opened string
+	openInFileManager = func(path string) error {
+		opened = path
+		return nil
+	}
+	t.Cleanup(func() { openInFileManager = original })
+
+	if err := svc.OpenAgentDir(agentDir); err != nil {
+		t.Fatalf("OpenAgentDir returned error: %v", err)
+	}
+	if !samePath(opened, agentDir) {
+		t.Fatalf("opened = %q, want %q", opened, agentDir)
+	}
+}
+
+func TestOpenAgentDirRejectsUnsafePaths(t *testing.T) {
+	home := t.TempDir()
+	paths := appdir.At(home)
+	svc := NewService()
+	svc.paths = paths
+
+	// 受保护目录与不存在的目录都在调用文件管理器之前返回，测试不会真的弹窗口。
+	for _, raw := range []string{"", paths.Home, paths.Skills, filepath.Join(home, "missing-agent-dir")} {
+		if err := svc.OpenAgentDir(raw); err == nil {
+			t.Fatalf("expected OpenAgentDir to reject %q", raw)
+		}
+	}
+}
+
 func TestSafePromptRootRejectsRestoreOutsideHome(t *testing.T) {
 	home := t.TempDir()
 	outside := t.TempDir()

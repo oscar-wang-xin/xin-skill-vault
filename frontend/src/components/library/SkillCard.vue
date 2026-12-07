@@ -3,8 +3,6 @@
  * 技能库的卡片。悬停后在卡片底部浮出操作条，
  * 卡片自身宽度不足 300px 时，分发/删除只留图标。
  */
-import { computed } from "vue";
-
 import AppIcon from "@/components/AppIcon.vue";
 import SkillAgentMatrix from "@/components/library/SkillAgentMatrix.vue";
 import { folderName } from "@/lib/library-filters";
@@ -12,7 +10,7 @@ import { absDate, skillName, sourceCls, sourceLabel } from "@/lib/skill-view";
 import { tagOf } from "@/lib/tags";
 import type { Agent, Skill } from "@/lib/types";
 
-const props = defineProps<{
+defineProps<{
   skill: Skill;
   index: number;
   checked: boolean;
@@ -33,7 +31,7 @@ const emit = defineEmits<{
   toggleAgent: [agentId: string];
 }>();
 
-const showNameTag = computed(() => !!props.skill.name && props.skill.name !== folderName(props.skill));
+
 </script>
 
 <template>
@@ -64,7 +62,7 @@ const showNameTag = computed(() => !!props.skill.name && props.skill.name !== fo
               @click.stop="emit('favorite')"
               @keydown.stop
             ><AppIcon name="star" :size="12" /></button>
-            <span v-if="showNameTag" class="lg-skillname" :title="$t('library.skill_md_name', { name: skillName(skill) })">{{ skillName(skill) }}</span>
+            <span class="lg-skillname" :title="$t('library.skill_md_name', { name: skillName(skill) })">{{ skillName(skill) }}</span>
           </div>
         </div>
         <button

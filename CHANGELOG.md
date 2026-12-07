@@ -4,16 +4,25 @@
 
 ## [Unreleased]
 
+（暂无）
+
 ## [0.5.0] - 2026-12-07
 
 ### Added
 
+- Agent 页的 Agent 技能目录可直接点击，在系统文件管理器中打开；后端 `OpenAgentDir` 只接受通过 `safeAgentRoot` 校验的目录。
 - 设置 → 数据与备份 → 模块显示新增两个独立开关：「关闭 Skill 推荐」与「关闭提示词技巧」。打开后分别隐藏「资源 → 推荐」和「提示词 → 技巧」页签并停止挂载对应模块；默认关闭，两个模块正常加载。开关即时生效并写入 `config.json` 的 `disableRecommend` / `disablePromptTips`。
+- `DeleteAgentSkill` 返回 `cascadedLinks`，`UninstallResult` 返回 `removedLinks`，界面据此回显被清理的快捷方式。
 
 ### Changed
 
 - 界面文案统一为 key-based 单一机制：页面、抽屉、弹窗、空状态、批量进度与 toast 全部从 `frontend/src/i18n/messages.*.ts` 取中英文，切换语言即时生效。移除运行时 DOM 词典 `i18n-en.json` 与文本观察器，避免同一句话在两套机制里各写一份；技能名、说明、标签与用户数据保持原样。
 - 分类、来源等会落库的显示值保留规范值，仅在展示时翻译；语言状态仍存 `xsv2-locale`，启动时恢复。
+- 所有技能列表统一成技能库的显示方式：目录名作主标题，后面始终跟 SKILL.md 名称标签，不再判断是否同名。覆盖 Agent 已分发列表（列表/卡片）、添加技能弹窗、项目技能列表与添加弹窗、组合详情与选技能弹窗、技能库行/卡片、技能抽屉。
+- Agent 页删除改成按形态区分提示：删链接保留原来的「只删这个 Agent 的链接」文案；删真实目录改成「删除此 Skill，与之链接的 Skill 快捷方式将会失效，并且也会被删除」，确认后会先清理其他 Agent 里指向它的快捷方式，再删目录，并用信息提示列出被清理的路径。
+- 技能库删除的确认文案同步说明「与之链接的 Skill 快捷方式将会失效，并且也会被删除」，删除完成后同样回显清理清单。
+- 只认真实目录的 Agent（目前是 Cherry Studio）在头部路径下方用信息标签提示：不识别链接方式的 Skill，添加时请选择复制目录副本方式。字号与徽标对齐正文级，长文案自动换行不再缩到看不清。
+- Agent 头部不再单独显示跳转图标，技能目录路径本身就是按钮：点击整行路径即可在资源管理器中打开该目录，悬停显示下划线与提示。
 
 ### Fixed
 
@@ -23,6 +32,24 @@
 - 更新包下载后读取 Release 的 `SHA256SUMS.txt` 校验 SHA-256，失败时不保存、不运行；自定义清单支持 `checksumUrl` / `sha256`。
 - 修复关停时后台回填固定等待 5 秒的问题：`ServiceShutdown` 现在先设置退出标记并取消上下文，回填在 200ms 分片内退出；Go 全量测试由此从超时恢复到约 40 秒。
 - 弹窗打开时给背景页面加 `inert` 并锁定滚动，避免鼠标和读屏继续访问弹窗后的内容。
+- 修复一批「样式写在父视图 scoped 里、元素却在子组件内部」导致的失效规则：市场行的两行简介、标题省略、`可更新` 胶囊、窄窗收起标签与操作文字；Agent 目录表头吸顶；窄窗 Agent 横向条的宽度；列表里的小字与删除悬停变色。全部移到 `base.css`，并新增源码扫描测试防止回退。
+- 修复 Agent 导入未入库技能失败：导入一律传 `update: true`，库里没有同名技能时后端直接拒绝（「技能库里没有可更新的技能」）。现在按库里是否已有同名 slug 决定，首次入库用 `update: false`，链接方式可正常落库并替换成快捷方式。
+- 修复 `CopyDir` 遇到本身是 junction/symlink 的源目录时报 `Incorrect function`：先解析到真实目录再复制。
+- 导入时替换成库链接后清理旧目录改用 `removeAgentSkillPath`，避免 `RemoveAll` 穿过 junction 删掉它指向的真实内容。
+- 分发/切换模式/停用/回收站清理统一走 `removeAgentSkillPath`；恢复备份前先解析提示词目录的链接，避免清空时删掉链接目标。
+- 修复技能库/项目页报 `Cannot access ... before initialization`：`URLInstallModal` 与 `ProjectSyncReportModal` 在 `defineProps` 之前就读取了 `props.open`，焦点陷阱在 setup 阶段立即求值触发 TDZ。
+- 修复已收藏技能的星标不点亮：`.favorite-btn` / `.favorite-inline` 的样式留在 `LibraryView.vue` 的 scoped 块里，而星标渲染在 `SkillRow` / `SkillCard` 内部，父视图的 scoped 选择器进不去，`on` 状态没有颜色也没有填充。样式移到 `base.css`，`on` 时用 `--warning` 并 `fill: currentColor`。
+- Agent 启停改成按实际位置判断：已经启用的再点启用、已经停用的再点停用都不再报错，目录位置与 `disabled` 标记不一致时会自动对齐。
+- `removeAgentSkillPath` 与 `moveDir` 修掉 junction 穿透风险：此前 Windows junction 的 `Lstat` 不带 `ModeSymlink`，跨盘 fallback 的 `RemoveAll(src)` 可能删掉链接指向的真实技能目录；现在统一先判断是否链接，只摘挂载点。
+- 项目分发与「切换分发方式」补上磁盘校验：写完必须能真实读到，否则回滚并报错，不再只留数据库记录。
+- 批量删除与「修复无效链接」按条目自己的 Agent 执行，不再使用页面当前选中的 Agent。
+- 「解除链接 → 复制到本目录」不再要求链接仍然存在：链接被外部删除、或当初没建成功时，直接从技能库把文件夹复制到 Agent 目录并写入分发关系，不会再报「Agent 中没有这个技能」。目标已是真实副本时只补记录，不重复复制。
+- 分发、关联、解除链接写完后都会校验磁盘真实结果：链接必须能解析回技能库来源，副本必须能读到 `SKILL.md`；校验失败会删掉半成品并报错，不再出现「数据库有记录、目录其实不存在」。
+- Agent 扫描结束会清理 `target_path` 已经不存在的分发关系（跨盘链接被外部删除后常见）；停用后位于 `.disabled` 的技能关系仍保留，不会被误删。
+- 解除链接遇到目录已消失时，自动清掉残留关系并给出明确提示，而不是反复报同一个错。
+- Agent 解除链接时按条目所属 Agent 的目录执行，不再使用页面当前选中的 Agent。弹窗跨 Agent 停留后确认，不会再报「Agent 中没有这个技能」。扫描结果新增 `agentPath`，条目自带的 Agent 信息优先于页面状态；错误提示改为显示后端真实原因。
+- 兼容旧扫描的 `disabled` 标记：目标不在 `.disabled` 而实际位于启用目录时，解除/删除会回退到另一处查找。
+- 修正 Windows junction 的判断：`isLinkPath` 兼容 junction；相关注释明确 junction 可跨本地卷、仅不能指向 UNC 路径。
 
 ## [0.4.0] - 2026-12-07
 

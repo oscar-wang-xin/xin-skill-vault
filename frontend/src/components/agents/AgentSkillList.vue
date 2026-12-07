@@ -7,8 +7,10 @@
  */
 import AppIcon from "@/components/AppIcon.vue";
 import EmptyState from "@/components/EmptyState.vue";
-import { updatedLabel } from "@/lib/skill-view";
+import { folderName } from "@/lib/library-filters";
+import { skillName, updatedLabel } from "@/lib/skill-view";
 import type { Skill } from "@/lib/types";
+
 
 const props = defineProps<{
   skills: Skill[];
@@ -67,8 +69,12 @@ const hasSkills = () => props.skills.length > 0 || props.hasDirectoryEntries;
         <div class="ag-skill">
           <div class="skill-ico">{{ s.icon }}</div>
           <div class="r-main">
-            <div class="r-name">{{ s.name }}<span class="slug">v{{ s.version }}</span></div>
-            <div class="r-desc">{{ s.slug }}</div>
+            <div class="r-name">
+              <span class="r-folder">{{ folderName(s) }}</span>
+              <span class="r-skillname" :title="$t('library.skill_md_name', { name: skillName(s) })">{{ skillName(s) }}</span>
+              <span class="slug">v{{ s.version }}</span>
+            </div>
+            <div class="r-desc">{{ s.desc }}</div>
           </div>
         </div>
         <button
@@ -119,8 +125,12 @@ const hasSkills = () => props.skills.length > 0 || props.hasDirectoryEntries;
       <div class="ag-card-top">
         <div class="skill-ico">{{ s.icon }}</div>
         <div class="r-main">
-          <div class="r-name">{{ s.name }}<span class="slug">v{{ s.version }}</span></div>
-          <div class="r-desc">{{ s.slug }}</div>
+          <div class="r-name">
+            <span class="r-folder">{{ folderName(s) }}</span>
+            <span class="r-skillname" :title="$t('library.skill_md_name', { name: skillName(s) })">{{ skillName(s) }}</span>
+            <span class="slug">v{{ s.version }}</span>
+          </div>
+          <div class="r-desc">{{ s.desc }}</div>
         </div>
         <button
           class="checkbox"

@@ -9,6 +9,7 @@ export type {
     AgentDirStateDTO,
     AgentFinding,
     AgentSkillDeleteRequest,
+    AgentSkillDeleteResult,
     AgentSkillLinkRequest,
     AgentSkillRepairLinkRequest,
     AgentSkillRequest,

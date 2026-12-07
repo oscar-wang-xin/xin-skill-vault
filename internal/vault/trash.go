@@ -144,7 +144,7 @@ func (s *Service) PurgeTrash(req ipc.PurgeTrashRequest) (ipc.PurgeTrashResult, e
 			out.Failed = append(out.Failed, name)
 			continue
 		}
-		if err := os.RemoveAll(target); err != nil {
+		if err := removeAgentSkillPath(target); err != nil {
 			out.Failed = append(out.Failed, name)
 			continue
 		}

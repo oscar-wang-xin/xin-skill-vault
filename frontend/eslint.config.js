@@ -35,6 +35,8 @@ export default tseslint.config(
       "vue/html-indent": "off",
       "vue/attributes-order": "off",
       "vue/html-quotes": "off",
+      // 表单里的按钮默认是 submit，漏写 type 会触发意外提交
+      "vue/html-button-has-type": "error",
     },
   },
   {

@@ -24,7 +24,11 @@ const BOOT_AT = new Date();
 export const sourceLabel = (source: string) => (SOURCE_KEY[source] ? t(SOURCE_KEY[source]) : source);
 export const sourceCls = (source: string) => (source === "market" || source === "ai" ? "accent" : "outline");
 
-/** SKILL.md 里的 name；目录名见 folderName()。 */
+/**
+ * SKILL.md 里的 name；目录名见 folderName()。
+ *
+ * 所有技能列表统一口径：目录名作主标题，`skillName()` 始终作为后面的名称标签显示。
+ */
 export const skillName = (skill: Skill) => skill.name || skill.slug;
 
 export interface SkillBadge {

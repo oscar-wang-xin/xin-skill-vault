@@ -113,6 +113,11 @@ func applyPendingRestore(paths appdir.Paths) error {
 	if err != nil {
 		return fmt.Errorf("提示词根目录不安全：%w", err)
 	}
+	// 提示词目录可能是指向别处的链接。清空它时只清真实目录，否则 RemoveAll
+	// 会穿过链接把目标位置的内容一起删掉。
+	if resolved := resolveDirLink(promptRoot); resolved != "" {
+		promptRoot = resolved
+	}
 
 	// 先准备替换文件。替换前不碰现有数据。
 	stageDB := filepath.Join(paths.AppDir, "cache", "restore-db-"+time.Now().Format("20060102150405.000000000"))

@@ -449,6 +449,16 @@ const deleteSkillFromVault = async (s: Skill) => {
     ui.toast(t("library.action_failed", { error: errors[0]?.message ?? t("library.skills_are_still_occupied") }), "warn");
     return;
   }
+  // 删技能会连带清掉各 Agent 里指向它的快捷方式，用信息提示列出清单。
+  const removedLinks = result.removedLinks ?? [];
+  if (removedLinks.length) {
+    ui.toast(t("library.delete_done_with_links", {
+      name: s.name,
+      count: removedLinks.length,
+      targets: removedLinks.join("、"),
+    }), "info");
+    return;
+  }
   ui.toast(t("library.deleted_named", { name: s.name }), "ok");
 };
 
@@ -496,8 +506,15 @@ const bulkDelete = async () => {
     return;
   }
   const errors = result.errors ?? [];
+  const removedLinks = result.removedLinks ?? [];
   if (errors.length) {
     ui.toast(t("library.batch_done", { count: result.removed ?? 0, failed: errors.length, error: errors[0]?.message ?? t("library.unknown_error") }), "warn");
+  } else if (removedLinks.length) {
+    ui.toast(t("library.delete_done_with_links", {
+      name: t("library.batch_count", { count: result.removed ?? 0 }),
+      count: removedLinks.length,
+      targets: removedLinks.join("、"),
+    }), "info");
   } else {
     ui.toast(t("library.batch_deleted", { count: result.removed ?? 0 }), "ok");
   }
@@ -1833,52 +1850,6 @@ const libTabs = computed(() => [
 </style>
 
 <style scoped>
-.favorite-btn {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  color: var(--text-4);
-  background: transparent;
-  cursor: pointer;
-  transition: color 120ms var(--ease), background 120ms var(--ease);
-}
-
-.favorite-btn:hover {
-  color: var(--warning);
-  background: var(--warning-soft);
-}
-
-.favorite-btn.on {
-  color: var(--warning);
-}
-
-.favorite-btn.on :deep(svg) {
-  fill: currentColor;
-}
-
-/* 标题后的星标：始终可见，悬停时用暖色提示可点击 */
-.favorite-inline {
-  flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
-  border-radius: 4px;
-  color: var(--text-4);
-}
-
-.favorite-inline:hover,
-.favorite-inline:focus-visible {
-  color: var(--warning);
-  background: transparent;
-}
-
-.favorite-inline.on {
-  color: var(--warning);
-}
-
 .lib-fav-scope {
   display: inline-flex;
   align-items: center;

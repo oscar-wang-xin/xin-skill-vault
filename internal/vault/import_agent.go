@@ -167,7 +167,8 @@ func replaceWithLibraryLink(source, dest, linkMode string) error {
 		}
 		return err
 	}
-	if err := os.RemoveAll(backup); err != nil {
+	// 原目录可能本身是 junction；RemoveAll 会穿过去删掉它指向的真实内容。
+	if err := removeAgentSkillPath(backup); err != nil {
 		return fmt.Errorf("链接已建立，但清理旧目录失败: %w", err)
 	}
 	return nil

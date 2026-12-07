@@ -112,11 +112,8 @@ WHERE sa.skill_id = ? AND sa.agent_id = ?`, req.SkillID, req.AgentID).
 	}
 
 	restore := func() {
-		if fsx.IsLinkTo(target, source) {
-			_ = os.Remove(target)
-		} else {
-			_ = os.RemoveAll(target)
-		}
+		// 目标可能是刚刚建立的链接；只摘挂载点，避免穿透到技能库。
+		_ = removeAgentSkillPath(target)
 		if backup != "" {
 			_ = moveDir(backup, target)
 		}
@@ -125,6 +122,11 @@ WHERE sa.skill_id = ? AND sa.agent_id = ?`, req.SkillID, req.AgentID).
 	if err != nil {
 		restore()
 		return result, ipc.Wrap(ipc.CodeIO, "切换分发模式失败", err)
+	}
+	// 切换后同样要确认磁盘上真的换成了预期形态，否则关系会指向一个不存在的目录。
+	if err := verifyDistribution(target, source, actualMode); err != nil {
+		restore()
+		return result, ipc.Wrap(ipc.CodeIO, "切换后的分发不可用", err)
 	}
 	now := time.Now().UTC().Format(time.RFC3339)
 	if _, err := s.conn.Exec("UPDATE skill_agents SET mode = ?, target_path = ?, installed_at = ? WHERE skill_id = ? AND agent_id = ?",

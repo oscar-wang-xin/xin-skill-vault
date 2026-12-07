@@ -10,6 +10,8 @@ import EmptyState from "@/components/EmptyState.vue";
 import ViewHead from "@/components/ViewHead.vue";
 import ViewSkeleton from "@/components/ViewSkeleton.vue";
 import SkillDrawer from "@/components/SkillDrawer.vue";
+import { folderName } from "@/lib/library-filters";
+import { skillName } from "@/lib/skill-view";
 import type { Skill } from "@/lib/types";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
@@ -119,6 +121,7 @@ const skills = computed<Skill[]>(() =>
     .map((id) => vault.skills.find((s) => s.id === id))
     .filter((s): s is Skill => !!s),
 );
+
 
 const agentsForSkill = (pid: string, sid: string): string[] => {
   const map = pSkills.value[pid] ?? {};
@@ -858,8 +861,12 @@ onBeforeUnmount(() => {
                 <div class="pj-skill">
                   <div class="skill-ico">{{ s.icon }}</div>
                   <div class="r-main">
-                    <div class="r-name">{{ s.name }}<span class="slug">v{{ s.version }}</span></div>
-                    <div class="r-desc">{{ s.slug }}</div>
+                    <div class="r-name">
+                      <span class="r-folder">{{ folderName(s) }}</span>
+                      <span class="r-skillname" :title="$t('library.skill_md_name', { name: skillName(s) })">{{ skillName(s) }}</span>
+                      <span class="slug">v{{ s.version }}</span>
+                    </div>
+                    <div class="r-desc">{{ s.desc }}</div>
                   </div>
                 </div>
                 <span class="badge" :class="modeLabel(s.id) === $t('projects.mode_copy') ? 'info' : 'success'">{{ modeLabel(s.id) }}</span>
@@ -1104,7 +1111,8 @@ onBeforeUnmount(() => {
                 <label v-for="s in addableSkills" :key="s.id" class="pick-row slim">
                   <input v-model="pickedSkills" type="checkbox" :value="s.id" />
                   <span class="skill-ico">{{ s.icon }}</span>
-                  <span class="pr-name">{{ s.name }}</span>
+                  <span class="pr-name">{{ folderName(s) }}</span>
+                  <span class="r-skillname" :title="$t('library.skill_md_name', { name: skillName(s) })">{{ skillName(s) }}</span>
                   <span class="mono pick-meta">v{{ s.version }}</span>
                 </label>
                 <div v-if="!addableSkills.length" class="muted pick-empty">

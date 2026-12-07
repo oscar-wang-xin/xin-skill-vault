@@ -126,3 +126,68 @@ func TestImportAgentSkillKeepAndLinkModes(t *testing.T) {
 		}
 	}
 }
+
+// 库里没有的技能走首次导入：update=false + 链接模式应当成功，而不是报「没有可更新的技能」。
+func TestImportNewAgentSkillWithLinkMode(t *testing.T) {
+	home := t.TempDir()
+	paths := appdir.At(home)
+	agentRoot := filepath.Join(home, "agent")
+	// 带 _skillhub_meta.json，和市场上装回来的技能形态一致。
+	writeSkill(t, filepath.Join(agentRoot, "handraw-style-prompter-pro"), "handraw-style-prompter-pro", "agent")
+	if err := os.WriteFile(filepath.Join(agentRoot, "handraw-style-prompter-pro", "_skillhub_meta.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewService()
+	if err := svc.startupAt(paths); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.ServiceShutdown()
+
+	result, err := svc.ImportAgentSkill(ipc.AgentSkillRequest{
+		AgentID: "workbuddy", AgentPath: agentRoot,
+		Slug: "handraw-style-prompter-pro", Mode: "link", RecordDistribution: true,
+	})
+	if err != nil {
+		t.Fatalf("fresh import should succeed: %v", err)
+	}
+	if result.SkillID == "" || result.Action != "imported" {
+		t.Fatalf("unexpected result: %+v", result)
+	}
+	library := filepath.Join(paths.Skills, "handraw-style-prompter-pro")
+	if _, err := os.Stat(filepath.Join(library, "SKILL.md")); err != nil {
+		t.Fatalf("library copy missing: %v", err)
+	}
+	if !fsx.IsLinkTo(filepath.Join(agentRoot, "handraw-style-prompter-pro"), library) {
+		t.Fatal("agent dir should now be a link to the library")
+	}
+}
+
+// 原目录本身是 junction 时，替换成库链接后不能删掉它指向的真实内容。
+func TestImportLinkReplacementKeepsForeignTarget(t *testing.T) {
+	home := t.TempDir()
+	paths := appdir.At(home)
+	agentRoot := filepath.Join(home, "agent")
+	foreign := filepath.Join(home, "foreign", "prompter")
+	writeSkill(t, foreign, "prompter", "foreign")
+	if err := os.MkdirAll(agentRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	linked := filepath.Join(agentRoot, "prompter")
+	if err := fsx.LinkDir(foreign, linked, "junction"); err != nil {
+		t.Skip("link unavailable:", err)
+	}
+	svc := NewService()
+	if err := svc.startupAt(paths); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.ServiceShutdown()
+
+	if _, err := svc.ImportAgentSkill(ipc.AgentSkillRequest{
+		AgentID: "workbuddy", AgentPath: agentRoot, Slug: "prompter", Mode: "link",
+	}); err != nil {
+		t.Fatalf("import failed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(foreign, "SKILL.md")); err != nil {
+		t.Fatalf("foreign target was damaged: %v", err)
+	}
+}

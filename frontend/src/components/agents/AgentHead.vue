@@ -4,14 +4,14 @@
  *
  * 「更多」菜单的开合放在组件里；批量动作的可用状态由页面计算后传入。
  */
-import { onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref } from "vue";
 
 import AppIcon from "@/components/AppIcon.vue";
 import AgentGlyph from "@/components/AgentGlyph.vue";
 import { useDismissable } from "@/composables/useDismissable";
 import type { Agent } from "@/lib/types";
 
-defineProps<{
+const props = defineProps<{
   agent: Agent;
   compact: boolean;
   selectedDirCount: number;
@@ -19,6 +19,13 @@ defineProps<{
   exportCount: number;
   bulkBusy: boolean;
 }>();
+
+/**
+ * 这类 Agent 只读真实目录，链接过去的技能对它不可见；
+ * 在头部点明限制，用户才知道为什么分发结果落在副本上。
+ */
+const DIRECTORY_ONLY_AGENTS = new Set(["cherry"]);
+const immutablePathAgent = computed(() => DIRECTORY_ONLY_AGENTS.has(props.agent.id));
 
 const emit = defineEmits<{
   edit: [];
@@ -28,6 +35,7 @@ const emit = defineEmits<{
   repair: [];
   refresh: [];
   addSkill: [];
+  openDir: [];
 }>();
 
 const moreOpen = ref(false);
@@ -59,7 +67,20 @@ const run = (action: () => void) => {
           <AppIcon name="settings" :size="12" />
         </button>
       </div>
-      <span class="mono">{{ agent.path }}</span>
+      <button
+        class="ag-path mono"
+        type="button"
+        :data-tip="$t('agents.open_skill_directory')"
+        :aria-label="$t('agents.open_skill_directory')"
+        @click="emit('openDir')"
+      >
+        {{ agent.path }}
+      </button>
+      <!-- 只有真实目录才能被识别的 Agent 在这里点明限制，避免用户困惑为什么分发成了副本 -->
+      <span v-if="immutablePathAgent" class="badge info ag-path-note">
+        <AppIcon name="info" :size="11" />
+        {{ $t("agents.cherry_needs_directory") }}
+      </span>
     </div>
     <div class="ag-actions" :class="{ 'ag-actions-compact': compact }">
       <button

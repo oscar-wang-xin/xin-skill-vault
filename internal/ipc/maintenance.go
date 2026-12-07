@@ -38,6 +38,7 @@ type AgentDirEntry struct {
 	ID         string `json:"id"`
 	AgentID    string `json:"agentId"`
 	AgentName  string `json:"agentName"`
+	AgentPath  string `json:"agentPath"`
 	Slug       string `json:"slug"`
 	Name       string `json:"name"`
 	Path       string `json:"path"`
@@ -94,6 +95,12 @@ type AgentSkillDeleteRequest struct {
 	AgentPath string `json:"agentPath"`
 	Slug      string `json:"slug"`
 	Disabled  bool   `json:"disabled,omitempty"`
+}
+
+// AgentSkillDeleteResult 汇总一次 Agent 技能删除。
+// CascadedLinks 是随真实目录一起清理的其他 Agent 快捷方式路径。
+type AgentSkillDeleteResult struct {
+	CascadedLinks []string `json:"cascadedLinks,omitempty"`
 }
 
 // AgentSkillRepairLinkRequest 把指向已缺失目标的链接重新指向技能库同名技能。

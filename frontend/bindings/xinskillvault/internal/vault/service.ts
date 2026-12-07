@@ -139,8 +139,9 @@ export function DefaultPromptRoot(): $CancellablePromise<string> {
 
 /**
  * DeleteAgentSkill 删除指定 Agent 目录中的链接或副本，技能库源目录保持不动。
+ * 删除真实目录时，会一并清理其他 Agent 中指向它的快捷方式。
  */
-export function DeleteAgentSkill(req: ipc$0.AgentSkillDeleteRequest): $CancellablePromise<void> {
+export function DeleteAgentSkill(req: ipc$0.AgentSkillDeleteRequest): $CancellablePromise<ipc$0.AgentSkillDeleteResult> {
     return $Call.ByID(2116372810, req);
 }
 
@@ -482,6 +483,15 @@ export function LogClientError(req: ipc$0.LogClientErrorRequest): $CancellablePr
  */
 export function ModalOpen(): $CancellablePromise<boolean> {
     return $Call.ByID(3347530644);
+}
+
+/**
+ * OpenAgentDir 在系统文件管理器中打开某个 Agent 的技能目录。
+ * 目录会先经过 safeAgentRoot 校验，只允许本程序认可的 Agent 技能根目录，
+ * 避免前端传入任意路径打开。目录不存在时返回明确错误。
+ */
+export function OpenAgentDir(raw: string): $CancellablePromise<void> {
+    return $Call.ByID(1614465595, raw);
 }
 
 /**

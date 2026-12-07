@@ -190,21 +190,50 @@ func (s *Service) distributeOne(skillID string, target ipc.DistributeTarget, sou
 	if err != nil {
 		return false, "", err
 	}
+	// 写完之后必须能在磁盘上真实看到：链接要能解析到来源，副本要能读到 SKILL.md。
+	// 只靠 createDistribution 的返回值不足以证明目录存在（杀毒、同步盘、权限都可能让写入落空）。
+	if err := verifyDistribution(dest, source, actualMode); err != nil {
+		_ = removeAgentSkillPath(dest)
+		return false, "", err
+	}
 
 	if target.Kind == "dir" {
 		return true, actualMode, nil
 	}
 	if err := s.recordDistribution(skillID, target, dest, actualMode); err != nil {
 		// 文件已经写入，但关系写不进去时尽量回滚新文件，避免留下孤儿副本。
-		// junction / symlink 只能删链接本身，不能 RemoveAll 跟随到技能源目录。
-		if fsx.IsLinkTo(dest, source) {
-			_ = os.Remove(dest)
-		} else {
-			_ = os.RemoveAll(dest)
-		}
+		// junction / symlink 只能删链接本身，统一走 removeAgentSkillPath。
+		_ = removeAgentSkillPath(dest)
 		return false, "", err
 	}
 	return true, actualMode, nil
+}
+
+// verifyDistribution 确认分发真的落到了磁盘上。
+// 链接要能解析回来源目录；副本要能读到 SKILL.md。校验失败时调用方会删掉半成品，
+// 避免数据库里留下“看起来已分发、实际没有目录”的关系。
+func verifyDistribution(dest, source, mode string) error {
+	info, err := os.Stat(dest)
+	if err != nil {
+		return fmt.Errorf("分发后目标目录不存在：%w", err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("分发后目标不是目录：%s", dest)
+	}
+	if mode == "link" {
+		link, linkErr := os.Readlink(dest)
+		if linkErr != nil {
+			return fmt.Errorf("分发后无法解析链接：%w", linkErr)
+		}
+		if !samePath(link, source) {
+			return fmt.Errorf("链接指向错误目标：%s", link)
+		}
+		return nil
+	}
+	if _, err := os.Stat(filepath.Join(dest, "SKILL.md")); err != nil {
+		return fmt.Errorf("副本缺少 SKILL.md：%w", err)
+	}
+	return nil
 }
 
 func (s *Service) recordDistribution(skillID string, target ipc.DistributeTarget, dest, mode string) error {

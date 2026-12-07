@@ -11,7 +11,7 @@ import { promptAction } from "@/lib/prompt";
 
 import { useFocusTrap } from "@/composables/useFocusTrap";
 
-import { sourceLabel, updatedLabel } from "@/lib/skill-view";
+import { skillName, sourceLabel, updatedLabel } from "@/lib/skill-view";
 import type { Skill } from "@/lib/types";
 import { loadMarketUpdates, type MarketUpdate } from "@/lib/market-updates";
 import { openExternalURL, type SkillVersion } from "@/services/vault";
@@ -29,8 +29,6 @@ const agentContext = computed(() => ui.drawerAgent);
 const showVaultMeta = computed(() => !agentContext.value || !!skill.value?.vaultLinked);
 
 const folderName = (s: Skill) => s.slug || s.name;
-const skillName = (s: Skill) => s.name || s.slug;
-const showSkillNameTag = (s: Skill) => !!s.name && s.name !== folderName(s);
 
 /** 优先使用打开抽屉时的可见列表顺序；没有队列时退回整个技能库。 */
 const siblings = computed<Skill[]>(() => {
@@ -427,7 +425,6 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
             <h2>
               <span class="ins-folder">{{ folderName(skill) }}</span>
               <span
-                v-if="showSkillNameTag(skill)"
                 class="ins-name-tag"
                 :data-tip="$t('drawer.skill_md_name', { name: skillName(skill) })"
                 data-tip-side="left"

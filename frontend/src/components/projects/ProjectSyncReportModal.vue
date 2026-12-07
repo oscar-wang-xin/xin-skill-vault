@@ -16,13 +16,14 @@ export interface SyncReportRow {
   slug?: string;
 }
 
-const modalEl = ref<HTMLElement | null>(null);
-useFocusTrap(computed(() => props.open), modalEl);
-
+// defineProps 必须先声明：焦点陷阱会在 setup 阶段立刻读取 props.open。
 const props = defineProps<{
   open: boolean;
   rows: SyncReportRow[];
 }>();
+
+const modalEl = ref<HTMLElement | null>(null);
+useFocusTrap(computed(() => props.open), modalEl);
 
 const emit = defineEmits<{ (e: "close"): void; (e: "retry"): void }>();
 

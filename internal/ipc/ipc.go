@@ -381,6 +381,8 @@ type InstallResult struct {
 type UninstallResult struct {
 	Removed int         `json:"removed"`
 	Errors  []ScanError `json:"errors"`
+	// RemovedLinks 记录因删除技能而一并清理的 Agent 快捷方式，用于界面回显。
+	RemovedLinks []string `json:"removedLinks,omitempty"`
 }
 
 // ProjectSkillDTO 是项目里的一条技能关系。

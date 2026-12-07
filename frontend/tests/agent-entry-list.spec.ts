@@ -1,7 +1,7 @@
 import { computed, ref } from "vue";
 import { describe, expect, it } from "vitest";
 
-import { useAgentEntryList } from "@/lib/agent-entry-list";
+import { entryAgent, importNeedsUpdate, useAgentEntryList } from "@/lib/agent-entry-list";
 import type { AgentDirEntry } from "@/services/vault";
 
 const makeEntry = (patch: Partial<AgentDirEntry> & { id: string; name: string }): AgentDirEntry =>
@@ -98,5 +98,36 @@ describe("useAgentEntryList", () => {
     expect(api.entryFilterCount.value).toBe(2);
     api.clearEntryFilters();
     expect(api.entryFilterCount.value).toBe(0);
+  });
+
+  it("uses the entry's own agent instead of the page selection", () => {
+    const entry = makeEntry({
+      id: "wenge",
+      name: "wenge-comic-shouhui",
+      agentId: "workbuddy",
+      agentName: "WorkBuddy",
+      agentPath: "C:/Users/demo/.workbuddy/skills",
+    });
+    expect(
+      entryAgent(entry, { id: "cherry", name: "Cherry Studio", path: "D:/Cherry/Skills" }),
+    ).toEqual({ id: "workbuddy", name: "WorkBuddy", path: "C:/Users/demo/.workbuddy/skills" });
+  });
+
+  it("falls back to the current agent when the entry has no agent metadata", () => {
+    const entry = makeEntry({ id: "legacy", name: "legacy", agentId: "", agentName: "", agentPath: "" });
+    expect(
+      entryAgent(entry, { id: "claude-code", name: "Claude Code", path: "C:/Users/demo/.claude/skills" }),
+    ).toEqual({ id: "claude-code", name: "Claude Code", path: "C:/Users/demo/.claude/skills" });
+  });
+});
+
+describe("agent skill import", () => {
+  it("imports a skill the vault does not have yet without asking for an update", () => {
+    expect(importNeedsUpdate("handraw-style-prompter-pro", ["other", "demo"])).toBe(false);
+    expect(importNeedsUpdate("handraw-style-prompter-pro", [])).toBe(false);
+  });
+
+  it("updates when the vault already holds the same slug", () => {
+    expect(importNeedsUpdate("demo", ["demo", "other"])).toBe(true);
   });
 });

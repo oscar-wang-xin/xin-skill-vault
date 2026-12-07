@@ -155,9 +155,18 @@ func (s *Service) reconcileAgentDistributions() error {
 			stale = append(stale, item)
 			continue
 		}
-		if _, statErr := os.Stat(target); statErr != nil && errors.Is(statErr, os.ErrNotExist) {
-			stale = append(stale, item)
+		if _, statErr := os.Stat(target); statErr == nil {
+			continue
+		} else if !errors.Is(statErr, os.ErrNotExist) {
+			// 权限等问题不等于失效，不能据此删关系。
+			continue
 		}
+		// 停用会把目标挪到同级 .disabled/ 下；这时原路径不存在，但技能仍然在这个 Agent 里。
+		disabledTarget := filepath.Join(filepath.Dir(target), agentDisabledDir, filepath.Base(target))
+		if _, disabledErr := os.Stat(disabledTarget); disabledErr == nil {
+			continue
+		}
+		stale = append(stale, item)
 	}
 	if err := rows.Close(); err != nil {
 		return ipc.Wrap(ipc.CodeDB, "关闭分发关系结果失败", err)

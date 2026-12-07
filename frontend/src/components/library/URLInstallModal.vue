@@ -9,15 +9,17 @@ export interface URLInstallStatus {
   text: string;
 }
 
-const modalEl = ref<HTMLElement | null>(null);
-useFocusTrap(computed(() => props.open), modalEl);
-
+// defineProps 必须先声明：焦点陷阱会在 setup 阶段立刻读取 props.open，
+// 声明在后面会让打包产物抛 "Cannot access ... before initialization"。
 const props = defineProps<{
   open: boolean;
   url: string;
   installing: boolean;
   status: URLInstallStatus | null;
 }>();
+
+const modalEl = ref<HTMLElement | null>(null);
+useFocusTrap(computed(() => props.open), modalEl);
 
 const emit = defineEmits<{
   (e: "close"): void;

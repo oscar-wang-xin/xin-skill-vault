@@ -1212,16 +1212,6 @@ const uninstallFromDetail = () => {
   overflow: auto;
 }
 
-/* 行内简介显示两行，保留可读性 */
-.mk-row .mk-desc {
-  min-height: 0;
-  -webkit-line-clamp: 2;
-}
-
-.mk-row .mk-tags {
-  margin-top: 5px;
-}
-
 /* 高风险安装的二次确认条 */
 .mk-confirm {
   display: flex;
@@ -1527,66 +1517,8 @@ const uninstallFromDetail = () => {
   flex-wrap: nowrap;
 }
 
-.mk-row .mk-main {
-  min-width: 0;
-}
-
-.mk-row .mk-name {
-  flex-wrap: nowrap;
-  min-width: 0;
-}
-
-.mk-title {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mk-row .mk-meta {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mk-row .mk-tags {
-  flex-wrap: nowrap;
-  overflow: hidden;
-}
-
-/* 折叠时介绍必须保留；只收起标签与来源徽标 */
-.mk-body.narrow .mk-tags {
-  display: none;
-}
-
-.mk-body.tiny .mk-meta,
-.mk-body.tiny .mk-src {
-  display: none;
-}
-
-/* 有更新：做成可点的文字按钮 */
-.mk-update {
-  flex: none;
-  padding: 0 7px;
-  height: 19px;
-  border-radius: 99px;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--accent);
-  background: var(--accent-soft);
-  white-space: nowrap;
-}
-
-.mk-update:hover {
-  background: var(--accent-soft-strong);
-}
-
-.mk-body.narrow .mk-act-label {
-  display: none;
-}
-
-.mk-body.narrow .mk-act {
-  padding: 0 7px;
-}
+/* .mk-row 内部、.mk-body.narrow/.tiny 下的收起规则都在 base.css：
+   这些选择器的目标元素渲染在 MarketItemRow / MarketItemCard 里，scoped 命中不到。 */
 
 /* 卡片视图 */
 .mk-cards {

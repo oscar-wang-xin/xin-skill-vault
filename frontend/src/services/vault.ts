@@ -16,6 +16,7 @@ import type {
   AgentSkillResult,
   AgentSkillToggleRequest,
   AgentSkillDeleteRequest,
+  AgentSkillDeleteResult,
   AgentSkillRepairLinkRequest,
   AgentSkillLinkRequest,
   AgentSkillUnlinkRequest,
@@ -120,7 +121,7 @@ export function serviceErrorText(fallback: string): string {
   return failure.detail ? `${failure.message}：${failure.detail}` : failure.message;
 }
 
-export type { AgentDirEntry, MarketDetailDTO, MarketUpdateDTO, AgentSkillRequest, AgentSkillResult, AgentSkillToggleRequest, AgentSkillDeleteRequest, AgentSkillRepairLinkRequest, AgentSkillLinkRequest, AgentSkillUnlinkRequest, CompareSkillRequest, CompareSkillResult, ExportResult, ExportSkillsRequest, ImportProjectSkillRequest, ProjectSkillDiffDTO, ProjectSkillDiffRequest, PurgeTrashResult, RestoreResult, RestoreSkillVersionRequest, SaveSkillContentRequest, SaveSkillNoteRequest, ScanAgentDirsRequest, ScanAgentDirsResult, SkillContent, SkillNote, SkillVersion, TrashItemDTO, TrashStats } from "../../bindings/xinskillvault/internal/ipc/models.js";
+export type { AgentDirEntry, MarketDetailDTO, MarketUpdateDTO, AgentSkillRequest, AgentSkillResult, AgentSkillToggleRequest, AgentSkillDeleteRequest, AgentSkillDeleteResult, AgentSkillRepairLinkRequest, AgentSkillLinkRequest, AgentSkillUnlinkRequest, CompareSkillRequest, CompareSkillResult, ExportResult, ExportSkillsRequest, ImportProjectSkillRequest, ProjectSkillDiffDTO, ProjectSkillDiffRequest, PurgeTrashResult, RestoreResult, RestoreSkillVersionRequest, SaveSkillContentRequest, SaveSkillNoteRequest, ScanAgentDirsRequest, ScanAgentDirsResult, SkillContent, SkillNote, SkillVersion, TrashItemDTO, TrashStats } from "../../bindings/xinskillvault/internal/ipc/models.js";
 
 export type { AgentCatalogDTO, AgentDirDTO, AgentDirStateDTO, AgentFinding, AuditDTO, TagColorDTO, SetTagColorRequest, SetSkillEnabledRequest, SetSkillTagsRequest, SetSkillFavoriteRequest, SiteSkillInstallRequest, SkillsShInstallRequest, SkillGroupDTO, SkillGroupRequest } from "../../bindings/xinskillvault/internal/ipc/models.js";
 export type { RecommendFeedDTO, RecommendSkillDTO } from "../../bindings/xinskillvault/internal/ipc/models.js";
@@ -561,6 +562,17 @@ export async function openPath(which: "skills" | "data" | "prompts"): Promise<bo
   }
 }
 
+/** 在资源管理器中打开某个 Agent 的技能目录；后端不可用时返回 false。 */
+export async function openAgentDir(path: string): Promise<boolean> {
+  try {
+    await VaultService.OpenAgentDir(path);
+    return true;
+  } catch (error) {
+    capture(error);
+    return false;
+  }
+}
+
 /** 导出备份包；后端不可用时返回 null。 */
 export async function exportBackup(): Promise<ExportResult | null> {
   try {
@@ -613,13 +625,12 @@ export async function setAgentSkillEnabled(request: AgentSkillToggleRequest): Pr
 }
 
 /** 删除指定 Agent 目录中的技能副本；后端不可用时返回 false。 */
-export async function deleteAgentSkill(request: AgentSkillDeleteRequest): Promise<boolean> {
+export async function deleteAgentSkill(request: AgentSkillDeleteRequest): Promise<AgentSkillDeleteResult | null> {
   try {
-    await VaultService.DeleteAgentSkill(request);
-    return true;
+    return await VaultService.DeleteAgentSkill(request);
   } catch (error) {
     capture(error);
-    return false;
+    return null;
   }
 }
 

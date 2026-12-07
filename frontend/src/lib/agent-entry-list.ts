@@ -12,6 +12,17 @@ export type EntrySort = "name" | "status" | "size" | "path";
 export type VaultFilter = "all" | "managed" | "unmanaged";
 export type LinkFilter = "all" | "linked" | "unlinked" | "invalid";
 
+/**
+ * 导入 Agent 技能时的 update 参数：库中已有同名 slug 才是「更新旧副本」。
+ *
+ * 写成固定的 true 会让库里还没有的技能直接报「技能库里没有可更新的技能」，
+ * 这正是「未入库」条目选链接方式导入时失败的原因。
+ */
+export const importNeedsUpdate = (slug: string, vaultSlugs: Iterable<string>) => {
+  for (const known of vaultSlugs) if (known === slug) return true;
+  return false;
+};
+
 export const entrySortOptions = (): { value: EntrySort; label: string }[] => [
   { value: "name", label: t("agents.sort_name") },
   { value: "status", label: t("agents.sort_status") },
@@ -38,6 +49,22 @@ export const entryLinkClass = (entry: AgentDirEntry) => {
 
 /** 目录条目是否处于禁用态：`.disabled` 副本或后端标记的 disabled。 */
 export const entryDisabled = (entry: AgentDirEntry) => !!entry.disabled || entry.status === "disabled";
+
+export interface EntryAgent {
+  id: string;
+  name: string;
+  path: string;
+}
+
+/**
+ * 条目所属的 Agent。优先用扫描结果里的 agentId / agentName / agentPath，
+ * 避免页面切换 Agent 或重扫后，拿“当前选中项”去操作旧条目而找错目录。
+ */
+export const entryAgent = (entry: AgentDirEntry, fallback: EntryAgent): EntryAgent => ({
+  id: entry.agentId || fallback.id,
+  name: entry.agentName || fallback.name,
+  path: entry.agentPath || fallback.path,
+});
 
 /** 目录名与 SKILL.md 名称不同时才显示 slug。 */
 export const showEntrySlug = (entry: AgentDirEntry) =>

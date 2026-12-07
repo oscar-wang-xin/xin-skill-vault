@@ -17,7 +17,9 @@ import ViewSkeleton from "@/components/ViewSkeleton.vue";
 import SkillDrawer from "@/components/SkillDrawer.vue";
 import type { Agent, Skill } from "@/lib/types";
 import type { AgentDirEntry } from "@/services/vault";
-import { entryDisabled, entrySize, useAgentEntryList } from "@/lib/agent-entry-list";
+import { entryAgent, entryDisabled, entrySize, importNeedsUpdate, useAgentEntryList } from "@/lib/agent-entry-list";
+import { folderName } from "@/lib/library-filters";
+import { skillName } from "@/lib/skill-view";
 import { confirmAction } from "@/lib/confirm";
 
 import { useResizableWidth } from "@/composables/useResizableWidth";
@@ -29,7 +31,7 @@ import {
 } from "@/lib/batch-progress";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
-import { listDistributionModes, setDistributionMode, serviceErrorText } from "@/services/vault";
+import { listDistributionModes, openAgentDir, setDistributionMode, serviceErrorText } from "@/services/vault";
 
 /**
  * Agent 页：左侧是 Agent 目录，右侧是这个目录里安装的技能。
@@ -229,34 +231,53 @@ const toggleAgentEntry = async (entry: AgentDirEntry) => {
     t("agents.disable_confirm", { agent: current.value.name }),
     { title: t("agents.disable_agent_skills"), confirmText: t("agents.disable"), tone: "danger" },
   ))) return;
+  const agent = entryAgent(entry, current.value);
   await withEntryBusy(entry.id, async () => {
     const ok = await vault.setAgentSkillEnabled({
-      agentId: current.value.id,
-      agentName: current.value.name,
-      agentPath: current.value.path,
+      agentId: agent.id,
+      agentName: agent.name,
+      agentPath: agent.path,
       slug: entry.slug,
       enabled: !disable,
     });
-    ui.toast(ok ? (disable ? t("agents.disabled_in", { agent: current.value.name, name: entry.name }) : t("agents.enabled_in", { agent: current.value.name, name: entry.name })) : t("agents.operation_failed_unable_to_modify_the_agent_skill_directory"), ok ? "ok" : "warn");
+    ui.toast(ok ? (disable ? t("agents.disabled_in", { agent: agent.name, name: entry.name }) : t("agents.enabled_in", { agent: agent.name, name: entry.name })) : serviceErrorText(t("agents.operation_failed_unable_to_modify_the_agent_skill_directory")), ok ? "ok" : "warn");
   });
 };
 
 const deleteAgentEntry = async (entry: AgentDirEntry) => {
-  if (!(await confirmAction(t("agents.delete_confirm", { agent: current.value.name, name: entry.name }), {
+  const agent = entryAgent(entry, current.value);
+  // 链接只摘链接本身；真实目录会带走其他 Agent 里指向它的快捷方式，提示语要区分开。
+  const isLink = entry.kind === "link";
+  const message = isLink
+    ? t("agents.delete_confirm", { agent: agent.name, name: entry.name })
+    : t("agents.delete_copy_confirm");
+  if (!(await confirmAction(message, {
     title: t("agents.delete_agent_skills"),
     confirmText: t("agents.delete"),
     tone: "danger",
   }))) return;
   await withEntryBusy(entry.id, async () => {
-    const ok = await vault.deleteAgentSkill({
-      agentId: current.value.id,
-      agentName: current.value.name,
-      agentPath: current.value.path,
+    const result = await vault.deleteAgentSkill({
+      agentId: agent.id,
+      agentName: agent.name,
+      agentPath: agent.path,
       slug: entry.slug,
       disabled: entryDisabled(entry),
     });
-    if (ok && ui.drawerAgent?.id === current.value.id && ui.drawerSkill?.slug === entry.slug) ui.closeSkill();
-    ui.toast(ok ? t("agents.deleted_from", { agent: current.value.name, name: entry.name }) : t("agents.deletion_failed_unable_to_modify_agent_skill_directory"), ok ? "ok" : "warn");
+    if (!result) {
+      ui.toast(serviceErrorText(t("agents.deletion_failed_unable_to_modify_agent_skill_directory")), "warn");
+      return;
+    }
+    if (ui.drawerAgent?.id === agent.id && ui.drawerSkill?.slug === entry.slug) ui.closeSkill();
+    // 真实目录被删时会带走其他 Agent 的快捷方式，用信息提示把清单说清楚。
+    const cascaded = result.cascadedLinks ?? [];
+    if (!isLink && cascaded.length) {
+      ui.toast(t("agents.delete_copy_done", { name: entry.name, count: cascaded.length, targets: cascaded.join("、") }), "info");
+      return;
+    }
+    ui.toast(isLink
+      ? t("agents.deleted_from", { agent: agent.name, name: entry.name })
+      : t("agents.delete_copy_done_plain", { name: entry.name }), "ok");
   });
 };
 
@@ -274,15 +295,16 @@ const linkAgentEntry = async (entry: AgentDirEntry) => {
     confirmText: t("agents.related"),
     tone: "danger",
   }))) return;
+  const agent = entryAgent(entry, current.value);
   await withEntryBusy(entry.id, async () => {
     const ok = await vault.linkAgentSkill({
-      agentId: current.value.id,
-      agentName: current.value.name,
-      agentPath: current.value.path,
+      agentId: agent.id,
+      agentName: agent.name,
+      agentPath: agent.path,
       slug: entry.slug,
       disabled: entryDisabled(entry),
     });
-    ui.toast(ok ? t("agents.linked_to_vault", { name: entry.name }) : t("agents.association_failure_unable_to_create_a_skill_library_link"), ok ? "ok" : "warn");
+    ui.toast(ok ? t("agents.linked_to_vault", { name: entry.name }) : serviceErrorText(t("agents.association_failure_unable_to_create_a_skill_library_link")), ok ? "ok" : "warn");
   });
 };
 
@@ -304,21 +326,23 @@ const closeUnlink = () => {
 const confirmUnlink = async () => {
   const entry = unlinkEntry.value;
   if (!entry || unlinkBusy.value) return;
+  // 弹窗可能跨 Agent 停留：始终按条目自己的 Agent 执行，不能用当前选中项。
+  const agent = entryAgent(entry, current.value);
   unlinkBusy.value = true;
   const ok = await vault.unlinkAgentSkill({
-    agentId: current.value.id,
-    agentName: current.value.name,
-    agentPath: current.value.path,
+    agentId: agent.id,
+    agentName: agent.name,
+    agentPath: agent.path,
     slug: entry.slug,
     disabled: entryDisabled(entry),
     mode: unlinkMode.value,
   });
   unlinkBusy.value = false;
   if (!ok) {
-    ui.toast(t("agents.failed_to_unlink_agent_skill_directory_cannot_be_modified"), "warn");
+    ui.toast(serviceErrorText(t("agents.failed_to_unlink_agent_skill_directory_cannot_be_modified")), "warn");
     return;
   }
-  if (unlinkMode.value === "delete" && ui.drawerAgent?.id === current.value.id && ui.drawerSkill?.slug === entry.slug) ui.closeSkill();
+  if (unlinkMode.value === "delete" && ui.drawerAgent?.id === agent.id && ui.drawerSkill?.slug === entry.slug) ui.closeSkill();
   ui.toast(unlinkMode.value === "copy" ? t("agents.copied_unlinked", { name: entry.name }) : t("agents.unlinked", { name: entry.name }), "ok");
   unlinkEntry.value = null;
 };
@@ -438,6 +462,8 @@ const statusOf = (s: Skill) => {
 
 const selectAgent = (a: Agent) => {
   if (a.id === agentId.value) return;
+  // 解除链接弹窗绑定的是条目所属 Agent；切换后不再展示，避免误操作旧条目。
+  unlinkEntry.value = null;
   agentId.value = a.id;
   rememberAgent(a.id);
   checked.value = [];
@@ -514,11 +540,12 @@ const runImport = async (list: ImportTarget[], mode: "keep" | "link") => {
   try {
     for (const [index, skill] of list.entries()) {
       updateBatchProgress(index, t("agents.importing", { name: skill.name }));
+      // 库里有同名技能才是「更新旧副本」，否则是首次入库；写死 true 会让新技能直接失败。
       const result = await vault.importAgentSkill({
         agentId: current.value.id,
         agentPath: current.value.path,
         slug: skill.slug,
-        update: true,
+        update: importNeedsUpdate(skill.slug, vault.skills.map((s) => s.slug)),
         mode,
         recordDistribution: true,
       });
@@ -648,22 +675,29 @@ const batchRemove = async () => {
     let processed = 0;
     let removedCount = 0;
     const errors: string[] = [];
+    const cascaded: string[] = [];
     for (const entry of entries) {
       deleteProgress.value = { total, done: processed, label: t("agents.deleting", { name: entry.name }) };
       // 批量场景不逐条扫描目录，结束后统一刷新一次，避免 80 次全量扫描。
-      const ok = await vault.deleteAgentSkill(
+      // 每条都按它自己的 Agent 删，避免弹窗/列表停在旧 Agent 时删错目录。
+      const agent = entryAgent(entry, current.value);
+      const deleted = await vault.deleteAgentSkill(
         {
-          agentId: current.value.id,
-          agentName: current.value.name,
-          agentPath: current.value.path,
+          agentId: agent.id,
+          agentName: agent.name,
+          agentPath: agent.path,
           slug: entry.slug,
           disabled: entryDisabled(entry),
         },
         false,
       );
       processed += 1;
-      if (ok) removedCount += 1;
-      else errors.push(entry.name);
+      if (deleted) {
+        removedCount += 1;
+        cascaded.push(...(deleted.cascadedLinks ?? []));
+      } else {
+        errors.push(entry.name);
+      }
       deleteProgress.value = { total, done: processed, label: entry.name };
     }
     if (managed.length) {
@@ -696,6 +730,13 @@ const batchRemove = async () => {
     deleteProgress.value = { total, done: total, label: t("agents.deletion_complete") };
     if (errors.length) {
       ui.toast(t("agents.batch_delete_partial", { count: removedCount, failed: errors.length, error: errors[0] ?? "" }), "warn");
+    } else if (removedCount && cascaded.length) {
+      // 批量里若删掉了真实目录，把随之清理的快捷方式一并说明。
+      ui.toast(t("agents.delete_copy_done", {
+        name: t("agents.batch_count", { count: removedCount }),
+        count: cascaded.length,
+        targets: cascaded.join("、"),
+      }), "info");
     } else if (removedCount) {
       ui.toast(t("agents.batch_deleted", { agent: current.value.name, count: removedCount }), "ok");
     } else {
@@ -725,12 +766,14 @@ const repairInvalidLinks = async () => {
   let skipped = 0;
   let failed = 0;
   for (const entry of invalid) {
+    // 每条失效链接按它自己的 Agent 修复，避免列表跨 Agent 残留时改错目录。
+    const agent = entryAgent(entry, current.value);
     const same = vault.skills.find((skill) => skill.slug === entry.slug);
     if (same) {
       const ok = await vault.repairAgentLink({
-        agentId: current.value.id,
-        agentName: current.value.name,
-        agentPath: current.value.path,
+        agentId: agent.id,
+        agentName: agent.name,
+        agentPath: agent.path,
         slug: entry.slug,
         disabled: entryDisabled(entry),
       });
@@ -747,14 +790,14 @@ const repairInvalidLinks = async () => {
       skipped++;
       continue;
     }
-    const ok = await vault.deleteAgentSkill({
-      agentId: current.value.id,
-      agentName: current.value.name,
-      agentPath: current.value.path,
+    const removed = await vault.deleteAgentSkill({
+      agentId: agent.id,
+      agentName: agent.name,
+      agentPath: agent.path,
       slug: entry.slug,
       disabled: entryDisabled(entry),
     });
-    if (ok) deleted++;
+    if (removed) deleted++;
     else failed++;
   }
 
@@ -803,6 +846,12 @@ const openEditAgent = () => {
   draftName.value = current.value.name;
   draftPath.value = current.value.path;
   modal.value = "edit-agent";
+};
+
+/** 在资源管理器中打开当前 Agent 的技能目录；失败时给出提示。 */
+const openCurrentAgentDir = async () => {
+  const opened = await openAgentDir(current.value.path);
+  if (!opened) ui.toast(t("agents.unable_to_open_skill_directory"), "warn");
 };
 
 const openAddSkill = () => {
@@ -882,6 +931,13 @@ const addableSkills = computed<Skill[]>(() => {
     .filter((s) => !skillsOf(current.value.id).some((x) => x.id === s.id))
     .filter((s) => !q || `${s.name} ${s.slug} ${s.group}`.toLowerCase().includes(q));
 });
+
+/**
+ * 与技能库行一致：目录名作主标题，SKILL.md 的 name 不同才作为标签补在后面。
+ *
+ * SKILL.md 的 name 允许重复（同一技能装了两份、目录名不同），列表按目录区分行；
+ * 只看 name 会让人以为出现了重复项。
+ */
 
 const allAddableSelected = computed(
   () => addableSkills.value.length > 0 && addableSkills.value.every((s) => picked.value.includes(s.id)),
@@ -1053,6 +1109,7 @@ onBeforeUnmount(() => {
             @repair="repairInvalidLinks"
             @refresh="syncAgent"
             @add-skill="openAddSkill"
+            @open-dir="openCurrentAgentDir"
           />
 
           <AgentBatchBar
@@ -1235,7 +1292,12 @@ onBeforeUnmount(() => {
                 <span class="skill-ico">{{ s.icon }}</span>
                 <span class="skill-pick-main">
                   <span class="skill-pick-title">
-                    <span class="pr-name">{{ s.name }}</span>
+                    <!-- 与技能库一致：目录名作主标题，后面始终跟 SKILL.md 名称标签 -->
+                    <span class="pr-name">{{ folderName(s) }}</span>
+                    <span
+                      class="r-skillname"
+                      :title="$t('library.skill_md_name', { name: skillName(s) })"
+                    >{{ skillName(s) }}</span>
                     <span class="mono skill-pick-version">v{{ s.version || "—" }}</span>
                   </span>
                   <span class="skill-pick-desc">{{ s.desc || $t("agents.no_description") }}</span>

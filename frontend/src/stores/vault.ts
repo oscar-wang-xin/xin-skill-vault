@@ -48,6 +48,7 @@ import {
   type DistributeResult,
   type AgentSkillToggleRequest,
   type AgentSkillDeleteRequest,
+  type AgentSkillDeleteResult,
   type AgentSkillRepairLinkRequest,
   type AgentSkillLinkRequest,
   type AgentSkillUnlinkRequest,
@@ -445,14 +446,14 @@ export const useVault = defineStore("vault", {
     },
 
     /** 只删除某个 Agent 目录内的技能副本。 */
-    async deleteAgentSkill(req: AgentSkillDeleteRequest, refresh = true): Promise<boolean> {
-      const ok = await deleteAgentSkillBackend(req);
-      if (ok && refresh) {
+    async deleteAgentSkill(req: AgentSkillDeleteRequest, refresh = true): Promise<AgentSkillDeleteResult | null> {
+      const result = await deleteAgentSkillBackend(req);
+      if (result && refresh) {
         await this.scanAgentDirs();
         const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
       }
-      return ok;
+      return result;
     },
 
     /** 把目标已缺失的 Agent 链接重新指向技能库同名 Skill。 */

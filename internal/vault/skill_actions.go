@@ -62,7 +62,7 @@ func (s *Service) SetSkillEnabled(req ipc.SetSkillEnabledRequest) error {
 		}
 		// 同一技能再次停用时只保留最后一次副本，直接覆盖旧的 .disabled 目录。
 		if destExists {
-			if err := os.RemoveAll(dest); err != nil {
+			if err := removeAgentSkillPath(dest); err != nil {
 				return ipc.Wrap(ipc.CodeIO, "覆盖旧停用副本失败", err)
 			}
 		}
@@ -209,6 +209,7 @@ func (s *Service) DeleteSkills(req ipc.DeleteSkillsRequest) (ipc.UninstallResult
 		removed, err := s.deleteSkill(id, "delete")
 		result.Removed += removed.Removed
 		result.Errors = append(result.Errors, removed.Errors...)
+		result.RemovedLinks = append(result.RemovedLinks, removed.RemovedLinks...)
 		if err != nil {
 			result.Errors = append(result.Errors, ipc.ScanError{Path: id, Message: err.Error()})
 			if cfg.BatchAbort {

@@ -56,6 +56,7 @@ export interface AgentDirEntry {
     "id": string;
     "agentId": string;
     "agentName": string;
+    "agentPath": string;
     "slug": string;
     "name": string;
     "path": string;
@@ -116,6 +117,14 @@ export interface AgentSkillDeleteRequest {
     "agentPath": string;
     "slug": string;
     "disabled"?: boolean;
+}
+
+/**
+ * AgentSkillDeleteResult 汇总一次 Agent 技能删除。
+ * CascadedLinks 是随真实目录一起清理的其他 Agent 快捷方式路径。
+ */
+export interface AgentSkillDeleteResult {
+    "cascadedLinks"?: string[] | null;
 }
 
 /**
@@ -1285,6 +1294,11 @@ export interface TrashStats {
 export interface UninstallResult {
     "removed": number;
     "errors": ScanError[] | null;
+
+    /**
+     * RemovedLinks 记录因删除技能而一并清理的 Agent 快捷方式，用于界面回显。
+     */
+    "removedLinks"?: string[] | null;
 }
 
 /**

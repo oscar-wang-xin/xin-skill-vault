@@ -2,9 +2,12 @@
 import { computed, ref } from "vue";
 
 import { useFocusTrap } from "@/composables/useFocusTrap";
+import { folderName } from "@/lib/library-filters";
+import { skillName } from "@/lib/skill-view";
 import type { Skill, SkillGroup } from "@/lib/types";
 import AppIcon from "@/components/AppIcon.vue";
 import EmptyState from "@/components/EmptyState.vue";
+
 
 const props = defineProps<{
   group: SkillGroup;
@@ -70,7 +73,10 @@ const members = computed(() =>
         >
           <span class="group-skill-ico">{{ skill.icon || "📦" }}</span>
           <span class="group-skill-main">
-            <strong>{{ skill.name }}</strong>
+            <span class="group-skill-title">
+              <strong>{{ folderName(skill) }}</strong>
+              <span class="r-skillname" :title="$t('library.skill_md_name', { name: skillName(skill) })">{{ skillName(skill) }}</span>
+            </span>
             <small>{{ skill.desc || skill.slug }}</small>
           </span>
           <span class="badge outline">{{ skill.version }}</span>
@@ -175,6 +181,13 @@ const members = computed(() =>
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+/* 与技能库行一致：目录名 + SKILL.md 名称标签同排 */
+.group-skill-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
 }
 .group-skill-main strong {
   overflow: hidden;

@@ -270,10 +270,12 @@ func (s *Service) deleteSkill(skillID, auditKind string) (ipc.UninstallResult, e
 	if !within(s.paths.Skills, path) || filepath.Clean(path) == filepath.Clean(s.paths.Skills) {
 		return result, ipc.NewError(ipc.CodePermission, "技能路径不在技能库内")
 	}
-	if err := s.removeSkillDistributions(skillID); err != nil {
+	removedLinks, err := s.detachSkillDistributionsTracked(skillID)
+	if err != nil {
 		result.Errors = append(result.Errors, ipc.ScanError{Path: skillID, Message: err.Error()})
 		return result, nil
 	}
+	result.RemovedLinks = removedLinks
 	if _, err := os.Lstat(path); err == nil {
 		if _, err := s.moveSkillToTrash(path, slug); err != nil {
 			return result, ipc.Wrap(ipc.CodeIO, "移动到回收站失败", err)
@@ -331,11 +333,21 @@ func moveDir(src, dst string) error {
 	} else if !os.IsNotExist(err) {
 		return err
 	}
+	// 跨盘 fallback：先复制再删源。
+	// src 可能是 junction / symlink，RemoveAll 会穿过去删掉真实内容，
+	// 这类情况必须在复制后只摘掉挂载点。
+	srcIsLink := isLinkPath(src)
+	removeSrc := func() error {
+		if srcIsLink {
+			return os.Remove(src)
+		}
+		return os.RemoveAll(src)
+	}
 	if err := fsx.CopyDir(src, dst); err != nil {
 		_ = os.RemoveAll(dst)
 		return err
 	}
-	if err := os.RemoveAll(src); err != nil {
+	if err := removeSrc(); err != nil {
 		_ = os.RemoveAll(dst)
 		return err
 	}

@@ -16,6 +16,15 @@ const props = defineProps<{
   note?: string;
 }>();
 
+// 宏放在最前：setup 里先读 emit 再声明，打包后可能变成 TDZ 报错。
+const emit = defineEmits<{
+  (e: "install"): void;
+  (e: "update"): void;
+  (e: "open"): void;
+  (e: "favorite"): void;
+  (e: "uninstall"): void;
+}>();
+
 const starText = computed(() => {
   const value = props.item.stars || 0;
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;
@@ -29,14 +38,6 @@ const activate = () => {
   if (props.busy) return;
   emit("open");
 };
-
-const emit = defineEmits<{
-  (e: "install"): void;
-  (e: "update"): void;
-  (e: "open"): void;
-  (e: "favorite"): void;
-  (e: "uninstall"): void;
-}>();
 </script>
 
 <template>

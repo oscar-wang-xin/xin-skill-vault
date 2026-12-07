@@ -125,6 +125,7 @@ ON CONFLICT(skill_id, agent_id) DO UPDATE SET
 		if !scanned[key.agentID] {
 			continue
 		}
+		// 扫描只覆盖启用目录；目标在 .disabled 里的关系要保留，不能当成失效清掉。
 		if _, err := tx.Exec(
 			"DELETE FROM skill_agents WHERE skill_id = ? AND agent_id = ?",
 			key.skillID, key.agentID,
