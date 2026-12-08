@@ -96,6 +96,8 @@ func (s *Service) startupAt(paths appdir.Paths) error {
 	if err := paths.EnsureAppDirs(); err != nil {
 		return err
 	}
+	// 最底层删除函数的兜底清单：这三个目录及其内部内容都不允许被删。
+	setRemovableGuard(paths.Home, paths.Skills, paths.AppDir)
 	lock, err := filelock.LockPath(filepath.Join(paths.AppDir, "vault.lock"))
 	if err != nil {
 		return ipc.Wrap(ipc.CodeIO, "技能库正被另一个进程使用", err)

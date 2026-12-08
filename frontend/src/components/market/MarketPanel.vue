@@ -12,7 +12,7 @@ import { promptAction } from "@/lib/prompt";
 import { choiceAction } from "@/lib/choice";
 
 import type { MarketItem } from "@/lib/types";
-import { checkMarketUpdates, getMarketDetails, lastServiceError, listMarket, serviceErrorText, type MarketItemDTO } from "@/services/vault";
+import { checkMarketUpdates, getMarketDetails, lastServiceError, listMarket, serviceErrorText } from "@/services/vault";
 import { setMarketSkillCount } from "@/lib/market-count";
 import { loadMarketSources, marketSources, persistMarketSources } from "@/lib/market-sources";
 import { isSecureRemoteURL } from "@/lib/url";
@@ -20,6 +20,14 @@ import { marketFavoriteIds, marketNote, setMarketFavorite } from "@/lib/market-f
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
 import AppIcon from "@/components/AppIcon.vue";
+import {
+  fromMarketDTO,
+  initialLastSync,
+  matchInstalledSkill,
+  readMarketCache,
+  writeMarketCache,
+} from "@/composables/useMarketCache";
+import { filterAndSortMarket } from "@/lib/market-filter";
 import EmptyState from "@/components/EmptyState.vue";
 import MarketSources, { type MarketSource } from "@/components/MarketSources.vue";
 import MarketItemCard from "@/components/market/MarketItemCard.vue";
@@ -38,33 +46,7 @@ const sourcesOpen = ref(false);
 const offline = ref(false);
 const syncing = ref(false);
 
-const MARKET_CACHE_KEY = "xsv2-market-items-v1";
-const MARKET_CACHE_MAX_AGE = 30 * 24 * 60 * 60 * 1000;
-type MarketCacheEntry = { at: number; lastSync: string; items: MarketItem[] };
-const readMarketCache = (): MarketCacheEntry | null => {
-  try {
-    const raw = localStorage.getItem(MARKET_CACHE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as MarketCacheEntry;
-    if (!Array.isArray(parsed.items) || !parsed.items.length) return null;
-    if (Date.now() - parsed.at > MARKET_CACHE_MAX_AGE) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-};
 const cachedMarket = readMarketCache();
-const writeMarketCache = (next: MarketItem[], syncedAt: string) => {
-  try {
-    localStorage.setItem(MARKET_CACHE_KEY, JSON.stringify({
-      at: Date.now(),
-      lastSync: syncedAt,
-      items: next.slice(0, 1000),
-    }));
-  } catch {
-    /* 本地缓存不可用不影响本次市场 */
-  }
-};
 
 
 /** 市场条目只来自真实静态源；没有配置源时显示空状态。 */
@@ -76,48 +58,9 @@ const items = ref<MarketItem[]>(cachedMarket?.items ?? []);
  * setup 阶段调用，如果这里晚于调用点，空队列分支会读到未初始化的绑定
  * （Cannot access 'lastSync' before initialization）。
  */
-const lastSync = ref(cachedMarket?.lastSync || t("market.just"));
-const fromMarketDTO = (dto: MarketItemDTO, sourceName: string): MarketItem => ({
-  id: dto.id,
-  name: dto.name,
-  desc: dto.description,
-  description: dto.description,
-  author: dto.author,
-  source: sourceName || dto.source,
-  official: dto.official,
-  installs: dto.installs ? dto.installs.toLocaleString("en-US") : "0",
-  tags: [...(dto.tags ?? [])],
-  icon: dto.icon || "📦",
-  installed: false,
-  version: dto.version || "—",
-  latest: dto.version || "—",
-  slug: dto.slug,
-  downloadUrl: dto.downloadUrl,
-  repo: dto.repo,
-  site: dto.site,
-  homepage: dto.homepage,
-  // 列表已带上详情缓存里的星标与下载量，不必再等一轮详情请求。
-  stars: dto.stars || undefined,
-});
+const lastSync = ref(initialLastSync(cachedMarket));
 
-/**
- * 这条市场条目对应的库内技能。
- *
- * 只认同源的技能：slug 相同但上游对不上的，是用户自己写的同名技能
- * （安装时会自动加来源后缀避开），不能当成t("market.installed")去谈更新。
- */
-const sameUpstream = (skill: { sourceRepo?: string }, m: MarketItem) => {
-  if (!skill.sourceRepo || !m.repo) return false;
-  return skill.sourceRepo.toLowerCase() === m.repo.toLowerCase();
-};
-const installedSkill = (m: MarketItem) => {
-  const slug = m.slug || m.name;
-  const hit = vault.skills.find((s) => s.slug === slug);
-  if (!hit) return undefined;
-  // 市场技能，或上游指向同一个仓库，才算这条条目的安装副本。
-  if (hit.source === "market" || sameUpstream(hit, m)) return hit;
-  return undefined;
-};
+const installedSkill = (m: MarketItem) => matchInstalledSkill(m, vault.skills);
 const isInstalled = (m: MarketItem) => !!installedSkill(m);
 
 /**
@@ -229,12 +172,6 @@ const onKeydown = (e: KeyboardEvent) => {
 const uninstalling = ref<MarketItem | null>(null);
 const detailItem = ref<MarketItem | null>(null);
 const busyMarketId = ref<string | null>(null);
-
-const installsOf = (value: string) => {
-  const num = Number.parseFloat(String(value).replace(/[^\d.]/g, ""));
-  if (!Number.isFinite(num)) return 0;
-  return String(value).includes("k") ? num * 1000 : num;
-};
 
 const installedCount = computed(() => items.value.filter((m) => isInstalled(m)).length);
 const updatableCount = computed(() => items.value.filter((m) => hasUpdate(m)).length);
@@ -422,26 +359,17 @@ const onMarketScroll = (e: Event) => {
   }
 };
 
-const visibleItems = computed(() => {
-  const q = query.value.trim().toLowerCase();
-  const list = items.value.filter((m) => {
-    if (installFilter.value === "installed" && !isInstalled(m)) return false;
-    if (installFilter.value === "updatable" && !hasUpdate(m)) return false;
-    if (installFilter.value === "uninstalled" && isInstalled(m)) return false;
-    if (installFilter.value === "favorite" && !favoriteIds.value.has(m.id)) return false;
-    if (!q) return true;
-    return [m.name, m.author, m.desc, m.source, ...(m.tags || [])]
-      .join(" ")
-      .toLowerCase()
-      .includes(q);
-  });
-
-  const dir = sortDir.value;
-  const sorted = [...list];
-  if (sortBy.value === "name") sorted.sort((a, b) => String(a.name).localeCompare(String(b.name)) * dir);
-  else sorted.sort((a, b) => (installsOf(a.installs) - installsOf(b.installs)) * dir);
-  return sorted;
-});
+const visibleItems = computed(() =>
+  filterAndSortMarket(items.value, {
+    query: query.value,
+    installFilter: installFilter.value,
+    sortBy: sortBy.value,
+    sortDir: sortDir.value,
+    favoriteIds: favoriteIds.value,
+    isInstalled,
+    hasUpdate,
+  }),
+);
 
 /** 列表内容变化时补齐详情，并把本地备注同步进快照（悬停显示用）。 */
 watch(

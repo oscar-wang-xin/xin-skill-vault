@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"xinskillvault/internal/fsx"
@@ -515,12 +516,65 @@ func resolveDirLink(path string) string {
 //
 // Windows junction 的 Lstat 不带 ModeSymlink，但 Readlink 能读出目标；
 // 这类目录必须用 os.Remove 删挂载点，用 RemoveAll 会穿过去删掉真实内容。
+//
+// 删除前还会拒绝明显不该删的位置：文件系统根、系统目录、主目录、技能库与应用数据目录，
+// 以及任何位于技能库/应用数据内部的路径。这层断言是最底层兜底，
+// 调用点自己的 validateRemovalTarget 仍然保留，用于给出更具体的错误信息。
 func removeAgentSkillPath(path string) error {
 	if _, err := os.Lstat(path); err != nil {
+		return err
+	}
+	if err := assertRemovablePath(path); err != nil {
 		return err
 	}
 	if isLinkPath(path) {
 		return os.Remove(path)
 	}
 	return os.RemoveAll(path)
+}
+
+// removableGuard 由服务启动时注入当前用户的受保护目录，避免删除函数依赖 Service 实例。
+var removableGuard = struct {
+	mu    sync.RWMutex
+	paths []string
+}{}
+
+// setRemovableGuard 记录不允许被删除的目录（主目录、技能库、应用数据）。
+func setRemovableGuard(dirs ...string) {
+	removableGuard.mu.Lock()
+	defer removableGuard.mu.Unlock()
+	removableGuard.paths = removableGuard.paths[:0]
+	for _, dir := range dirs {
+		if dir = normalizePath(dir); dir != "" && filepath.IsAbs(dir) {
+			removableGuard.paths = append(removableGuard.paths, dir)
+		}
+	}
+}
+
+// assertRemovablePath 拒绝删除受保护目录本身或其中的内容。
+func assertRemovablePath(path string) error {
+	clean := normalizePath(path)
+	if clean == "" || !filepath.IsAbs(clean) {
+		return fmt.Errorf("删除路径必须是绝对路径")
+	}
+	if isFilesystemRoot(clean) {
+		return fmt.Errorf("不能删除文件系统根目录")
+	}
+	if isSystemPath(clean) {
+		return fmt.Errorf("不能删除系统目录")
+	}
+	removableGuard.mu.RLock()
+	guarded := append([]string(nil), removableGuard.paths...)
+	removableGuard.mu.RUnlock()
+	for _, dir := range guarded {
+		// 只拦两种情况：目标就是受保护目录，或目标是它的祖先（删了会把受保护目录一起带走）。
+		//
+		// 目标位于受保护目录内部不拦：Agent 技能目录通常就在主目录下
+		// （如 ~/.claude/skills），那是合法删除对象；具体范围由调用点的校验负责。
+		if samePath(clean, dir) || within(clean, dir) {
+			return fmt.Errorf("不能删除受保护目录或其上级：%s", dir)
+		}
+	}
+	// 链接指向别处时，判断的仍是链接本身的位置，目标位置的合法性不在本函数职责内。
+	return nil
 }

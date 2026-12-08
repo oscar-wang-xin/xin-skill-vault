@@ -6,14 +6,14 @@ import { t } from "@/i18n";
  */
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import { confirmAction } from "@/lib/confirm";
-import { promptAction } from "@/lib/prompt";
 import {
-  beginBatchProgress,
-  finishBatchProgress,
-  updateBatchProgress,
-  withBatchProgress,
-} from "@/lib/batch-progress";
+  bulkDelete as bulkDeleteAction,
+  bulkSetEnabled as bulkSetEnabledAction,
+  bulkTag as bulkTagAction,
+  type LibraryBulkContext,
+} from "@/composables/useLibraryBulk";
+import { confirmAction } from "@/lib/confirm";
+import { withBatchProgress } from "@/lib/batch-progress";
 
 import { findingSlug } from "@/lib/finding";
 import { isSecureRemoteURL } from "@/lib/url";
@@ -433,6 +433,22 @@ const toggleSkill = async (s: Skill) => {
   ui.toast(next ? t("library.enabled_named", { name: s.name }) : t("library.disabled_named", { name: s.name }), next ? "ok" : "info");
 };
 
+const bulkContext: LibraryBulkContext = {
+  get checkedSkills() {
+    return checkedSkills.value;
+  },
+  get checkedCount() {
+    return checkedCount.value;
+  },
+  selectNone,
+  toast: (message, tone) => ui.toast(message, tone),
+  vault,
+};
+
+const bulkSetEnabled = (enabled: boolean) => bulkSetEnabledAction(bulkContext, enabled);
+const bulkDelete = () => bulkDeleteAction(bulkContext);
+const bulkTag = () => bulkTagAction(bulkContext);
+
 const deleteSkillFromVault = async (s: Skill) => {
   if (!(await confirmAction(t("library.delete_confirm", { name: s.name }), {
     title: t("library.delete_skill"),
@@ -462,91 +478,8 @@ const deleteSkillFromVault = async (s: Skill) => {
   ui.toast(t("library.deleted_named", { name: s.name }), "ok");
 };
 
-const bulkSetEnabled = async (enabled: boolean) => {
-  if (!checkedCount.value) return;
-  if (!enabled && !(await confirmAction(t("library.batch_disable_confirm", { count: checkedCount.value }), {
-    title: t("library.disable_skills_in_batches"),
-    confirmText: t("library.deactivate"),
-    tone: "danger",
-  }))) return;
-  const result = await withBatchProgress(
-    enabled ? t("library.enable_skills_in_batches") : t("library.disable_skills_in_batches"),
-    () => vault.setSkillsEnabled(checkedSkills.value.map((s) => s.id), enabled),
-    0,
-    t("library.updating_skill_status"),
-  );
-  if (!result) {
-    ui.toast(t("library.batch_failed", { error: serviceErrorText(t("library.backend_is_unavailable")) }), "warn");
-    return;
-  }
-  const errors = result.errors ?? [];
-  if (errors.length) {
-    ui.toast(t("library.batch_done", { count: result.removed ?? 0, failed: errors.length, error: errors[0]?.message ?? t("library.unknown_error") }), "warn");
-  } else {
-    ui.toast(enabled ? t("library.batch_enabled_count", { count: result.removed ?? 0 }) : t("library.batch_disabled_count", { count: result.removed ?? 0 }), "ok");
-  }
-  selectNone();
-};
 
-const bulkDelete = async () => {
-  if (!checkedCount.value) return;
-  if (!(await confirmAction(t("library.batch_delete_confirm", { count: checkedCount.value }), {
-    title: t("library.delete_skills_in_batches"),
-    confirmText: t("library.delete"),
-    tone: "danger",
-  }))) return;
-  const result = await withBatchProgress(
-    t("library.delete_skills_in_batches"),
-    () => vault.deleteSkills(checkedSkills.value.map((s) => s.id)),
-    0,
-    t("library.moving_to_trash"),
-  );
-  if (!result) {
-    ui.toast(t("library.batch_failed", { error: serviceErrorText(t("library.backend_is_unavailable")) }), "warn");
-    return;
-  }
-  const errors = result.errors ?? [];
-  const removedLinks = result.removedLinks ?? [];
-  if (errors.length) {
-    ui.toast(t("library.batch_done", { count: result.removed ?? 0, failed: errors.length, error: errors[0]?.message ?? t("library.unknown_error") }), "warn");
-  } else if (removedLinks.length) {
-    ui.toast(t("library.delete_done_with_links", {
-      name: t("library.batch_count", { count: result.removed ?? 0 }),
-      count: removedLinks.length,
-      targets: removedLinks.join("、"),
-    }), "info");
-  } else {
-    ui.toast(t("library.batch_deleted", { count: result.removed ?? 0 }), "ok");
-  }
-  selectNone();
-};
 
-const bulkTag = async () => {
-  if (!checkedCount.value) return;
-  const raw = await promptAction({
-    title: t("library.set_tags_in_batches"),
-    message: t("library.set_tags_message", { count: checkedCount.value }),
-    label: t("library.tag"),
-    placeholder: t("library.multiple_tags_are_separated_by_commas"),
-    maxLength: 200,
-  });
-  if (raw === null) return;
-  const tags = raw.split(/[,，]/).map((t) => t.trim()).filter(Boolean);
-  const targets = [...checkedSkills.value];
-  let ok = 0;
-  beginBatchProgress(t("library.set_tags_in_batches"), targets.length, t("library.preparing_update"));
-  try {
-    for (const [index, skill] of targets.entries()) {
-      updateBatchProgress(index, t("library.updating_skill", { name: skill.name }));
-      if (await vault.saveSkillTags(skill.id, tags, false)) ok += 1;
-      updateBatchProgress(index + 1);
-    }
-  } finally {
-    finishBatchProgress();
-  }
-  await vault.refreshAudit();
-  ui.toast(t("library.tags_updated", { ok, total: targets.length }), ok === targets.length ? "ok" : "warn");
-};
 
 /* ---------------- 发现 ---------------- */
 const scanFilter = ref<ScanFilter>("all");

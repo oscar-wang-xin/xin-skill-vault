@@ -6,6 +6,24 @@
 
 （暂无）
 
+## [0.5.1] - 2026-12-08
+
+### Changed
+
+- 市场、技能库、Agent 三个页面的逻辑按职责拆出模块，页面只保留状态与模板：
+  - `MarketPanel.vue` 1640 → 1568 行：本地快照读写、DTO 映射、安装判定移到 `composables/useMarketCache.ts`；筛选与排序移到 `lib/market-filter.ts`。
+  - `LibraryView.vue` 1860 → 1793 行：批量启停、批量删除、批量打标签移到 `composables/useLibraryBulk.ts`。
+  - `AgentsView.vue` 1798 → 1685 行：目录条目的启停、删除、关联、解除关联移到 `composables/useAgentEntryActions.ts`。
+- `stores/vault.ts` 841 → 705 行：Agent 扫描、启停、删除、链接/解除、导入、批量移除与分发方式设置移到 `stores/vault-agents.ts`。
+
+### Added
+
+- 新增 `frontend/tests/market-filter.spec.ts`（7 条）与 `market-cache.spec.ts`（5 条）：覆盖下载量解析（含 `1.2k`）、名称与下载量排序、关键词匹配、四种安装状态筛选、不改动入参，以及「同名但上游不同不算已安装」的判定。
+
+### Fixed
+
+- 底层删除函数 `removeAgentSkillPath` 补上位置校验：拒绝文件系统根、系统目录、主目录/技能库/应用数据本身及其祖先、非绝对路径。Agent 技能目录位于主目录之下属于合法删除对象，不在此列。
+
 ## [0.5.0] - 2026-12-07
 
 ### Added

@@ -20,6 +20,7 @@ import type { AgentDirEntry } from "@/services/vault";
 import { entryAgent, entryDisabled, entrySize, importNeedsUpdate, useAgentEntryList } from "@/lib/agent-entry-list";
 import { folderName } from "@/lib/library-filters";
 import { skillName } from "@/lib/skill-view";
+import { useAgentEntryActions } from "@/composables/useAgentEntryActions";
 import { confirmAction } from "@/lib/confirm";
 
 import { useResizableWidth } from "@/composables/useResizableWidth";
@@ -213,139 +214,25 @@ const openAgentEntry = (entry: AgentDirEntry) => {
   });
 };
 
-const entryBusy = ref<string[]>([]);
-const busyEntry = (id: string) => entryBusy.value.includes(id);
-const withEntryBusy = async (id: string, task: () => Promise<void>) => {
-  if (busyEntry(id)) return;
-  entryBusy.value = [...entryBusy.value, id];
-  try {
-    await task();
-  } finally {
-    entryBusy.value = entryBusy.value.filter((item) => item !== id);
-  }
-};
+const {
+  busyEntry,
+  toggleAgentEntry,
+  deleteAgentEntry,
+  linkAgentEntry,
+  unlinkEntry,
+  unlinkMode,
+  unlinkBusy,
+  openUnlink,
+  closeUnlink,
+  confirmUnlink,
+} = useAgentEntryActions({
+  current: () => current.value,
+  toast: (message, tone) => ui.toast(message, tone),
+  drawerShows: (agentId, slug) => ui.drawerAgent?.id === agentId && ui.drawerSkill?.slug === slug,
+  closeDrawer: () => ui.closeSkill(),
+  vault,
+});
 
-const toggleAgentEntry = async (entry: AgentDirEntry) => {
-  const disable = !entryDisabled(entry);
-  if (disable && !(await confirmAction(
-    t("agents.disable_confirm", { agent: current.value.name }),
-    { title: t("agents.disable_agent_skills"), confirmText: t("agents.disable"), tone: "danger" },
-  ))) return;
-  const agent = entryAgent(entry, current.value);
-  await withEntryBusy(entry.id, async () => {
-    const ok = await vault.setAgentSkillEnabled({
-      agentId: agent.id,
-      agentName: agent.name,
-      agentPath: agent.path,
-      slug: entry.slug,
-      enabled: !disable,
-    });
-    ui.toast(ok ? (disable ? t("agents.disabled_in", { agent: agent.name, name: entry.name }) : t("agents.enabled_in", { agent: agent.name, name: entry.name })) : serviceErrorText(t("agents.operation_failed_unable_to_modify_the_agent_skill_directory")), ok ? "ok" : "warn");
-  });
-};
-
-const deleteAgentEntry = async (entry: AgentDirEntry) => {
-  const agent = entryAgent(entry, current.value);
-  // 链接只摘链接本身；真实目录会带走其他 Agent 里指向它的快捷方式，提示语要区分开。
-  const isLink = entry.kind === "link";
-  const message = isLink
-    ? t("agents.delete_confirm", { agent: agent.name, name: entry.name })
-    : t("agents.delete_copy_confirm");
-  if (!(await confirmAction(message, {
-    title: t("agents.delete_agent_skills"),
-    confirmText: t("agents.delete"),
-    tone: "danger",
-  }))) return;
-  await withEntryBusy(entry.id, async () => {
-    const result = await vault.deleteAgentSkill({
-      agentId: agent.id,
-      agentName: agent.name,
-      agentPath: agent.path,
-      slug: entry.slug,
-      disabled: entryDisabled(entry),
-    });
-    if (!result) {
-      ui.toast(serviceErrorText(t("agents.deletion_failed_unable_to_modify_agent_skill_directory")), "warn");
-      return;
-    }
-    if (ui.drawerAgent?.id === agent.id && ui.drawerSkill?.slug === entry.slug) ui.closeSkill();
-    // 真实目录被删时会带走其他 Agent 的快捷方式，用信息提示把清单说清楚。
-    const cascaded = result.cascadedLinks ?? [];
-    if (!isLink && cascaded.length) {
-      ui.toast(t("agents.delete_copy_done", { name: entry.name, count: cascaded.length, targets: cascaded.join("、") }), "info");
-      return;
-    }
-    ui.toast(isLink
-      ? t("agents.deleted_from", { agent: agent.name, name: entry.name })
-      : t("agents.delete_copy_done_plain", { name: entry.name }), "ok");
-  });
-};
-
-const vaultSkillForEntry = (entry: AgentDirEntry) =>
-  vault.skills.find((skill) => skill.slug === entry.slug);
-
-const linkAgentEntry = async (entry: AgentDirEntry) => {
-  const target = vaultSkillForEntry(entry);
-  if (!target) {
-    ui.toast(t("agents.no_same_skill", { name: entry.name }), "warn");
-    return;
-  }
-  if (!(await confirmAction(t("agents.link_confirm", { name: target.name }), {
-    title: t("agents.associated_skill_library"),
-    confirmText: t("agents.related"),
-    tone: "danger",
-  }))) return;
-  const agent = entryAgent(entry, current.value);
-  await withEntryBusy(entry.id, async () => {
-    const ok = await vault.linkAgentSkill({
-      agentId: agent.id,
-      agentName: agent.name,
-      agentPath: agent.path,
-      slug: entry.slug,
-      disabled: entryDisabled(entry),
-    });
-    ui.toast(ok ? t("agents.linked_to_vault", { name: entry.name }) : serviceErrorText(t("agents.association_failure_unable_to_create_a_skill_library_link")), ok ? "ok" : "warn");
-  });
-};
-
-const unlinkEntry = ref<AgentDirEntry | null>(null);
-const unlinkMode = ref<"copy" | "delete">("copy");
-const unlinkBusy = ref(false);
-
-const openUnlink = (entry: AgentDirEntry) => {
-  unlinkEntry.value = entry;
-  unlinkMode.value = "copy";
-  unlinkBusy.value = false;
-};
-
-const closeUnlink = () => {
-  if (unlinkBusy.value) return;
-  unlinkEntry.value = null;
-};
-
-const confirmUnlink = async () => {
-  const entry = unlinkEntry.value;
-  if (!entry || unlinkBusy.value) return;
-  // 弹窗可能跨 Agent 停留：始终按条目自己的 Agent 执行，不能用当前选中项。
-  const agent = entryAgent(entry, current.value);
-  unlinkBusy.value = true;
-  const ok = await vault.unlinkAgentSkill({
-    agentId: agent.id,
-    agentName: agent.name,
-    agentPath: agent.path,
-    slug: entry.slug,
-    disabled: entryDisabled(entry),
-    mode: unlinkMode.value,
-  });
-  unlinkBusy.value = false;
-  if (!ok) {
-    ui.toast(serviceErrorText(t("agents.failed_to_unlink_agent_skill_directory_cannot_be_modified")), "warn");
-    return;
-  }
-  if (unlinkMode.value === "delete" && ui.drawerAgent?.id === agent.id && ui.drawerSkill?.slug === entry.slug) ui.closeSkill();
-  ui.toast(unlinkMode.value === "copy" ? t("agents.copied_unlinked", { name: entry.name }) : t("agents.unlinked", { name: entry.name }), "ok");
-  unlinkEntry.value = null;
-};
 
 const isChecked = (id: string) => checked.value.includes(id);
 const selectedCount = computed(() => skills.value.filter((s) => isChecked(s.id)).length);
