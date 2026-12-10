@@ -137,10 +137,10 @@ git tag -a v0.5.0 -m "Xin Skill Vault v0.5.0"
 - `xinskillvault-<version>-linux-amd64.tar.gz`
 - `SHA256SUMS.txt`
 
-发布说明至少包含：
+发布说明按四类列表写：新增、改进、修复、去掉。只列条目，不解释原因，不写实现细节。
 
-- 主要功能
-- 修复项
+此外必须包含：
+
 - 已知限制
 - 系统要求
 - 校验和
