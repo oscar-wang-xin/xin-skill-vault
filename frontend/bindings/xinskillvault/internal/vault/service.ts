@@ -542,6 +542,26 @@ export function PickDirectory(req: $models.PickDirectoryRequest): $CancellablePr
 }
 
 /**
+ * PinPrompt 设置或取消提示词卡片的置顶。
+ * 
+ * 可以多条同时置顶；置顶的卡片排在列表最前，最后置顶的在最上面。
+ * 重复置顶一条已在顶部的卡片会刷新置顶时间，把它重新推到最前。
+ */
+export function PinPrompt(req: ipc$0.PinPromptRequest): $CancellablePromise<ipc$0.PromptDTO> {
+    return $Call.ByID(4055360968, req);
+}
+
+/**
+ * PinPromptVersion 设置或取消某个版本的置顶。
+ * 
+ * 置顶版本是提示词卡片的默认展示内容，也排在版本列表最前面。
+ * 同一提示词最多一个置顶；设置新的置顶时，旧的自动取消。
+ */
+export function PinPromptVersion(req: ipc$0.PinPromptVersionRequest): $CancellablePromise<ipc$0.PromptDTO> {
+    return $Call.ByID(962322900, req);
+}
+
+/**
  * Ping 让前端确认后端、路径与 schema 已就绪。
  */
 export function Ping(): $CancellablePromise<ipc$0.PingResponse> {

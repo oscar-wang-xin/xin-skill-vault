@@ -1169,8 +1169,21 @@ select.input { cursor: pointer; appearance: none; padding-right: 26px;
   transition: border-color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 .prompt-card:hover { border-color: var(--border-strong); box-shadow: var(--shadow-md); }
+/* 置顶卡片边框换成暖色，一眼能看出它为什么排在最前。 */
+.prompt-card.pinned { border-color: color-mix(in oklab, var(--warning) 45%, var(--border)); }
 .pc-head { display: flex; align-items: center; gap: 6px; }
-.pc-title { font-size: 12.5px; font-weight: 600; flex: 1; }
+.pc-title { font-size: 12.5px; font-weight: 600; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pc-pin {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 22px; height: 22px; padding: 0; flex: none;
+  border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--text-4);
+  opacity: 0; transition: opacity var(--dur) var(--ease), color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.prompt-card:hover .pc-pin, .pc-pin.on, .pc-pin:focus-visible { opacity: 1; }
+.pc-pin:hover { background: var(--panel-3); color: var(--text-2); }
+.pc-pin.on { color: var(--warning); }
+.pc-pin.on .ico svg { fill: currentColor; }
 .pc-body {
   font-size: 11.5px; color: var(--text-3); line-height: 1.6; min-height: 52px;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
@@ -2483,7 +2496,16 @@ html[data-neumorph="on"] .pj-item.active { background: color-mix(in oklab, var(-
   padding: 10px 12px; font-family: var(--sans); font-size: 12.5px; line-height: 1.75; color: var(--text);
 }
 .pd-textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft-strong); }
-.pd-foot { display: flex; align-items: center; gap: 6px; flex: none; padding-top: 4px; }
+.pd-foot {
+  display: flex; align-items: center; gap: 6px; flex: none; padding-top: 4px;
+  container-type: inline-size;
+}
+/* 保存按钮始终贴右；其余按钮留在左边。 */
+.pd-foot .grow { flex: 1; }
+/* 窄了就只留图标，保存按钮始终贴右且不换行。 */
+@container (max-width: 430px) {
+  .pd-foot .btn span { display: none; }
+}
 .pd-splitter {
   cursor: col-resize; background: var(--border-soft); position: relative; touch-action: none;
 }
@@ -2495,12 +2517,25 @@ html[data-neumorph="on"] .pj-item.active { background: color-mix(in oklab, var(-
 }
 .pd-right-head span { color: var(--text-3); margin-left: 4px; }
 .pv-list { flex: 1; overflow: auto; }
+/* 版本行：主按钮铺满，置顶按钮浮在右上角，不挤压文字。 */
+.pv-row { position: relative; border-bottom: 1px dashed var(--border-soft); }
+.pv-row:hover { background: var(--panel-2); }
+.pv-row.active { background: var(--accent-soft); }
 .pv-item {
-  display: block; width: 100%; text-align: left; padding: 9px 12px;
-  border-bottom: 1px dashed var(--border-soft);
+  display: block; width: 100%; text-align: left; padding: 9px 34px 9px 12px;
 }
-.pv-item:hover { background: var(--panel-2); }
-.pv-item.active { background: var(--accent-soft); }
+.pv-pin {
+  position: absolute; top: 6px; right: 8px;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 20px; padding: 0;
+  border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--text-4);
+  opacity: 0; transition: opacity var(--dur) var(--ease), color var(--dur) var(--ease), background var(--dur) var(--ease);
+}
+.pv-row:hover .pv-pin, .pv-pin.on, .pv-pin:focus-visible { opacity: 1; }
+.pv-pin:hover { background: var(--panel-3); color: var(--text-2); }
+.pv-pin.on { color: var(--warning); }
+.pv-pin.on .ico svg { fill: currentColor; }
 .pv-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .pv-top b { font-size: 10px; color: var(--accent); font-family: var(--mono); }
 .pv-top span { font-size: 11.5px; font-weight: 550; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

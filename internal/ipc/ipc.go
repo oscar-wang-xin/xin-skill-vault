@@ -441,6 +441,21 @@ type PromptVersionDTO struct {
 	Body     string   `json:"body"`
 	Tags     []string `json:"tags"`
 	Note     string   `json:"note,omitempty"`
+	// Pinned 标记这个版本是提示词的置顶版本：卡片默认展示它，列表里排最前。
+	Pinned bool `json:"pinned,omitempty"`
+}
+
+// PinPromptVersionRequest 设置或取消某个版本的置顶。
+type PinPromptVersionRequest struct {
+	PromptID string `json:"promptId"`
+	Tag      string `json:"tag"`
+	Pinned   bool   `json:"pinned"`
+}
+
+// PinPromptRequest 设置或取消提示词卡片的置顶。
+type PinPromptRequest struct {
+	ID     string `json:"id"`
+	Pinned bool   `json:"pinned"`
 }
 
 // PromptDTO 是提示词页需要的完整记录。
@@ -456,6 +471,9 @@ type PromptDTO struct {
 	CreatedAt string             `json:"createdAt"`
 	UpdatedAt string             `json:"updatedAt"`
 	Versions  []PromptVersionDTO `json:"versions"`
+	// Pinned 标记这条提示词在卡片列表里置顶；可以多条同时置顶，按 PinnedAt 倒序排列。
+	Pinned   bool   `json:"pinned,omitempty"`
+	PinnedAt string `json:"pinnedAt,omitempty"`
 }
 
 // DeletePromptVersionRequest 删除提示词的一个历史版本。

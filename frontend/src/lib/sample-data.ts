@@ -16,12 +16,17 @@ export interface PromptVersion {
   tags: string[];
   body: string;
   note?: string;
+  /** 置顶版本：提示词卡片的默认展示内容，也排在版本列表最前。 */
+  pinned?: boolean;
 }
 
 export interface PromptRecord {
   id: string;
   title: string;
   category: string;
+  /** 卡片在列表里置顶；可以多条同时置顶，按 pinnedAt 倒序排在列表最前。 */
+  pinned?: boolean;
+  pinnedAt?: string;
   created: string;
   /** 种子数据有，编辑器新建的记录不写正文（正文只存在 versions[0].body） */
   body?: string;

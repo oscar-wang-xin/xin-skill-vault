@@ -12,6 +12,7 @@ import { promptAction } from "@/lib/prompt";
 import { renderMarkdown } from "@/lib/markdown";
 
 import sampleData, { type PromptCategory, type PromptRecord, type PromptVersion } from "@/lib/sample-data";
+import { sortPrompts, type PromptSortBy, type SortDir } from "@/lib/prompt-sort";
 import { tagOf } from "@/lib/tags";
 import { useFeatureStore } from "@/stores/features";
 import { useUiStore } from "@/stores/ui";
@@ -32,6 +33,8 @@ import {
   listPromptCategories,
   listPrompts,
   renamePromptCategory,
+  pinPromptVersion,
+  pinPrompt,
   updatePrompt,
   serviceErrorText,
   openExternalURL,
@@ -45,7 +48,7 @@ const vault = useVault();
 const UNCATEGORIZED = "未分类";
 
 type CatNode = PromptCategory & { depth: number };
-type SortBy = "updated" | "created" | "name" | "category";
+
 
 const promptRoot = ref(PROMPT_ROOT);
 const seedCategories = (): PromptCategory[] => import.meta.env.DEV ? [...sampleData.promptCategoryList] : [];
@@ -71,6 +74,8 @@ const toPromptRecord = (dto: PromptDTO): PromptRecord => {
     body: dto.body,
     tags: [...(dto.tags ?? [])],
     updated: at(dto.updatedAt),
+    pinned: dto.pinned,
+    pinnedAt: dto.pinnedAt,
     versions: (dto.versions ?? []).map((v) => ({
       tag: v.tag,
       at: at(v.at),
@@ -79,6 +84,7 @@ const toPromptRecord = (dto: PromptDTO): PromptRecord => {
       tags: [...(v.tags ?? [])],
       body: v.body,
       note: v.note,
+      pinned: v.pinned,
     })),
   };
 };
@@ -137,8 +143,8 @@ const loadPromptRoot = async () => {
 /* ---------- 视图状态 ---------- */
 const category = ref("all");
 const query = ref("");
-const sortBy = ref<SortBy>("updated");
-const sortDir = ref<"asc" | "desc">("desc");
+const sortBy = ref<PromptSortBy>("updated");
+const sortDir = ref<SortDir>("desc");
 /** 分类栏宽度：默认值即双击复位值，两者必须一致。 */
 const SIDE_W_DEFAULT = 160;
 const SIDE_W_MIN = 130;
@@ -252,16 +258,7 @@ const visiblePrompts = computed(() => {
     );
   });
 
-  const dir = sortDir.value === "asc" ? 1 : -1;
-  return [...filtered].sort((a, b) => {
-    let r: number;
-    if (sortBy.value === "name") r = a.title.localeCompare(b.title, "zh-CN");
-    else if (sortBy.value === "category") r = categoryOf(a).localeCompare(categoryOf(b), "zh-CN");
-    else if (sortBy.value === "created") r = String(a.created).localeCompare(String(b.created));
-    else r = String(a.versions[0]?.at || "").localeCompare(String(b.versions[0]?.at || ""));
-    if (r === 0) r = a.title.localeCompare(b.title, "zh-CN");
-    return r * dir;
-  });
+  return sortPrompts(filtered, sortBy.value, sortDir.value, categoryOf);
 });
 
 /* ---------- 编辑器 ---------- */
@@ -466,6 +463,45 @@ const saveAsNew = async () => {
     return;
   }
   ui.toast(t("prompts.saved_new_version", { tag }), "ok");
+};
+
+/**
+ * 置顶/取消置顶某个版本。
+ *
+ * 置顶版本是卡片的默认展示内容，也排在版本列表最前；
+ * 同一提示词只保留一个置顶，后端设置新置顶时会清掉旧的。
+ */
+const pinVersion = async (v: PromptVersion) => {
+  const p = current.value;
+  if (!p) return;
+  const next = !v.pinned;
+  const saved = await pinPromptVersion({ promptId: p.id, tag: v.tag, pinned: next });
+  if (!saved) {
+    ui.toast(t("prompts.pin_failed", { error: serviceErrorText(t("prompts.backend_is_unavailable")) }), "warn");
+    return;
+  }
+  await refreshPrompts();
+  // 置顶后该版本排到最前，直接停在这个版本上；取消置顶则按版本号重新定位。
+  syncDraftAfterSave(saved.id, v.tag);
+  ui.toast(next ? t("prompts.pinned_version", { tag: v.tag }) : t("prompts.unpinned_version", { tag: v.tag }), "ok");
+};
+
+/**
+ * 置顶/取消置顶一张提示词卡片。
+ *
+ * 同一时间只有一个置顶，设置新的时后端会清掉旧的；
+ * 排序里置顶固定在最前，取消后回到原来的排序位置。
+ */
+const pinCard = async (p: PromptRecord) => {
+  const next = !p.pinned;
+  const saved = await pinPrompt({ id: p.id, pinned: next });
+  if (!saved) {
+    ui.toast(t("prompts.pin_failed", { error: serviceErrorText(t("prompts.backend_is_unavailable")) }), "warn");
+    return;
+  }
+  await refreshPrompts();
+  if (editId.value === saved.id) syncDraftAfterSave(saved.id, saved.versions?.[0]?.tag);
+  ui.toast(next ? t("prompts.pinned_card", { title: p.title }) : t("prompts.unpinned_card", { title: p.title }), "ok");
 };
 
 const deleteCurrentPrompt = async () => {
@@ -821,12 +857,24 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
               v-for="p in visiblePrompts"
               :key="p.id"
               class="prompt-card"
+              :class="{ pinned: p.pinned }"
               :data-tip="$t('prompts.open_editing')"
               @click="openEditor(p)"
             >
               <div class="pc-head">
                 <div class="pc-title">{{ p.title }}</div>
                 <span class="badge outline">{{ categoryOf(p) }}</span>
+                <button
+                  class="pc-pin"
+                  :class="{ on: p.pinned }"
+                  type="button"
+                  :aria-pressed="!!p.pinned"
+                  :data-tip="p.pinned ? $t('prompts.unpin_card_tip') : $t('prompts.pin_card_tip')"
+                  :aria-label="p.pinned ? $t('prompts.unpin') : $t('prompts.pin')"
+                  @click.stop="pinCard(p)"
+                >
+                  <AppIcon name="pin" :size="12" />
+                </button>
               </div>
               <div class="pc-body">{{ bodyOf(p) }}</div>
               <div class="rowflex pc-tags">
@@ -972,7 +1020,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                 :data-tip="$t('prompts.delete_the_entire_prompt_word_and_all_versions')"
                 @click="deleteCurrentPrompt"
               >
-                <AppIcon name="trash" :size="12" /> {{ $t("prompts.delete_prompt_words") }}
+                <AppIcon name="trash" :size="12" /> <span>{{ $t("prompts.delete_prompt_words") }}</span>
               </button>
               <button
                 v-if="current"
@@ -982,12 +1030,14 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                 :data-tip="currentVersions.length <= 1 ? $t('prompts.tip_keep_one') : $t('prompts.tip_delete_version')"
                 @click="deleteVersion"
               >
-                <AppIcon name="trash" :size="12" /> {{ $t("prompts.delete_current_version") }}
+                <AppIcon name="trash" :size="12" /> <span>{{ $t("prompts.delete_current_version") }}</span>
+              </button>
+              <button class="btn" type="button" :data-tip="$t('prompts.generate_a_new_version_retain_history')" @click="saveAsNew">
+                <AppIcon name="plus" :size="12" /> <span>{{ $t("prompts.save_as_new_version") }}</span>
               </button>
               <div class="grow"></div>
-              <button class="btn" type="button" :data-tip="$t('prompts.overwrite_the_currently_selected_version')" @click="saveDraft">{{ $t("prompts.save") }}</button>
-              <button class="btn primary" type="button" :data-tip="$t('prompts.generate_a_new_version_retain_history')" @click="saveAsNew">
-                <AppIcon name="plus" :size="12" /> {{ $t("prompts.save_as_new_version") }}
+              <button class="btn primary" type="button" :data-tip="$t('prompts.overwrite_the_currently_selected_version')" @click="saveDraft">
+                {{ $t("prompts.save") }}
               </button>
             </div>
           </div>
@@ -1002,24 +1052,35 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
           <div class="pd-right">
             <div class="pd-right-head">{{ $t("prompts.version_history") }} <span>{{ currentVersions.length }}</span></div>
             <div class="pv-list">
-              <button
+              <div
                 v-for="(v, i) in currentVersions"
                 :key="`${v.tag}-${v.at}`"
-                class="pv-item"
-                :class="{ active: i === versionIdx }"
-                type="button"
-                @click="loadVersion(i)"
+                class="pv-row"
+                :class="{ active: i === versionIdx, pinned: v.pinned }"
               >
-                <div class="pv-top">
-                  <b>{{ v.tag }}</b>
-                  <span>{{ v.title || draft.title || $t("prompts.untitled") }}</span>
-                  <em>{{ categoryLabel(v.category || "未分类") }}</em>
-                </div>
-                <div class="pv-snippet">{{ snippetOf(v.body) }}</div>
-                <div class="pv-meta">
-                  {{ (v.tags || []).map((t) => `#${t}`).join(" ") }}<span>{{ v.at }}</span>
-                </div>
-              </button>
+                <button class="pv-item" type="button" @click="loadVersion(i)">
+                  <div class="pv-top">
+                    <b>{{ v.tag }}</b>
+                    <span>{{ v.title || draft.title || $t("prompts.untitled") }}</span>
+                    <em>{{ categoryLabel(v.category || "未分类") }}</em>
+                  </div>
+                  <div class="pv-snippet">{{ snippetOf(v.body) }}</div>
+                  <div class="pv-meta">
+                    {{ (v.tags || []).map((t) => `#${t}`).join(" ") }}<span>{{ v.at }}</span>
+                  </div>
+                </button>
+                <button
+                  class="pv-pin"
+                  :class="{ on: v.pinned }"
+                  type="button"
+                  :aria-pressed="!!v.pinned"
+                  :data-tip="v.pinned ? $t('prompts.unpin_tip') : $t('prompts.pin_tip')"
+                  :aria-label="v.pinned ? $t('prompts.unpin') : $t('prompts.pin')"
+                  @click="pinVersion(v)"
+                >
+                  <AppIcon name="pin" :size="12" />
+                </button>
+              </div>
               <EmptyState v-if="!currentVersions.length" class="empty-tight" :desc="$t('prompts.versions_created_hint')" />
             </div>
           </div>

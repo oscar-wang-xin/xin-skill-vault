@@ -55,6 +55,8 @@ export type {
     MarketUpdateRequest,
     MarketUpdateResult,
     PathStatus,
+    PinPromptRequest,
+    PinPromptVersionRequest,
     PingResponse,
     ProjectDTO,
     ProjectDistributeRequest,

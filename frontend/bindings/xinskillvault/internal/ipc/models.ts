@@ -762,6 +762,23 @@ export interface PathStatus {
 }
 
 /**
+ * PinPromptRequest 设置或取消提示词卡片的置顶。
+ */
+export interface PinPromptRequest {
+    "id": string;
+    "pinned": boolean;
+}
+
+/**
+ * PinPromptVersionRequest 设置或取消某个版本的置顶。
+ */
+export interface PinPromptVersionRequest {
+    "promptId": string;
+    "tag": string;
+    "pinned": boolean;
+}
+
+/**
  * PingResponse 用于前端确认后端与路径已就绪。
  */
 export interface PingResponse {
@@ -897,6 +914,12 @@ export interface PromptDTO {
     "createdAt": string;
     "updatedAt": string;
     "versions": PromptVersionDTO[] | null;
+
+    /**
+     * Pinned 标记这条提示词在卡片列表里置顶；可以多条同时置顶，按 PinnedAt 倒序排列。
+     */
+    "pinned"?: boolean;
+    "pinnedAt"?: string;
 }
 
 /**
@@ -944,6 +967,11 @@ export interface PromptVersionDTO {
     "body": string;
     "tags": string[] | null;
     "note"?: string;
+
+    /**
+     * Pinned 标记这个版本是提示词的置顶版本：卡片默认展示它，列表里排最前。
+     */
+    "pinned"?: boolean;
 }
 
 /**

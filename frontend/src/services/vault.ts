@@ -82,6 +82,8 @@ import type {
   RecommendFeedDTO,
   UpdateProjectRequest,
   UpdatePromptRequest,
+  PinPromptVersionRequest,
+  PinPromptRequest,
   SkillDTO,
   PurgeTrashRequest,
   PurgeTrashResult,
@@ -126,7 +128,7 @@ export type { AgentDirEntry, MarketDetailDTO, MarketUpdateDTO, AgentSkillRequest
 
 export type { AgentCatalogDTO, AgentDirDTO, DiscoveredAgentDirDTO, AgentDirStateDTO, AgentFinding, AuditDTO, TagColorDTO, SetTagColorRequest, SetSkillEnabledRequest, SetSkillTagsRequest, SetSkillFavoriteRequest, SiteSkillInstallRequest, SkillsShInstallRequest, SkillGroupDTO, SkillGroupRequest } from "../../bindings/xinskillvault/internal/ipc/models.js";
 export type { RecommendFeedDTO, RecommendSkillDTO } from "../../bindings/xinskillvault/internal/ipc/models.js";
-export type { DownloadUpdateRequest, DownloadedUpdate, AppConfigDTO, DeleteSkillsRequest, DistributeRequest, DistributeResult, DistributionModeDTO, SetSkillsEnabledRequest, SetDistributionModeRequest, InstallArchiveRequest, InstallResult, InstallURLRequest, ListSkillsRequest, MarketItemDTO, MarketListRequest, MarketListResult, MarketSourceDTO, ProjectDistributeRequest, ProjectDTO, ProjectRemoveRequest, ProjectSkillDTO, PromptCategoryDTO, PromptCategoryRequest, PromptDTO, PromptTipDTO, PromptTipFeedDTO, AddPromptTipRequest, PathStatus, PingResponse, CreateProjectRequest, CreatePromptRequest, DeletePromptVersionRequest, RemoveDistributionRequest, RemoveDistributionResult, ScanResult, SkillDTO, UninstallResult, UpdateInfo, UpdateProjectRequest, UpdatePromptRequest };
+export type { DownloadUpdateRequest, DownloadedUpdate, AppConfigDTO, DeleteSkillsRequest, DistributeRequest, DistributeResult, DistributionModeDTO, SetSkillsEnabledRequest, SetDistributionModeRequest, InstallArchiveRequest, InstallResult, InstallURLRequest, ListSkillsRequest, MarketItemDTO, MarketListRequest, MarketListResult, MarketSourceDTO, ProjectDistributeRequest, ProjectDTO, ProjectRemoveRequest, ProjectSkillDTO, PromptCategoryDTO, PromptCategoryRequest, PromptDTO, PromptTipDTO, PromptTipFeedDTO, AddPromptTipRequest, PathStatus, PingResponse, CreateProjectRequest, CreatePromptRequest, DeletePromptVersionRequest, RemoveDistributionRequest, RemoveDistributionResult, ScanResult, SkillDTO, UninstallResult, UpdateInfo, UpdateProjectRequest, UpdatePromptRequest, PinPromptVersionRequest, PinPromptRequest };
 
 /** 探测后端是否就绪；浏览器预览返回 null。 */
 export async function pingBackend(): Promise<PingResponse | null> {
@@ -403,6 +405,26 @@ export async function createPrompt(req: CreatePromptRequest): Promise<PromptDTO 
 export async function updatePrompt(req: UpdatePromptRequest): Promise<PromptDTO | null> {
   try {
     return await VaultService.UpdatePrompt(req);
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 设置或取消某个版本的置顶；置顶版本是卡片默认展示内容。 */
+export async function pinPromptVersion(req: PinPromptVersionRequest): Promise<PromptDTO | null> {
+  try {
+    return await VaultService.PinPromptVersion(req);
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 设置或取消提示词卡片的置顶；同一时间只有一个。 */
+export async function pinPrompt(req: PinPromptRequest): Promise<PromptDTO | null> {
+  try {
+    return await VaultService.PinPrompt(req);
   } catch (error) {
     capture(error);
     return null;

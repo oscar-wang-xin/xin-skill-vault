@@ -35,6 +35,11 @@ type promptFrontmatter struct {
 	Tags      stringList `yaml:"tags"`
 	Version   int        `yaml:"version"`
 	CreatedAt string     `yaml:"createdAt"`
+	// UpdatedAt 是这个版本最后一次写入的时间。各版本各不相同，
+	// 与 CreatedAt（提示词创建时间，各版本相同）分开记。
+	UpdatedAt string `yaml:"updatedAt,omitempty"`
+	// Pinned 标记置顶版本。同一提示词最多一个版本为 true。
+	Pinned bool `yaml:"pinned,omitempty"`
 }
 
 // promptFile 是从磁盘读出来的一个提示词版本。
@@ -49,6 +54,8 @@ type promptFile struct {
 	Hash      string
 	ModTime   time.Time
 	CreatedAt string
+	UpdatedAt string
+	Pinned    bool
 }
 
 // promptCacheEntry 记录一次解析结果及其依据的文件状态。
@@ -116,6 +123,8 @@ func parsePromptFile(path string) (promptFile, error) {
 				Tags      stringList `yaml:"tags"`
 				Version   int        `yaml:"version"`
 				CreatedAt string     `yaml:"createdAt"`
+				UpdatedAt string     `yaml:"updatedAt"`
+				Pinned    bool       `yaml:"pinned"`
 			}
 			if err := yaml.Unmarshal([]byte(metaRaw), &meta); err != nil {
 				return out, fmt.Errorf("frontmatter 不合法: %w", err)
@@ -126,6 +135,8 @@ func parsePromptFile(path string) (promptFile, error) {
 			out.Tags = []string(meta.Tags)
 			out.Version = meta.Version
 			out.CreatedAt = strings.TrimSpace(meta.CreatedAt)
+			out.UpdatedAt = strings.TrimSpace(meta.UpdatedAt)
+			out.Pinned = meta.Pinned
 		}
 	}
 	out.Body = strings.TrimSpace(body)
@@ -214,7 +225,12 @@ func (s *Service) scanPromptFiles() (map[string][]promptFile, error) {
 	// 目录里已删除的文件不再占缓存
 	s.prunePromptCache(seen)
 	for id := range out {
+		// 置顶版本排最前，其余按版本号倒序。版本号本身不变，
+		// 所以取消置顶后自然回落到原来的位置。
 		sort.SliceStable(out[id], func(i, j int) bool {
+			if out[id][i].Pinned != out[id][j].Pinned {
+				return out[id][i].Pinned
+			}
 			return out[id][i].Version > out[id][j].Version
 		})
 	}
@@ -253,7 +269,15 @@ func (s *Service) syncPromptIndex(files map[string][]promptFile) error {
 		if len(versions) == 0 {
 			continue
 		}
-		latest := versions[0]
+		// versions[0] 是展示版本（可能被置顶），版本号列要取实际最大值，
+		// 否则置顶 v1 时新建版本会算成 v2 而与已有版本撞号。
+		display := versions[0]
+		maxVersion := versions[0].Version
+		for _, v := range versions {
+			if v.Version > maxVersion {
+				maxVersion = v.Version
+			}
+		}
 		for _, v := range versions {
 			versionID := fmt.Sprintf("%s-v%d", id, v.Version)
 			if known[versionID] == v.Hash {
@@ -271,19 +295,18 @@ ON CONFLICT(id) DO UPDATE SET
 				return ipc.Wrap(ipc.CodeDB, "写入提示词版本索引失败", err)
 			}
 		}
-		tags, _ := json.Marshal(latest.Tags)
-		createdAt := latest.CreatedAt
-		if createdAt == "" {
-			createdAt = promptVersionTime(latest)
-		}
+		tags, _ := json.Marshal(display.Tags)
+		// title/category/file_path 跟展示版本；version 列只用于新版本号递增，取最大值；
+		// 时间按整条提示词算：created_at 取最早，updated_at 取最晚的那个版本。
+		//（created_at 只在首次插入时写入，ON CONFLICT 不更新它。）
 		if _, err := tx.Exec(`INSERT INTO prompts (id, title, category, version, tags, file_path, current_hash, created_at, updated_at)
 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   title = excluded.title, category = excluded.category, version = excluded.version,
   tags = excluded.tags, file_path = excluded.file_path, current_hash = excluded.current_hash,
   updated_at = excluded.updated_at`,
-			id, latest.Title, latest.Category, latest.Version, string(tags),
-			latest.FilePath, latest.Hash, createdAt, promptVersionTime(latest),
+			id, display.Title, display.Category, maxVersion, string(tags),
+			display.FilePath, display.Hash, promptCreatedTime(versions), promptUpdatedTime(versions),
 		); err != nil {
 			return ipc.Wrap(ipc.CodeDB, "写入提示词索引失败", err)
 		}
@@ -291,13 +314,56 @@ ON CONFLICT(id) DO UPDATE SET
 	return tx.Commit()
 }
 
-// promptVersionTime 用文件修改时间兜底，保证索引里的时间稳定可排序。
+// promptCreatedTime 返回提示词的创建时间。
+//
+// 各版本记的 createdAt 是同一个值，取最早的非空即可；都没有才退回版本时间。
+func promptCreatedTime(versions []promptFile) string {
+	best := ""
+	for _, v := range versions {
+		at := strings.TrimSpace(v.CreatedAt)
+		if at == "" {
+			continue
+		}
+		if best == "" || at < best {
+			best = at
+		}
+	}
+	if best != "" {
+		return best
+	}
+	if len(versions) > 0 {
+		return promptVersionTime(versions[0])
+	}
+	return ""
+}
+
+// promptUpdatedTime 返回提示词最后一次被改动的时间。
+//
+// 取所有版本里最晚的写入时间：新增或保存某个版本都算更新，
+// 与卡片上展示的是哪一个版本无关。
+func promptUpdatedTime(versions []promptFile) string {
+	best := ""
+	for _, v := range versions {
+		at := promptVersionTime(v)
+		if at > best {
+			best = at
+		}
+	}
+	return best
+}
+
+// promptVersionTime 返回一个版本的展示时间：优先它自己的写入时间。
+//
+// 老文件没有 updatedAt，退回文件 mtime —— 比 createdAt（提示词创建时间）更接近真实。
 func promptVersionTime(v promptFile) string {
-	if v.CreatedAt != "" {
-		return v.CreatedAt
+	if v.UpdatedAt != "" {
+		return v.UpdatedAt
 	}
 	if !v.ModTime.IsZero() {
 		return v.ModTime.UTC().Format(time.RFC3339)
+	}
+	if v.CreatedAt != "" {
+		return v.CreatedAt
 	}
 	return time.Now().UTC().Format(time.RFC3339)
 }
@@ -315,23 +381,38 @@ func (s *Service) ListPrompts() ([]ipc.PromptDTO, error) {
 		return nil, err
 	}
 
+	pins, err := s.promptPins()
+	if err != nil {
+		return nil, err
+	}
+
 	out := make([]ipc.PromptDTO, 0, len(files))
 	for id, versions := range files {
 		if len(versions) == 0 {
 			continue
 		}
-		latest := versions[0]
+		// versions[0] 可能是置顶的旧版本，所以「最大版本号」要单独算：
+		// 新版本号按它递增，否则置顶 v1 时新建的版本会撞号。
+		maxVersion := versions[0].Version
+		display := versions[0]
+		for _, v := range versions {
+			if v.Version > maxVersion {
+				maxVersion = v.Version
+			}
+		}
 		p := ipc.PromptDTO{
 			ID:        id,
-			Title:     latest.Title,
-			Category:  latest.Category,
-			Body:      latest.Body,
-			Tags:      latest.Tags,
-			Version:   latest.Version,
-			FilePath:  latest.FilePath,
-			CreatedAt: promptVersionTime(latest),
-			UpdatedAt: promptVersionTime(latest),
+			Title:     display.Title,
+			Category:  display.Category,
+			Body:      display.Body,
+			Tags:      display.Tags,
+			Version:   maxVersion,
+			FilePath:  display.FilePath,
+			CreatedAt: promptCreatedTime(versions),
+			UpdatedAt: promptUpdatedTime(versions),
 			Versions:  []ipc.PromptVersionDTO{},
+			Pinned:    pins[id] != "",
+			PinnedAt:  pins[id],
 		}
 		if p.Tags == nil {
 			p.Tags = []string{}
@@ -344,11 +425,26 @@ func (s *Service) ListPrompts() ([]ipc.PromptDTO, error) {
 				Body:     v.Body,
 				Tags:     nonNilTags(v.Tags),
 				At:       promptVersionTime(v),
+				Pinned:   v.Pinned,
 			})
 		}
 		out = append(out, p)
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].UpdatedAt > out[j].UpdatedAt })
+	// 置顶的排最前，多条置顶按置顶时间倒序（最后置顶的在最上面），
+	// 其余按更新时间倒序。
+	// 时间戳相同的（同一秒建的多条）再按 id 倒序，否则列表顺序会随 map 遍历变化。
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].Pinned != out[j].Pinned {
+			return out[i].Pinned
+		}
+		if out[i].Pinned && out[i].PinnedAt != out[j].PinnedAt {
+			return out[i].PinnedAt > out[j].PinnedAt
+		}
+		if out[i].UpdatedAt != out[j].UpdatedAt {
+			return out[i].UpdatedAt > out[j].UpdatedAt
+		}
+		return out[i].ID > out[j].ID
+	})
 	return out, nil
 }
 
@@ -368,7 +464,16 @@ func (s *Service) promptRoot() string {
 }
 
 // writePromptVersion 把版本写到 <promptRoot>/<category>/<id>-vN.md。
-func (s *Service) writePromptVersion(id string, version int, title, category string, tags []string, body, createdAt string) (string, string, error) {
+//
+// pinned 只在置顶或取消置顶时由 setPromptPinned 沿用，普通保存保持原值。
+func (s *Service) writePromptVersion(id string, version int, title, category string, tags []string, body, createdAt, updatedAt string) (string, string, error) {
+	return s.writePromptVersionPinned(id, version, title, category, tags, body, createdAt, updatedAt, false)
+}
+
+// writePromptVersionPinned 与 writePromptVersion 相同，额外写入置顶标记。
+//
+// createdAt 是提示词创建时间（各版本相同），updatedAt 是这个版本最后一次写入的时间。
+func (s *Service) writePromptVersionPinned(id string, version int, title, category string, tags []string, body, createdAt, updatedAt string, pinned bool) (string, string, error) {
 	root := s.promptRoot()
 	dir, err := promptCategoryDir(root, category)
 	if err != nil {
@@ -380,7 +485,8 @@ func (s *Service) writePromptVersion(id string, version int, title, category str
 	tag := fmt.Sprintf("v%d", version)
 	path := filepath.Join(dir, fmt.Sprintf("%s-%s.md", id, tag))
 	meta, err := yaml.Marshal(promptFrontmatter{
-		ID: id, Title: title, Category: category, Tags: tags, Version: version, CreatedAt: createdAt,
+		ID: id, Title: title, Category: category, Tags: tags, Version: version,
+		CreatedAt: createdAt, UpdatedAt: updatedAt, Pinned: pinned,
 	})
 	if err != nil {
 		return "", "", err
@@ -441,7 +547,8 @@ func (s *Service) CreatePrompt(req ipc.CreatePromptRequest) (ipc.PromptDTO, erro
 	if category == "" {
 		category = "未分类"
 	}
-	filePath, hash, err := s.writePromptVersion(id, 1, title, category, tags, body, now)
+	// 新建提示词：创建时间与版本写入时间都是当下。
+	filePath, hash, err := s.writePromptVersion(id, 1, title, category, tags, body, now, now)
 	if err != nil {
 		return out, ipc.Wrap(ipc.CodeIO, "写入提示词文件失败", err)
 	}
@@ -517,7 +624,8 @@ func (s *Service) UpdatePrompt(req ipc.UpdatePromptRequest) (ipc.PromptDTO, erro
 	}
 
 	next := currentVersion + 1
-	filePath, hash, err := s.writePromptVersion(req.ID, next, title, category, tags, body, createdAt)
+	// 新建版本：创建时间沿用提示词的，写入时间是当下 —— 卡片「更新时间」靠它变化。
+	filePath, hash, err := s.writePromptVersion(req.ID, next, title, category, tags, body, createdAt, now)
 	if err != nil {
 		return out, ipc.Wrap(ipc.CodeIO, "写入提示词文件失败", err)
 	}
@@ -557,8 +665,16 @@ func (s *Service) overwritePromptVersion(id string, version int, title, category
 	} else if err != nil {
 		return out, ipc.Wrap(ipc.CodeDB, "读取提示词版本失败", err)
 	}
+	// 覆盖内容不能顺带把置顶状态抹掉：置顶跟的是版本，不是内容。
+	pinned := false
+	if info, statErr := os.Stat(oldPath); statErr == nil {
+		if existing, parseErr := s.parsePromptFileCached(oldPath, info); parseErr == nil {
+			pinned = existing.Pinned
+		}
+	}
 
-	filePath, hash, err := s.writePromptVersion(id, version, title, category, tags, body, createdAt)
+	// 覆盖保存：创建时间不动，写入时间更新为当下。
+	filePath, hash, err := s.writePromptVersionPinned(id, version, title, category, tags, body, createdAt, now, pinned)
 	if err != nil {
 		return out, ipc.Wrap(ipc.CodeIO, "写入提示词文件失败", err)
 	}
@@ -589,6 +705,122 @@ func (s *Service) overwritePromptVersion(id string, version int, title, category
 		removePromptVersionFile(oldPath)
 	}
 	return s.promptByID(id)
+}
+
+// promptPinTimeLayout 是置顶时间的存储格式。
+//
+// 定宽纳秒，字符串顺序即时间顺序：列表按置顶时间倒序排，直接比较字符串即可。
+const promptPinTimeLayout = "2006-01-02T15:04:05.000000000Z"
+
+// promptPins 读取提示词卡片的置顶时间。置顶是界面状态，不写进 .md。
+func (s *Service) promptPins() (map[string]string, error) {
+	out := map[string]string{}
+	if s.conn == nil {
+		return out, nil
+	}
+	rows, err := s.conn.Query("SELECT prompt_id, created_at FROM prompt_pins")
+	if err != nil {
+		return out, ipc.Wrap(ipc.CodeDB, "读取提示词置顶失败", err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, at string
+		if err := rows.Scan(&id, &at); err != nil {
+			return out, ipc.Wrap(ipc.CodeDB, "解析提示词置顶失败", err)
+		}
+		out[id] = at
+	}
+	return out, nil
+}
+
+// PinPrompt 设置或取消提示词卡片的置顶。
+//
+// 可以多条同时置顶；置顶的卡片排在列表最前，最后置顶的在最上面。
+// 重复置顶一条已在顶部的卡片会刷新置顶时间，把它重新推到最前。
+func (s *Service) PinPrompt(req ipc.PinPromptRequest) (ipc.PromptDTO, error) {
+	s.beginOp()
+	defer s.endOp()
+	var out ipc.PromptDTO
+	if s.conn == nil {
+		return out, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
+	}
+	// 确认提示词还在磁盘上，避免给已删除的条目留悬空记录。
+	files, err := s.scanPromptFiles()
+	if err != nil {
+		return out, ipc.Wrap(ipc.CodeIO, "扫描提示词目录失败", err)
+	}
+	if len(files[req.ID]) == 0 {
+		return out, ipc.NewError(ipc.CodeNotFound, "提示词不存在")
+	}
+	if req.Pinned {
+		// 定宽纳秒：置顶时间要按字符串比较排序，RFC3339Nano 会省略末尾零，
+		// 导致 "...00Z" 排在 "...00.5Z" 之后。
+		now := time.Now().UTC().Format(promptPinTimeLayout)
+		if _, err := s.conn.Exec(`
+INSERT INTO prompt_pins (prompt_id, created_at) VALUES (?, ?)
+ON CONFLICT(prompt_id) DO UPDATE SET created_at = excluded.created_at`, req.ID, now); err != nil {
+			return out, ipc.Wrap(ipc.CodeDB, "写入提示词置顶失败", err)
+		}
+	} else if _, err := s.conn.Exec("DELETE FROM prompt_pins WHERE prompt_id = ?", req.ID); err != nil {
+		return out, ipc.Wrap(ipc.CodeDB, "取消提示词置顶失败", err)
+	}
+	return s.promptByID(req.ID)
+}
+
+// PinPromptVersion 设置或取消某个版本的置顶。
+//
+// 置顶版本是提示词卡片的默认展示内容，也排在版本列表最前面。
+// 同一提示词最多一个置顶；设置新的置顶时，旧的自动取消。
+func (s *Service) PinPromptVersion(req ipc.PinPromptVersionRequest) (ipc.PromptDTO, error) {
+	s.beginOp()
+	defer s.endOp()
+	var out ipc.PromptDTO
+	if s.conn == nil {
+		return out, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
+	}
+	version, err := parsePromptTag(req.Tag)
+	if err != nil {
+		return out, err
+	}
+	files, err := s.scanPromptFiles()
+	if err != nil {
+		return out, ipc.Wrap(ipc.CodeIO, "扫描提示词目录失败", err)
+	}
+	versions := files[req.PromptID]
+	if len(versions) == 0 {
+		return out, ipc.NewError(ipc.CodeNotFound, "提示词不存在")
+	}
+
+	var target *promptFile
+	for i := range versions {
+		if versions[i].Version == version {
+			target = &versions[i]
+			break
+		}
+	}
+	if target == nil {
+		return out, ipc.NewError(ipc.CodeNotFound, "提示词版本不存在")
+	}
+
+	// 设置置顶时先清掉其他版本的置顶；取消置顶只动目标版本。
+	for i := range versions {
+		v := &versions[i]
+		isTarget := v.Version == version
+		want := req.Pinned && isTarget
+		if v.Pinned == want {
+			continue
+		}
+		// 置顶只改标记，不算内容更新：沿用这个版本原来的写入时间。
+		// 老文件没有 updatedAt 时退回它当前展示用的时间，避免置顶顺手把时间刷成现在。
+		updatedAt := v.UpdatedAt
+		if updatedAt == "" {
+			updatedAt = promptVersionTime(*v)
+		}
+		if _, _, err := s.writePromptVersionPinned(req.PromptID, v.Version, v.Title, v.Category, v.Tags, v.Body, v.CreatedAt, updatedAt, want); err != nil {
+			return out, ipc.Wrap(ipc.CodeIO, "写入提示词文件失败", err)
+		}
+	}
+	return s.promptByID(req.PromptID)
 }
 
 // promptByID 从列表里取单条提示词，顺手把磁盘扫描结果同步给索引。
@@ -688,6 +920,10 @@ func (s *Service) DeletePrompt(id string) error {
 		}
 	}
 	rows.Close()
+	// 置顶记录是独立表，没有外键级联，随提示词一起清掉。
+	if _, err := s.conn.Exec("DELETE FROM prompt_pins WHERE prompt_id = ?", id); err != nil {
+		return ipc.Wrap(ipc.CodeDB, "清理提示词置顶失败", err)
+	}
 	if _, err := s.conn.Exec("DELETE FROM prompts WHERE id = ?", id); err != nil {
 		return ipc.Wrap(ipc.CodeDB, "删除提示词失败", err)
 	}
