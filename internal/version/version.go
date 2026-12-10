@@ -4,7 +4,7 @@ package version
 // 发布时用 -ldflags "-X xinskillvault/internal/version.AppVersion=x.y.z" 覆盖。
 var (
 	AppName    = "Xin Skill Vault"
-	AppVersion = "0.5.1"
+	AppVersion = "0.5.2"
 	AppAuthor  = "Oscar"
 	// ReleaseRepo 形如 owner/repo；为空表示当前构建没有配置更新源，不访问任何默认仓库。
 	// 发布时用 -ldflags "-X xinskillvault/internal/version.ReleaseRepo=owner/repo" 注入。

@@ -66,7 +66,7 @@ const toPromptRecord = (dto: PromptDTO): PromptRecord => {
   return {
     id: dto.id,
     title: dto.title,
-    category: dto.category || t("prompts.uncategorized"),
+    category: dto.category || UNCATEGORIZED,
     created: at(dto.createdAt),
     body: dto.body,
     tags: [...(dto.tags ?? [])],
@@ -275,11 +275,13 @@ const dirty = computed(() => {
   const v = currentVersions.value[versionIdx.value];
   const d = draft.value;
   if (!v) return Boolean(d.title.trim() || d.body.trim());
+  // 与后端一致：标题与正文按 trim 后比较。写入时两端都会 trim，
+  // 逐字符比较会让末尾多一个换行也一直显示「未保存」。
   return (
-    v.title !== d.title ||
+    v.title.trim() !== d.title.trim() ||
     (v.category || UNCATEGORIZED) !== (d.category || UNCATEGORIZED) ||
     (v.tags || []).join(",") !== parseTags(d.tags).join(",") ||
-    v.body !== d.body
+    v.body.trim() !== d.body.trim()
   );
 });
 
@@ -305,7 +307,7 @@ const openEditor = (p: PromptRecord) => {
 const openNew = () => {
   editId.value = null;
   versionIdx.value = 0;
-  draft.value = { title: "", category: t("prompts.uncategorized"), tags: "", body: "" };
+  draft.value = { title: "", category: UNCATEGORIZED, tags: "", body: "" };
   bodyPreview.value = false;
   open.value = true;
   closeArmed.value = false;
@@ -339,7 +341,7 @@ const persist = (asNew: boolean): string | null => {
     return null;
   }
   const tags = parseTags(draft.value.tags);
-  const cat = draft.value.category || t("prompts.uncategorized");
+  const cat = draft.value.category || UNCATEGORIZED;
   const at = stamp();
 
   let p = editId.value ? list.value.find((x) => x.id === editId.value) : null;
@@ -389,8 +391,19 @@ const persist = (asNew: boolean): string | null => {
   return tag;
 };
 
+/** 保存后把草稿同步成刚写入的内容，避免仍显示「未保存」。 */
+const syncDraftAfterSave = (savedId: string, preferTag?: string) => {
+  editId.value = savedId;
+  const rec = list.value.find((p) => p.id === savedId);
+  if (!rec) return;
+  const idx = preferTag ? Math.max(0, rec.versions.findIndex((v) => v.tag === preferTag)) : 0;
+  draftFromVersion(rec, idx);
+};
+
 const saveDraft = async () => {
   const wasNew = !editId.value;
+  // 覆盖保存：目标是当前选中的版本；新建时由 createPrompt 落成 v1。
+  const targetTag = currentVersions.value[versionIdx.value]?.tag || "";
   const tag = persist(false);
   if (!tag) return;
   const p = current.value;
@@ -403,12 +416,14 @@ const saveDraft = async () => {
           category: p.category,
           body: draft.value.body.trim(),
           tags: p.tags,
+          tag: targetTag,
+          newVersion: false,
           note: t("prompts.save_modifications"),
         });
     if (saved) {
       await refreshPrompts();
-      editId.value = saved.id;
-      ui.toast(t("prompts.saved_as", { tag: saved.versions?.[0]?.tag ?? tag }), "ok");
+      syncDraftAfterSave(saved.id, wasNew ? "" : targetTag);
+      ui.toast(t("prompts.saved_as", { tag: wasNew ? saved.versions?.[0]?.tag ?? tag : targetTag || tag }), "ok");
       return;
     }
   }
@@ -434,11 +449,13 @@ const saveAsNew = async () => {
           category: p.category,
           body: draft.value.body.trim(),
           tags: p.tags,
+          newVersion: true,
           note: t("prompts.new_version"),
         });
     if (saved) {
       await refreshPrompts();
-      editId.value = saved.id;
+      // 新版本排在最前，保存后直接停在它上面。
+      syncDraftAfterSave(saved.id, saved.versions?.[0]?.tag);
       ui.toast(t("prompts.saved_new_version", { tag: saved.versions?.[0]?.tag ?? tag }), "ok");
       return;
     }

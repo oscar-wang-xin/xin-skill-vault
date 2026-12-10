@@ -181,3 +181,31 @@ func TestScanAgentDirsReconcilesSkillRelations(t *testing.T) {
 		t.Fatalf("scan should remove stale agent relation: %+v", list)
 	}
 }
+
+// Agent 已装但技能目录还没建时，扫描按空目录处理，不报错。
+func TestScanAgentDirsToleratesMissingDir(t *testing.T) {
+	home := t.TempDir()
+	paths := appdir.At(home)
+	svc := NewService()
+	if err := svc.startupAt(paths); err != nil {
+		t.Fatal(err)
+	}
+	defer svc.ServiceShutdown()
+
+	agentRoot := filepath.Join(home, ".missing-agent")
+	if err := os.MkdirAll(agentRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// 只建配置根，不建 skills 子目录。
+	target := ipc.ScanTarget{ID: "demo", Name: "Demo", Path: filepath.Join(agentRoot, "skills")}
+	result, err := svc.ScanAgentDirs(ipc.ScanAgentDirsRequest{Targets: []ipc.ScanTarget{target}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(result.Errors) != 0 {
+		t.Fatalf("missing skills dir should not be an error: %+v", result.Errors)
+	}
+	if len(result.Entries) != 0 {
+		t.Fatalf("missing skills dir should yield no entries: %+v", result.Entries)
+	}
+}

@@ -365,6 +365,46 @@ export interface DeleteSkillsRequest {
 }
 
 /**
+ * DiscoveredAgentDirDTO 是本机扫描发现的一个技能目录。
+ */
+export interface DiscoveredAgentDirDTO {
+    /**
+     * Path 是技能目录的绝对路径。
+     */
+    "path": string;
+
+    /**
+     * Root 是它所属配置根，用于展示。
+     */
+    "root": string;
+
+    /**
+     * Name 是根据配置根推断的名字，可直接作为 Agent 名。
+     */
+    "name": string;
+
+    /**
+     * Count 是目录里形如技能的条目数量。
+     */
+    "count": number;
+
+    /**
+     * Sample 是前几个技能名。
+     */
+    "sample"?: string[] | null;
+
+    /**
+     * Known 表示这条目录已经在内置清单或用户配置里，不需要再加。
+     */
+    "known": boolean;
+
+    /**
+     * PresetID 是该目录命中的内置 Agent id；不在清单里时为空。
+     */
+    "presetId"?: string;
+}
+
+/**
  * DistributeRequest 把一个或多个已入库技能挂到目标目录。
  */
 export interface DistributeRequest {
@@ -1331,7 +1371,9 @@ export interface UpdateProjectRequest {
 }
 
 /**
- * UpdatePromptRequest 保存一个新版本。
+ * UpdatePromptRequest 保存提示词。
+ * 
+ * 默认覆盖 Tag 指向的版本（留空时取最新版本）；NewVersion 为 true 时才新增版本。
  */
 export interface UpdatePromptRequest {
     "id": string;
@@ -1340,4 +1382,14 @@ export interface UpdatePromptRequest {
     "body": string;
     "tags": string[] | null;
     "note": string;
+
+    /**
+     * Tag 是要覆盖的版本号，如 "v2"；留空时取最新版本。
+     */
+    "tag"?: string;
+
+    /**
+     * NewVersion 为 true 时生成新版本，否则覆盖 Tag 指向的版本。
+     */
+    "newVersion"?: boolean;
 }

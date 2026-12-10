@@ -10,12 +10,22 @@ import (
 	"strings"
 	"time"
 
+	"xinskillvault/internal/agents"
 	"xinskillvault/internal/fsx"
 	"xinskillvault/internal/ipc"
 )
 
-// DetectAgents 只读探测一组目录，供前端刷新「本机已安装」状态。
+// DetectAgents 只读探测一组 Agent 技能目录，供前端刷新「本机已安装」状态。
+//
+// 存在性按多信号判定：技能目录本身、Agent 配置根（带 skills 以外的真实内容）、
+// 清单登记的可执行文件，任一成立即算已安装。这与 GetAgentCatalog 的判定一致，
+// 只是入参是用户可编辑的路径列表，所以按路径反查清单里的命中项来取命令名。
 func (s *Service) DetectAgents(paths []string) []ipc.PathStatus {
+	byPath := make(map[string]agents.CatalogEntry, len(agents.Entries))
+	for _, entry := range agents.Entries {
+		byPath[filepath.Clean(s.paths.ExpandPath(entry.Path))] = entry
+	}
+
 	out := make([]ipc.PathStatus, 0, len(paths))
 	seen := make(map[string]bool, len(paths))
 	for _, raw := range paths {
@@ -25,13 +35,23 @@ func (s *Service) DetectAgents(paths []string) []ipc.PathStatus {
 		}
 		seen[path] = true
 		status := ipc.PathStatus{Path: raw, Resolved: path}
+
+		exists := false
 		info, err := os.Stat(path)
 		if err == nil {
-			status.Exists = true
+			exists = true
 			status.IsDir = info.IsDir()
 			// 只按目录判断；探测阶段不往用户目录写临时文件。
 			status.Writable = info.IsDir()
+		} else if entry, ok := byPath[filepath.Clean(path)]; ok {
+			// 目录不存在时再看另外两个信号，避免把「装了但还没建技能目录」判成没装。
+			probe := entry
+			probe.Path = path
+			exists = agents.Installed(probe, func(string) string { return path })
+			status.IsDir = exists
+			status.Writable = exists
 		}
+		status.Exists = exists
 		out = append(out, status)
 	}
 	return out

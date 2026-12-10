@@ -51,6 +51,12 @@ func (s *Service) ScanAgentDirs(req ipc.ScanAgentDirsRequest) (ipc.ScanAgentDirs
 		}
 		entries, err := os.ReadDir(path)
 		if err != nil {
+			// 目录还不存在是正常状态：Agent 装了、但用户还没往里分过技能。
+			// 探测按多信号判定「已安装」，技能目录可能尚未创建，这里按空目录处理。
+			if os.IsNotExist(err) {
+				scannedTargets[target.ID] = true
+				continue
+			}
 			result.Errors = append(result.Errors, ipc.ScanError{Path: path, Message: "无法读取目录"})
 			continue
 		}

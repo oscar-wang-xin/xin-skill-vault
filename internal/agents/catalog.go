@@ -43,6 +43,7 @@ var projectDirs = map[string]string{
 	"qodo":          ".qodo",
 	"junie":         ".junie",
 	"magpie":        ".magpie",
+	"hermes":        ".hermes",
 	"jetbrains-ai":  ".jb-ai",
 	"neovim":        ".config/nvim",
 	"mistral":       ".mistral",

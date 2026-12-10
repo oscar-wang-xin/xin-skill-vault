@@ -55,6 +55,8 @@ const ROWS: Row[] = [
   ["codeium", "Codeium (legacy)", "~/.codeium/skills", "windsurf", "CD"],
   // 国内常见 / 中文社区的 Agent 与编辑器
   ["magpie", "Magpie", "~/.config/magpie/library", "magpie", "MG"],
+  ["pi", "pi", "~/.pi/agent/skills", "π", "PI"],
+  ["hermes", "Hermes Agent", "~/.hermes/skills", "🪽", "HM"],
   ["t3code", "T3 Code", "~/.t3code/skills", "t3code", "T3"],
   ["orca", "Orca", "~/.orca/skills", "🐋", "OR"],
   ["lingma", "通义灵码 Lingma", "~/.lingma/skills", "alibaba", "LM"],

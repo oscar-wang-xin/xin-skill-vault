@@ -2007,6 +2007,41 @@ html[data-neumorph="off"] .overlay { background: rgba(20, 22, 27, .28); backdrop
 .inspector .note-box { border: 1px solid var(--border); background: var(--panel-2); box-shadow: none; }
 .inspector .file-viewer { box-shadow: none; }
 
+/* ---------- agent discovery panel ---------- */
+/* 扫描发现的清单外技能目录：卡片列表，每行可单独添加。 */
+.ag-discovered {
+  margin: 0 20px 14px; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  background: var(--panel); box-shadow: var(--shadow-sm);
+}
+.ag-discovered-head {
+  display: flex; align-items: flex-start; gap: 12px;
+  justify-content: space-between; flex-wrap: wrap;
+}
+.ag-discovered-head p {
+  margin: 4px 0 0; color: var(--muted); font-size: 11.5px; line-height: 1.5;
+}
+.ag-discovered-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.ag-discovered-list {
+  list-style: none; margin: 10px 0 0; padding: 0;
+  display: flex; flex-direction: column; gap: 6px;
+  max-height: 240px; overflow: auto;
+}
+.ag-discovered-list li {
+  display: flex; align-items: center; gap: 10px;
+  padding: 7px 10px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg-soft, rgba(0, 0, 0, 0.02));
+}
+.ag-discovered-main {
+  display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; flex-wrap: wrap;
+}
+.ag-discovered-name { font-weight: 600; font-size: 12.5px; }
+.ag-discovered-path {
+  min-width: 0; font-size: 10.5px; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ag-discovered-list .btn { flex-shrink: 0; }
+
 /* ---------- agent two-column layout ---------- */
 .agent-layout {
   display: grid; grid-template-columns: 248px minmax(0, 1fr);

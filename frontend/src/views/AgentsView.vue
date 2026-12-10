@@ -16,7 +16,7 @@ import ViewHead from "@/components/ViewHead.vue";
 import ViewSkeleton from "@/components/ViewSkeleton.vue";
 import SkillDrawer from "@/components/SkillDrawer.vue";
 import type { Agent, Skill } from "@/lib/types";
-import type { AgentDirEntry } from "@/services/vault";
+import type { AgentDirEntry, DiscoveredAgentDirDTO } from "@/services/vault";
 import { entryAgent, entryDisabled, entrySize, importNeedsUpdate, useAgentEntryList } from "@/lib/agent-entry-list";
 import { folderName } from "@/lib/library-filters";
 import { skillName } from "@/lib/skill-view";
@@ -32,7 +32,7 @@ import {
 } from "@/lib/batch-progress";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
-import { listDistributionModes, openAgentDir, setDistributionMode, serviceErrorText } from "@/services/vault";
+import { discoverAgentDirs, listDistributionModes, openAgentDir, setDistributionMode, serviceErrorText } from "@/services/vault";
 
 /**
  * Agent 页：左侧是 Agent 目录，右侧是这个目录里安装的技能。
@@ -791,15 +791,26 @@ const submitAgent = async () => {
   closeModal();
 };
 
-/** 扫描本机：找清单里还没纳管的 Agent 目录 */
+/** 扫描本机：刷新已装状态，并找出清单外、还没纳管的技能目录 */
 const scanning = ref(false);
+/** 扫描发现、可一键添加的目录；为空时不弹窗。 */
+const discovered = ref<DiscoveredAgentDirDTO[]>([]);
 const scanHost = async () => {
   if (scanning.value) return;
   scanning.value = true;
   await vault.refreshAgentDetection();
   await vault.scanAgentDirs();
+  // 主动发现：从磁盘找所有技能目录，能捞出清单里没收录的 Agent。
+  const found = (await discoverAgentDirs()) ?? [];
+  discovered.value = found.filter((dir) => !dir.known);
   scanning.value = false;
+
   const detected = vault.agents.filter((a) => a.detected && a.id !== INTERNAL_AGENT_ID);
+  if (discovered.value.length) {
+    // 有未知目录时优先让用户确认，添加后再进入 Agent。
+    ui.toast(t("agents.discovered_dirs", { count: discovered.value.length }), "info");
+    return;
+  }
   if (!detected.length) {
     ui.toast(t("agents.the_scan_is_completed_and_no_available_agent_directory_is_detect"), "info");
     return;
@@ -809,6 +820,36 @@ const scanHost = async () => {
   checked.value = [];
   const names = detected.slice(0, 3).map((a) => a.name).join("、");
   ui.toast(t("agents.scan_detected", { count: detected.length, names, more: detected.length > 3 ? t("agents.more_suffix") : "" }), "ok");
+};
+
+/** 把扫描发现的目录加进 Agent 配置。 */
+const addDiscovered = async (dir: DiscoveredAgentDirDTO) => {
+  const id = dir.presetId || `agent-${Date.now().toString(36)}`;
+  const short = dir.name.replace(/[^A-Za-z0-9]/g, "").slice(0, 2).toUpperCase() || "AG";
+  vault.upsertAgentDir({
+    id,
+    name: dir.name,
+    short,
+    color: NEW_COLORS[vault.agentDirs.length % NEW_COLORS.length],
+    path: dir.path,
+    enabled: true,
+    detected: true,
+    kind: dir.presetId ? "system" : "user",
+  });
+  discovered.value = discovered.value.filter((item) => item.path !== dir.path);
+  await vault.refreshAgentDetection();
+  agentId.value = id;
+  rememberAgent(id);
+  checked.value = [];
+  ui.toast(t("agents.added_agent", { name: dir.name, path: dir.path }), "ok");
+};
+
+/** 一次性添加扫描出的全部目录。 */
+const addAllDiscovered = async () => {
+  const batch = [...discovered.value];
+  for (const dir of batch) {
+    await addDiscovered(dir);
+  }
 };
 
 /** 还没进这个 Agent 的技能 */
@@ -964,6 +1005,29 @@ onBeforeUnmount(() => {
         <AppIcon name="plus" :size="12" /> {{ $t("agents.add_agent") }}
       </button>
     </EmptyState>
+
+    <div v-if="discovered.length" class="ag-discovered">
+      <div class="ag-discovered-head">
+        <div>
+          <strong>{{ $t("agents.discovered_title") }}</strong>
+          <p>{{ $t("agents.discovered_sub") }}</p>
+        </div>
+        <div class="ag-discovered-actions">
+          <button class="btn sm" type="button" @click="discovered = []">{{ $t("agents.discovered_ignore") }}</button>
+          <button class="btn sm primary" type="button" @click="addAllDiscovered">{{ $t("agents.discovered_add_all") }}</button>
+        </div>
+      </div>
+      <ul class="ag-discovered-list">
+        <li v-for="dir in discovered" :key="dir.path">
+          <div class="ag-discovered-main">
+            <span class="ag-discovered-name">{{ dir.name }}</span>
+            <span class="badge">{{ $t("agents.discovered_count", { count: dir.count }) }}</span>
+            <span class="ag-discovered-path mono">{{ dir.path }}</span>
+          </div>
+          <button class="btn sm" type="button" @click="addDiscovered(dir)">{{ $t("agents.discovered_add") }}</button>
+        </li>
+      </ul>
+    </div>
 
     <div v-else class="agent-body">
       <div class="agent-layout" :style="{ '--agent-side-w': `${sideW}px` }">

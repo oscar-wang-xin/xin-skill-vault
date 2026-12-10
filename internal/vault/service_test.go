@@ -877,7 +877,7 @@ func TestPromptCRUD(t *testing.T) {
 	if data, err := os.ReadFile(promptFile); err != nil || !strings.Contains(string(data), "title: Demo Prompt") {
 		t.Fatalf("prompt file missing: %v", err)
 	}
-	updated, err := svc.UpdatePrompt(ipc.UpdatePromptRequest{ID: created.ID, Title: "Demo Prompt", Category: "写作", Body: "body v2", Tags: []string{"a", "b"}, Note: "改稿"})
+	updated, err := svc.UpdatePrompt(ipc.UpdatePromptRequest{ID: created.ID, Title: "Demo Prompt", Category: "写作", Body: "body v2", Tags: []string{"a", "b"}, Note: "改稿", NewVersion: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -912,7 +912,7 @@ func TestDeletePromptVersion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	updated, err := svc.UpdatePrompt(ipc.UpdatePromptRequest{ID: created.ID, Title: "P", Category: "写作", Body: "v2"})
+	updated, err := svc.UpdatePrompt(ipc.UpdatePromptRequest{ID: created.ID, Title: "P", Category: "写作", Body: "v2", NewVersion: true})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -11,6 +11,7 @@ import { t } from "@/i18n";
 import type {
   AgentCatalogDTO,
   AgentDirStateDTO,
+  DiscoveredAgentDirDTO,
   AuditDTO,
   AgentSkillRequest,
   AgentSkillResult,
@@ -123,7 +124,7 @@ export function serviceErrorText(fallback: string): string {
 
 export type { AgentDirEntry, MarketDetailDTO, MarketUpdateDTO, AgentSkillRequest, AgentSkillResult, AgentSkillToggleRequest, AgentSkillDeleteRequest, AgentSkillDeleteResult, AgentSkillRepairLinkRequest, AgentSkillLinkRequest, AgentSkillUnlinkRequest, CompareSkillRequest, CompareSkillResult, ExportResult, ExportSkillsRequest, ImportProjectSkillRequest, ProjectSkillDiffDTO, ProjectSkillDiffRequest, PurgeTrashResult, RestoreResult, RestoreSkillVersionRequest, SaveSkillContentRequest, SaveSkillNoteRequest, ScanAgentDirsRequest, ScanAgentDirsResult, SkillContent, SkillNote, SkillVersion, TrashItemDTO, TrashStats } from "../../bindings/xinskillvault/internal/ipc/models.js";
 
-export type { AgentCatalogDTO, AgentDirDTO, AgentDirStateDTO, AgentFinding, AuditDTO, TagColorDTO, SetTagColorRequest, SetSkillEnabledRequest, SetSkillTagsRequest, SetSkillFavoriteRequest, SiteSkillInstallRequest, SkillsShInstallRequest, SkillGroupDTO, SkillGroupRequest } from "../../bindings/xinskillvault/internal/ipc/models.js";
+export type { AgentCatalogDTO, AgentDirDTO, DiscoveredAgentDirDTO, AgentDirStateDTO, AgentFinding, AuditDTO, TagColorDTO, SetTagColorRequest, SetSkillEnabledRequest, SetSkillTagsRequest, SetSkillFavoriteRequest, SiteSkillInstallRequest, SkillsShInstallRequest, SkillGroupDTO, SkillGroupRequest } from "../../bindings/xinskillvault/internal/ipc/models.js";
 export type { RecommendFeedDTO, RecommendSkillDTO } from "../../bindings/xinskillvault/internal/ipc/models.js";
 export type { DownloadUpdateRequest, DownloadedUpdate, AppConfigDTO, DeleteSkillsRequest, DistributeRequest, DistributeResult, DistributionModeDTO, SetSkillsEnabledRequest, SetDistributionModeRequest, InstallArchiveRequest, InstallResult, InstallURLRequest, ListSkillsRequest, MarketItemDTO, MarketListRequest, MarketListResult, MarketSourceDTO, ProjectDistributeRequest, ProjectDTO, ProjectRemoveRequest, ProjectSkillDTO, PromptCategoryDTO, PromptCategoryRequest, PromptDTO, PromptTipDTO, PromptTipFeedDTO, AddPromptTipRequest, PathStatus, PingResponse, CreateProjectRequest, CreatePromptRequest, DeletePromptVersionRequest, RemoveDistributionRequest, RemoveDistributionResult, ScanResult, SkillDTO, UninstallResult, UpdateInfo, UpdateProjectRequest, UpdatePromptRequest };
 
@@ -857,6 +858,11 @@ export async function setSkillFavorite(req: SetSkillFavoriteRequest): Promise<bo
 
 export async function getAgentCatalog(): Promise<AgentCatalogDTO[] | null> {
   try { return await VaultService.GetAgentCatalog(); } catch (error) { capture(error); return null; }
+}
+
+/** 扫描本机，找出所有像技能目录的路径（含清单外的）。 */
+export async function discoverAgentDirs(): Promise<DiscoveredAgentDirDTO[] | null> {
+  try { return await VaultService.DiscoverAgentDirs(); } catch (error) { capture(error); return null; }
 }
 
 export async function listTagColors(): Promise<TagColorDTO[] | null> {

@@ -507,7 +507,9 @@ type AddPromptTipRequest struct {
 	SourceTipID string `json:"sourceTipId"`
 }
 
-// UpdatePromptRequest 保存一个新版本。
+// UpdatePromptRequest 保存提示词。
+//
+// 默认覆盖 Tag 指向的版本（留空时取最新版本）；NewVersion 为 true 时才新增版本。
 type UpdatePromptRequest struct {
 	ID       string   `json:"id"`
 	Title    string   `json:"title"`
@@ -515,6 +517,10 @@ type UpdatePromptRequest struct {
 	Body     string   `json:"body"`
 	Tags     []string `json:"tags"`
 	Note     string   `json:"note"`
+	// Tag 是要覆盖的版本号，如 "v2"；留空时取最新版本。
+	Tag string `json:"tag,omitempty"`
+	// NewVersion 为 true 时生成新版本，否则覆盖 Tag 指向的版本。
+	NewVersion bool `json:"newVersion,omitempty"`
 }
 
 // TrashStats 描述回收站当前占用。

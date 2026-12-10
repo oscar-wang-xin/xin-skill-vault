@@ -153,9 +153,9 @@ func TestPromptEditAfterExternalChangeKeepsWorking(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// 应用里再存一版
+	// 应用里再存一版（显式新增，外部改动留在 v1）
 	updated, err := svc.UpdatePrompt(ipc.UpdatePromptRequest{
-		ID: created.ID, Title: "标题", Category: "写作", Body: "应用里改的",
+		ID: created.ID, Title: "标题", Category: "写作", Body: "应用里改的", NewVersion: true,
 	})
 	if err != nil {
 		t.Fatal(err)

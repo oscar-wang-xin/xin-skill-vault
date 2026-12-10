@@ -28,6 +28,7 @@ export type {
     CreatePromptRequest,
     DeletePromptVersionRequest,
     DeleteSkillsRequest,
+    DiscoveredAgentDirDTO,
     DistributeRequest,
     DistributeResult,
     DistributeTarget,

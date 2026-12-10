@@ -195,10 +195,25 @@ export function DeleteSkills(req: ipc$0.DeleteSkillsRequest): $CancellablePromis
 }
 
 /**
- * DetectAgents 只读探测一组目录，供前端刷新「本机已安装」状态。
+ * DetectAgents 只读探测一组 Agent 技能目录，供前端刷新「本机已安装」状态。
+ * 
+ * 存在性按多信号判定：技能目录本身、Agent 配置根（带 skills 以外的真实内容）、
+ * 清单登记的可执行文件，任一成立即算已安装。这与 GetAgentCatalog 的判定一致，
+ * 只是入参是用户可编辑的路径列表，所以按路径反查清单里的命中项来取命令名。
  */
 export function DetectAgents(paths: string[] | null): $CancellablePromise<ipc$0.PathStatus[] | null> {
     return $Call.ByID(1572082602, paths);
+}
+
+/**
+ * DiscoverAgentDirs 扫描本机，找出所有像技能目录的路径。
+ * 
+ * 与 GetAgentCatalog 的区别：那边只按内置清单逐项判定「装没装」，
+ * 这里反过来从磁盘找，能发现清单里没收录的 Agent。结果标注 Known，
+ * 前端只展示 Known=false 的部分作为「可添加」。
+ */
+export function DiscoverAgentDirs(): $CancellablePromise<ipc$0.DiscoveredAgentDirDTO[] | null> {
+    return $Call.ByID(3416450393);
 }
 
 /**
@@ -261,6 +276,9 @@ export function ExportSkills(req: ipc$0.ExportSkillsRequest): $CancellablePromis
 
 /**
  * GetAgentCatalog 返回 Go 侧的 Agent 单一清单，并按本机目录计算 detected。
+ * 
+ * 判定按多信号进行（见 agents.Installed）：技能目录、Agent 配置根、可执行文件，
+ * 任一成立即视为已安装。只认技能目录会把「装了但还没分发过技能」的 Agent 漏掉。
  */
 export function GetAgentCatalog(): $CancellablePromise<ipc$0.AgentCatalogDTO[] | null> {
     return $Call.ByID(1018668469);

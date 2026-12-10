@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -494,13 +495,28 @@ func (s *Service) UpdatePrompt(req ipc.UpdatePromptRequest) (ipc.PromptDTO, erro
 	if category == "" {
 		category = "未分类"
 	}
-	next := currentVersion + 1
-	now := time.Now().UTC().Format(time.RFC3339)
 	tags := req.Tags
 	if tags == nil {
 		tags = []string{}
 	}
 	tagJSON, _ := json.Marshal(tags)
+	now := time.Now().UTC().Format(time.RFC3339)
+
+	// 默认原地保存：覆盖 Tag 指向的版本，标题/分类/正文/标签都写进同一个文件。
+	// 只有显式要求新版本时才递增版本号，避免每次保存都堆出一个新版本。
+	if !req.NewVersion {
+		version := currentVersion
+		if tag := strings.TrimSpace(req.Tag); tag != "" {
+			parsed, err := parsePromptTag(tag)
+			if err != nil {
+				return out, err
+			}
+			version = parsed
+		}
+		return s.overwritePromptVersion(req.ID, version, title, category, tags, body, createdAt, string(tagJSON), now)
+	}
+
+	next := currentVersion + 1
 	filePath, hash, err := s.writePromptVersion(req.ID, next, title, category, tags, body, createdAt)
 	if err != nil {
 		return out, ipc.Wrap(ipc.CodeIO, "写入提示词文件失败", err)
@@ -525,16 +541,81 @@ VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?)`, fmt.Sprintf("%s-v%d", req.ID, next), re
 		removePromptVersionFile(filePath)
 		return out, ipc.Wrap(ipc.CodeDB, "提交提示词更新失败", err)
 	}
+	return s.promptByID(req.ID)
+}
+
+// overwritePromptVersion 原地重写一个已存在的版本，不新增版本记录。
+//
+// 文件是唯一数据源，所以先写文件再改索引；分类变化时旧文件要删掉，
+// 否则同一个版本会在两个分类目录里各留一份。
+func (s *Service) overwritePromptVersion(id string, version int, title, category string, tags []string, body, createdAt, tagJSON, now string) (ipc.PromptDTO, error) {
+	var out ipc.PromptDTO
+	var oldPath string
+	tag := fmt.Sprintf("v%d", version)
+	if err := s.conn.QueryRow("SELECT COALESCE(file_path,'') FROM prompt_versions WHERE prompt_id = ? AND tag = ?", id, tag).Scan(&oldPath); errors.Is(err, sql.ErrNoRows) {
+		return out, ipc.NewError(ipc.CodeNotFound, "提示词版本不存在")
+	} else if err != nil {
+		return out, ipc.Wrap(ipc.CodeDB, "读取提示词版本失败", err)
+	}
+
+	filePath, hash, err := s.writePromptVersion(id, version, title, category, tags, body, createdAt)
+	if err != nil {
+		return out, ipc.Wrap(ipc.CodeIO, "写入提示词文件失败", err)
+	}
+
+	tx, err := s.conn.Begin()
+	if err != nil {
+		removePromptVersionFile(filePath)
+		return out, ipc.Wrap(ipc.CodeDB, "开始提示词事务失败", err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`UPDATE prompt_versions SET title = ?, category = ?, tags = ?, file_path = ?, hash = ? WHERE prompt_id = ? AND tag = ?`,
+		title, category, tagJSON, filePath, hash, id, tag); err != nil {
+		removePromptVersionFile(filePath)
+		return out, ipc.Wrap(ipc.CodeDB, "更新提示词版本失败", err)
+	}
+	// 当前版本是最新版本时，提示词本身的信息也要跟着走。
+	if _, err := tx.Exec("UPDATE prompts SET title = ?, category = ?, tags = ?, file_path = ?, current_hash = ?, updated_at = ? WHERE id = ? AND version = ?",
+		title, category, tagJSON, filePath, hash, now, id, version); err != nil {
+		removePromptVersionFile(filePath)
+		return out, ipc.Wrap(ipc.CodeDB, "更新提示词失败", err)
+	}
+	if err := tx.Commit(); err != nil {
+		removePromptVersionFile(filePath)
+		return out, ipc.Wrap(ipc.CodeDB, "提交提示词更新失败", err)
+	}
+	// 分类变了，旧路径的文件不再属于这个版本。
+	if strings.TrimSpace(oldPath) != "" && filepath.Clean(oldPath) != filepath.Clean(filePath) {
+		removePromptVersionFile(oldPath)
+	}
+	return s.promptByID(id)
+}
+
+// promptByID 从列表里取单条提示词，顺手把磁盘扫描结果同步给索引。
+func (s *Service) promptByID(id string) (ipc.PromptDTO, error) {
 	list, err := s.ListPrompts()
 	if err != nil {
-		return out, err
+		return ipc.PromptDTO{}, err
 	}
 	for _, p := range list {
-		if p.ID == req.ID {
+		if p.ID == id {
 			return p, nil
 		}
 	}
-	return out, nil
+	return ipc.PromptDTO{}, nil
+}
+
+// parsePromptTag 把 "v3" 解析成 3。
+func parsePromptTag(tag string) (int, error) {
+	trimmed := strings.TrimSpace(tag)
+	if !strings.HasPrefix(trimmed, "v") {
+		return 0, ipc.NewError(ipc.CodeInvalidArg, "版本号格式不正确")
+	}
+	version, err := strconv.Atoi(strings.TrimPrefix(trimmed, "v"))
+	if err != nil || version <= 0 {
+		return 0, ipc.NewError(ipc.CodeInvalidArg, "版本号格式不正确")
+	}
+	return version, nil
 }
 
 // DeletePromptVersion 删掉一个历史版本；当前版本不能删，删了就没数据源了。
