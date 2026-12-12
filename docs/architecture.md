@@ -64,10 +64,21 @@ requires: [xin-helper, xin-formatter]
 | `snapshots/` | 技能版本快照 |
 | `vault.lock` | 单实例写锁 |
 
+### 便携模式
+
+程序目录存在 `portable.txt` 时，`appdir.Portable` 把全部数据放到 `<程序目录>/data`，
+目录扁平、不带 `~/.xin` 前缀：`config.json`、`vault.db`、`logs/`、`trash/`、`snapshots/`、`cache/`，
+技能库是 `data/skills`，提示词是 `data/prompts`。整个文件夹拷走即可换机使用。
+
+用标记文件而不是自动判断：开发时可执行文件在临时目录，自动判断会误判成便携模式。
+
+便携布局下技能库与提示词都落在应用数据目录内，路径守卫对**默认目录**单独放行，
+其余落在 `data/` 里的路径仍按重叠规则拒绝。
+
 ## 启动与关闭
 
 1. Wails 调用 `ServiceStartup`。
-2. `appdir.Resolve` 解析固定目录。
+2. `appdir.Resolve` 解析固定目录；程序目录有 `portable.txt` 时改走 `appdir.Portable`。
 3. 获取 `vault.lock`，阻止两个进程同时写应用数据。
 4. 读取 `config.json`；配置损坏时回退默认值并记录日志。
 5. 打开 SQLite 并执行迁移。

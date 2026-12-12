@@ -1,9 +1,13 @@
 <script setup lang="ts">
 
-import { inject } from "vue";
+import { inject, ref } from "vue";
 import type { SettingsContext } from "./context";
 import AppIcon from "@/components/AppIcon.vue";
-const { APP_META, brand, releaseURL, updateNote, hasUpdateSource, checking, updateInfo, downloading, downloaded, checkUpdate, downloadUpdate, runDownloadedUpdate, openGiteeMirror, openDonate } = inject<SettingsContext>("settingsCtx")!;
+import HelpModal from "@/components/HelpModal.vue";
+const { APP_META, brand, releaseURL, updateNote, hasUpdateSource, checking, updateInfo, downloading, downloaded, checkUpdate, downloadUpdate, runDownloadedUpdate, openGiteeMirror, openDonate } = inject<SettingsContext>("settingsCtx")!
+
+/** 使用帮助面板开关（只有这个页面用，不必进 SettingsContext）。 */
+const helpOpen = ref(false);;
 </script>
 
 <template>
@@ -30,6 +34,9 @@ const { APP_META, brand, releaseURL, updateNote, hasUpdateSource, checking, upda
                 <a v-if="releaseURL" class="btn sm about-link" :href="releaseURL" target="_blank" rel="noreferrer" :data-tip="$t('settings.view_version_history_and_update_notes')">
                   <AppIcon name="external" :size="13" /> {{ $t("settings.update_log") }}
                 </a>
+                <button class="btn sm" type="button" :data-tip="$t('help.open_tip')" @click="helpOpen = true">
+                  <AppIcon name="file" :size="13" /> {{ $t("help.open") }}
+                </button>
               </div>
             </div>
             <div class="set-row">
@@ -79,4 +86,5 @@ const { APP_META, brand, releaseURL, updateNote, hasUpdateSource, checking, upda
             </div>
           </div>
         
+  <HelpModal :open="helpOpen" @close="helpOpen = false" />
 </template>

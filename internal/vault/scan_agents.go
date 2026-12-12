@@ -2,6 +2,7 @@ package vault
 
 import (
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -32,6 +33,14 @@ func (s *Service) ScanAgentDirs(req ipc.ScanAgentDirsRequest) (ipc.ScanAgentDirs
 	done := trackOp("agent scan")
 	defer func() {
 		done("agents", len(req.Targets), "scanned", result.Scanned, "errors", len(result.Errors))
+		// 只报数量时无法定位是哪个目录出错，逐条记下路径（最多 10 条）。
+		for i, item := range result.Errors {
+			if i >= 10 {
+				slog.Warn("agent scan error", "more", len(result.Errors)-10)
+				break
+			}
+			slog.Warn("agent scan error", "path", item.Path, "error", item.Message)
+		}
 	}()
 	scannedTargets := make(map[string]bool)
 	scanPaths := make([]string, 0, len(req.Targets))

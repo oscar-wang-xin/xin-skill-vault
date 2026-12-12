@@ -45,6 +45,7 @@ import {
   type SetSkillTagsRequest,
   type AgentDirEntry,
   type SkillDTO,
+  type ScanError,
 } from "@/services/vault";
 
 import { contentActions } from "@/stores/vault-content";
@@ -82,6 +83,8 @@ export const useVault = defineStore("vault", {
     findings: [] as AgentFinding[],
     agentEntries: [] as AgentDirEntry[],
     agentEntriesLoaded: false,
+    /** 上次目录扫描里读不了的路径与原因 */
+    agentScanErrors: [] as ScanError[],
     audit: [] as AuditDTO[],
     /** 后端已提供 Agent 目录状态；避免刷新时用示例覆盖 */
     agentDirsBackendLoaded: false,

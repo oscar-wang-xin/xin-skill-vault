@@ -36,7 +36,8 @@ func configDTO(c config.Config) ipc.AppConfigDTO {
 		DistributeMode: c.DistributeMode, ConflictBehavior: c.ConflictBehavior,
 		DriftBehavior: c.DriftBehavior, IgnoreRules: c.IgnoreRules, BatchAbort: c.BatchAbort,
 		MarketAutoRefresh: c.MarketAutoRefresh, MarketRefreshMinutes: c.MarketRefreshMinutes,
-		BackupDir: c.BackupDir, BackupKeep: c.BackupKeep, LogRetentionDays: c.LogRetentionDays,
+		BackupDir: c.BackupDir, BackupKeep: c.BackupKeep, AutoBackupDaily: c.AutoBackupDaily,
+		LogRetentionDays:   c.LogRetentionDays,
 		TrashRetentionDays: c.TrashRetentionDays,
 		AgentImportMode:    c.AgentImportMode, DialogMode: c.DialogMode,
 		RecommendURL: c.RecommendURL, PromptTipsURL: c.PromptTipsURL,
@@ -126,6 +127,7 @@ func (s *Service) SaveConfig(req ipc.AppConfigDTO) (ipc.AppConfigDTO, error) {
 		cfg.MarketAutoRefresh = req.MarketAutoRefresh
 	}
 	cfg.BackupDir = strings.TrimSpace(req.BackupDir)
+	cfg.AutoBackupDaily = req.AutoBackupDaily
 	if req.BackupKeep >= 1 && req.BackupKeep <= 100 {
 		cfg.BackupKeep = req.BackupKeep
 	}

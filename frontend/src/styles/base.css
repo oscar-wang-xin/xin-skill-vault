@@ -1211,6 +1211,13 @@ select.input { cursor: pointer; appearance: none; padding-right: 26px;
   font-size: 11.5px; color: var(--text-3); line-height: 1.6; min-height: 52px;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
+/* 搜索命中片段：替换正文位置，前置一个小标签说明命中在哪。 */
+.pc-body.pc-hit { color: var(--text-2); }
+.pc-hit-where {
+  display: inline-block; margin-right: 5px; padding: 0 4px;
+  font-size: 9.5px; line-height: 1.6; vertical-align: 1px;
+  border-radius: 4px; background: var(--accent-soft); color: var(--accent);
+}
 .pc-foot {
   display: flex; align-items: center; gap: 5px; margin-top: auto;
   padding-top: 8px; border-top: 1px solid var(--border-soft);

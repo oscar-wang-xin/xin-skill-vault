@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Xin Skill Vault 使用帮助 · v0.5.6</title>
+<meta name="description" content="Xin Skill Vault 的完整使用说明：安装、技能库、市场、分发、提示词、设置与备份。">
+<style>
+  :root {
+    --bg: #f7f8fa;
+    --panel: #ffffff;
+    --text: #1a1d21;
+    --text-2: #3f4650;
+    --text-3: #6b7280;
+    --border: #e3e6ea;
+    --accent: #2563eb;
+    --accent-soft: #eaf0fe;
+    --code-bg: #f1f3f6;
+    --mark: #fff3c4;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .04), 0 8px 24px rgba(16, 24, 40, .06);
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14161a;
+      --panel: #1b1e23;
+      --text: #e8eaed;
+      --text-2: #c3c8d0;
+      --text-3: #8f96a3;
+      --border: #2a2f36;
+      --accent: #6ea8fe;
+      --accent-soft: #1e2a3d;
+      --code-bg: #22262c;
+      --mark: #4a3f14;
+      --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .35);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.75 var(--font);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  header.top {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 24px;
+    background: color-mix(in srgb, var(--panel) 88%, transparent);
+    backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+  .brand { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .brand svg { flex: none; color: var(--accent); }
+  .brand b { font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
+  .ver {
+    padding: 1px 7px; border-radius: 999px; font-size: 11px;
+    background: var(--accent-soft); color: var(--accent); font-family: var(--mono);
+  }
+  .spacer { flex: 1; }
+  .search {
+    display: flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--panel);
+  }
+  .search input {
+    border: 0; outline: 0; background: transparent; color: var(--text);
+    font: 13px var(--font); width: 180px;
+  }
+  .search input::placeholder { color: var(--text-3); }
+  @media (max-width: 720px) { .search { display: none; } }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 236px minmax(0, 1fr);
+    gap: 28px;
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+
+  aside.toc {
+    position: sticky;
+    top: 76px;
+    align-self: start;
+    max-height: calc(100vh - 100px);
+    overflow: auto;
+    padding-right: 8px;
+  }
+  .toc-title {
+    font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
+    color: var(--text-3); margin: 0 0 8px 10px;
+  }
+  .toc-item {
+    display: block;
+    padding: 5px 10px;
+    border-left: 2px solid transparent;
+    border-radius: 0 6px 6px 0;
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-3);
+    text-decoration: none;
+    transition: color .12s, background .12s, border-color .12s;
+  }
+  .toc-item:hover { color: var(--accent); background: var(--accent-soft); }
+  .toc-item.active { color: var(--accent); border-left-color: var(--accent); background: var(--accent-soft); font-weight: 500; }
+
+  main {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+    padding: 30px 34px 44px;
+    min-width: 0;
+  }
+
+  main h1 { font-size: 26px; line-height: 1.35; margin: 0 0 18px; letter-spacing: -.02em; }
+  main h2 {
+    font-size: 19px; line-height: 1.4; margin: 40px 0 12px; padding-top: 6px;
+    border-top: 1px solid var(--border);
+    scroll-margin-top: 84px;
+  }
+  main h2:first-of-type { border-top: 0; margin-top: 24px; }
+  main h3 { font-size: 15.5px; margin: 26px 0 8px; }
+  main p { margin: 10px 0; color: var(--text-2); }
+  main strong { color: var(--text); font-weight: 600; }
+  main a { color: var(--accent); text-decoration: none; }
+  main a:hover { text-decoration: underline; }
+
+  main ul, main ol { padding-left: 22px; margin: 8px 0 14px; color: var(--text-2); }
+  main li { margin: 3px 0; }
+  main li > ul, main li > ol { margin: 3px 0; }
+
+  main blockquote {
+    margin: 14px 0;
+    padding: 10px 14px;
+    border-left: 3px solid var(--accent);
+    background: var(--accent-soft);
+    border-radius: 0 8px 8px 0;
+  }
+  main blockquote p { margin: 0; color: var(--text); }
+
+  main code {
+    font-family: var(--mono);
+    font-size: 12.5px;
+    padding: 1px 5px;
+    border-radius: 5px;
+    background: var(--code-bg);
+    color: var(--text);
+  }
+  main pre {
+    margin: 12px 0 16px;
+    padding: 14px 16px;
+    border-radius: 10px;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    overflow: auto;
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  main pre code { padding: 0; background: none; font-size: inherit; }
+
+  main table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 12px 0 18px;
+    font-size: 13.5px;
+    display: block;
+    overflow-x: auto;
+  }
+  main th, main td {
+    border: 1px solid var(--border);
+    padding: 8px 12px;
+    text-align: left;
+    vertical-align: top;
+  }
+  main th { background: var(--code-bg); font-weight: 600; white-space: nowrap; }
+  main tbody tr:nth-child(even) { background: color-mix(in srgb, var(--code-bg) 45%, transparent); }
+
+  main hr { border: 0; border-top: 1px solid var(--border); margin: 32px 0; }
+
+  mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1px; }
+
+  footer.page-foot {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 0 24px 40px;
+    color: var(--text-3);
+    font-size: 12.5px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+  }
+  footer.page-foot a { color: var(--accent); text-decoration: none; }
+  footer.page-foot a:hover { text-decoration: underline; }
+
+  @media (max-width: 860px) {
+    .layout { grid-template-columns: minmax(0, 1fr); padding: 16px; gap: 16px; }
+    aside.toc { display: none; }
+    main { padding: 22px 18px 34px; border-radius: 12px; }
+    main h1 { font-size: 22px; }
+    main h2 { font-size: 17px; }
+  }
+
+  @media print {
+    header.top, aside.toc, footer.page-foot { display: none !important; }
+    body { background: #fff; }
+    .layout { display: block; max-width: none; padding: 0; }
+    main { border: 0; box-shadow: none; padding: 0; }
+    main h2 { break-after: avoid; }
+    main table, main pre, main blockquote { break-inside: avoid; }
+    a { color: #000; text-decoration: none; }
+  }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M5 3h9l5 5v13H5Z"/><path d="M14 3v5h5"/>
+    </svg>
+    <b>Xin Skill Vault 使用帮助</b>
+    <span class="ver">v0.5.6</span>
+  </div>
+  <span class="spacer"></span>
+  <label class="search">
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="7"/><path d="m16.5 16.5 4.5 4.5"/>
+    </svg>
+    <input id="q" type="search" placeholder="搜索本节内容…" autocomplete="off" spellcheck="false">
+  </label>
+</header>
+
+<div class="layout">
+  <aside class="toc">
+    <p class="toc-title">目录</p>
+    <a class="toc-item" href="#sec-1">1. 这是什么</a>
+      <a class="toc-item" href="#sec-2">2. 安装与启动</a>
+      <a class="toc-item" href="#sec-3">3. 界面与快捷键</a>
+      <a class="toc-item" href="#sec-4">4. 技能库</a>
+      <a class="toc-item" href="#sec-5">5. 市场</a>
+      <a class="toc-item" href="#sec-6">6. Agent 与分发</a>
+      <a class="toc-item" href="#sec-7">7. 提示词</a>
+      <a class="toc-item" href="#sec-8">8. 项目</a>
+      <a class="toc-item" href="#sec-9">9. 回收站</a>
+      <a class="toc-item" href="#sec-10">10. 设置</a>
+      <a class="toc-item" href="#sec-11">11. 数据、备份与迁移</a>
+      <a class="toc-item" href="#sec-12">12. 常见问题</a>
+      <a class="toc-item" href="#sec-13">反馈</a>
+  </aside>
+  <main id="doc">
+<h1>Xin Skill Vault 使用帮助</h1>
+<blockquote>
+<p>适用版本 <strong>0.5.6</strong> ｜ 更新于 2026-12-13</p>
+<p>这份文档随每个版本更新。软件内「设置 → 关于 → 使用帮助」打开的是同一份内容；
+HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.html</code>），在线版见 <a href="https://app.zhi-wo.com/app/xin-skill-vault-new/help.html">https://app.zhi-wo.com/app/xin-skill-vault-new/help.html</a>。</p>
+</blockquote>
+<hr>
+<h2 id="sec-1">目录</h2>
+<ol>
+<li><a href="#1-%E8%BF%99%E6%98%AF%E4%BB%80%E4%B9%88">这是什么</a></li>
+<li><a href="#2-%E5%AE%89%E8%A3%85%E4%B8%8E%E5%90%AF%E5%8A%A8">安装与启动</a></li>
+<li><a href="#3-%E7%95%8C%E9%9D%A2%E4%B8%8E%E5%BF%AB%E6%8D%B7%E9%94%AE">界面与快捷键</a></li>
+<li><a href="#4-%E6%8A%80%E8%83%BD%E5%BA%93">技能库</a></li>
+<li><a href="#5-%E5%B8%82%E5%9C%BA">市场</a></li>
+<li><a href="#6-agent-%E4%B8%8E%E5%88%86%E5%8F%91">Agent 与分发</a></li>
+<li><a href="#7-%E6%8F%90%E7%A4%BA%E8%AF%8D">提示词</a></li>
+<li><a href="#8-%E9%A1%B9%E7%9B%AE">项目</a></li>
+<li><a href="#9-%E5%9B%9E%E6%94%B6%E7%AB%99">回收站</a></li>
+<li><a href="#10-%E8%AE%BE%E7%BD%AE">设置</a></li>
+<li><a href="#11-%E6%95%B0%E6%8D%AE%E5%A4%87%E4%BB%BD%E4%B8%8E%E8%BF%81%E7%A7%BB">数据、备份与迁移</a></li>
+<li><a href="#12-%E5%B8%B8%E8%A7%81%E9%97%AE%E9%A2%98">常见问题</a></li>
+</ol>
+<hr>
+<h2 id="sec-2">1. 这是什么</h2>
+<p>Xin Skill Vault 是一个<strong>本地技能库 + 分发器</strong>。</p>
+<p>它解决一件事：你在不同 AI 工具（Claude Code、Codex、Cherry Studio、OpenWrite 等）里都要用同一批 skill，但每个工具都有自己的 <code>skills</code> 目录，手动复制、手动同步、改一处忘十处。</p>
+<p>这个程序做的是：</p>
+<ul>
+<li><strong>收拢</strong>：把你散落各处的 skill 收进一个技能库（默认 <code>~/.xin/skills</code>）</li>
+<li><strong>分发</strong>：用<strong>链接</strong>或<strong>复制</strong>把技能投到各个 Agent 的目录，改一处全生效</li>
+<li><strong>看住</strong>：哪个 Agent 有哪个技能、目标还在不在、哪些是散落的没入库</li>
+</ul>
+<p>它不联网保存你的任何东西。市场里的清单是公开数据，你的技能、备注、配置全在本机。</p>
+<hr>
+<h2 id="sec-3">2. 安装与启动</h2>
+<h3>2.1 系统要求</h3>
+<table>
+<thead>
+<tr>
+<th align="left">平台</th>
+<th align="left">要求</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Windows</td>
+<td align="left">10 / 11，x64</td>
+</tr>
+<tr>
+<td align="left">macOS</td>
+<td align="left">12 及以上，Intel 与 Apple Silicon 都有包</td>
+</tr>
+<tr>
+<td align="left">Linux</td>
+<td align="left">需要 GTK4 与 WebKitGTK 6.0</td>
+</tr>
+</tbody></table>
+<h3>2.2 安装</h3>
+<p>从 <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases">Releases</a> 下载：</p>
+<table>
+<thead>
+<tr>
+<th align="left">平台</th>
+<th align="left">文件</th>
+<th align="left">说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">Windows</td>
+<td align="left"><code>xinskillvault-x.x.x-setup.exe</code></td>
+<td align="left">装到当前用户目录（默认 <code>%LOCALAPPDATA%\Programs</code>），不需要管理员，装的时候可以改目录</td>
+</tr>
+<tr>
+<td align="left">Windows</td>
+<td align="left"><code>xinskillvault-x.x.x-windows-amd64-portable.zip</code></td>
+<td align="left">免安装，解压到任意可写目录直接用</td>
+</tr>
+<tr>
+<td align="left">macOS</td>
+<td align="left"><code>xinskillvault-x.x.x-macos-arm64.zip</code> / <code>-amd64.zip</code></td>
+<td align="left">未签名，首次打开可能要右键 → 打开</td>
+</tr>
+<tr>
+<td align="left">Linux</td>
+<td align="left"><code>xinskillvault-x.x.x-linux-amd64.deb</code> / <code>.tar.gz</code></td>
+<td align="left">deb 装完在应用菜单里</td>
+</tr>
+</tbody></table>
+<p>macOS 如果提示「已损坏」，执行一次：</p>
+<pre><code class="language-bash">xattr -dr com.apple.quarantine /Applications/Xin\ Skill\ Vault.app
+</code></pre>
+<h3>2.3 便携模式</h3>
+<p>想把它放 U 盘、或者不想在系统里留任何东西，用便携模式。</p>
+<p>最省事的方式是下载发布页的 <code>xinskillvault-&lt;版本&gt;-windows-amd64-portable.zip</code>，解压到任意可写目录后双击 <code>xinskillvault.exe</code>；包里已经放好 <code>portable.txt</code> 和空的 <code>data\skills</code>、<code>data\prompts</code>。下面是从现有安装转换的做法。</p>
+<ol>
+<li>把可执行文件放到一个空文件夹，例如 <code>D:\Tools\XinSkillVault\</code></li>
+<li><strong>在同一个文件夹里新建一个空文件，命名为 <code>portable.txt</code></strong></li>
+<li>双击启动</li>
+</ol>
+<p>程序会在旁边建一个 <code>data\</code>，所有东西都在里面：</p>
+<pre><code class="language-text">D:\Tools\XinSkillVault\
+├─ xinskillvault.exe
+├─ portable.txt        ← 空文件，有它就启用
+└─ data\
+   ├─ skills\          ← 技能库，把技能放这里
+   ├─ prompts\         ← 提示词
+   ├─ config.json
+   ├─ vault.db
+   └─ logs\  cache\  trash\  snapshots\
+</code></pre>
+<p>判断是否生效：<strong>设置 → 数据与备份</strong>，存储占用上方会出现「便携模式」提示。</p>
+<blockquote>
+<p><code>portable.txt</code> 必须是文件，不是文件夹，名字要全小写。整个文件夹拷到别的电脑就能继续用，删掉文件夹等于彻底卸载。</p>
+</blockquote>
+<h3>2.4 第一次启动</h3>
+<p>启动后会做三件事：</p>
+<ol>
+<li>建应用数据目录（不会碰你已有的技能目录）</li>
+<li>扫描技能库，把已有技能入库</li>
+<li>探测本机的 Agent 目录（Claude Code、Codex、Cherry Studio 等）</li>
+</ol>
+<p>首屏的扫描通常 100–300 ms。如果技能很多（几百个、几十 MB），会稍慢，界面有骨架占位。</p>
+<hr>
+<h2 id="sec-4">3. 界面与快捷键</h2>
+<h3>3.1 布局</h3>
+<pre><code class="language-text">┌────────┬──────────────────────────────────────┐
+│ 侧栏   │  页面（技能库 / 市场 / Agent …）      │
+│        │                                      │
+│ 工作区 │                                      │
+│ 总览   │                                      │
+│ 技能库 │                                      │
+│ Agent  │                                      │
+│ 市场   │                                      │
+│ 项目   │                                      │
+│ 提示词 │                                      │
+│ 系统   │                                      │
+│ 设置   │                                      │
+│ 回收站 │                                      │
+└────────┴──────────────────────────────────────┘
+</code></pre>
+<p>侧栏可以拖动右边缘改宽度（60–420 px）。拖到 150 px 以下会折叠成图标列，双击边缘复位。</p>
+<p>技能详情从右侧以抽屉形式滑出，不遮挡左侧导航。</p>
+<h3>3.2 快捷键</h3>
+<table>
+<thead>
+<tr>
+<th align="left">快捷键</th>
+<th align="left">作用</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><code>Ctrl/Cmd + K</code></td>
+<td align="left">打开命令面板（搜页面、技能、Agent、动作）</td>
+</tr>
+<tr>
+<td align="left"><code>G</code> 然后 <code>O</code></td>
+<td align="left">去总览</td>
+</tr>
+<tr>
+<td align="left"><code>G</code> 然后 <code>L</code></td>
+<td align="left">去技能库</td>
+</tr>
+<tr>
+<td align="left"><code>G</code> 然后 <code>D</code></td>
+<td align="left">去 Agent</td>
+</tr>
+<tr>
+<td align="left"><code>G</code> 然后 <code>M</code></td>
+<td align="left">去市场</td>
+</tr>
+<tr>
+<td align="left"><code>G</code> 然后 <code>J</code></td>
+<td align="left">去项目</td>
+</tr>
+<tr>
+<td align="left"><code>G</code> 然后 <code>P</code></td>
+<td align="left">去提示词</td>
+</tr>
+<tr>
+<td align="left"><code>G</code> 然后 <code>S</code></td>
+<td align="left">去设置</td>
+</tr>
+<tr>
+<td align="left"><code>G</code> 然后 <code>T</code></td>
+<td align="left">去回收站</td>
+</tr>
+<tr>
+<td align="left"><code>Esc</code></td>
+<td align="left">逐层关闭当前弹窗 / 抽屉</td>
+</tr>
+</tbody></table>
+<p><code>G</code> 开头的是两段式：先按 <code>G</code>，1 秒内按第二个键。在有输入框的地方或弹窗打开时，导航快捷键自动让位。</p>
+<hr>
+<h2 id="sec-5">4. 技能库</h2>
+<p>技能库有四个页签：<strong>技能库 / 收藏 / 发现 / 组合</strong>。</p>
+<h3>4.1 技能从哪来</h3>
+<p>三种入口，都在右上角：</p>
+<table>
+<thead>
+<tr>
+<th align="left">入口</th>
+<th align="left">用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>市场</strong></td>
+<td align="left">从 skills.sh 等市场源一键安装（见第 5 章）</td>
+</tr>
+<tr>
+<td align="left"><strong>网址安装</strong></td>
+<td align="left">填一个 GitHub 仓库或压缩包地址，直接装</td>
+</tr>
+<tr>
+<td align="left"><strong>导入</strong></td>
+<td align="left">选本地目录、<code>.zip</code>、<code>.tar.gz</code>，或粘贴市场网址</td>
+</tr>
+</tbody></table>
+<p>导入时如果库里已有同名技能，会问你是覆盖还是保留两份。市场安装遇到同名，目录名会自动加来源后缀（如 <code>research_skills.sh</code>），两份并存。</p>
+<h3>4.2 列表与卡片</h3>
+<p>右上角可以切换<strong>列表</strong>和<strong>卡片</strong>两种视图，窄窗口下也能切。</p>
+<p>列表列的信息：勾选框、启用开关、收藏星标、名称（目录名 + frontmatter 名称标签）、版本、简介、标签、大小、更新时间、操作。</p>
+<p>卡片显示名称、简介、标签、版本与操作按钮。</p>
+<p>选择框在右上角，标题单独一行。</p>
+<h3>4.3 搜索、筛选、排序</h3>
+<p>工具栏一行放完，窗口变窄会依次收成图标，不折行：</p>
+<ul>
+<li><strong>搜索</strong>：按名称、slug、简介匹配</li>
+<li><strong>筛选</strong>：全部 / 已启用 / 已停用 / 有更新 / 已收藏</li>
+<li><strong>排序</strong>：名称、更新时间、大小、分发数，可正序倒序</li>
+</ul>
+<h3>4.4 批量操作</h3>
+<p>勾选后底部出现批量条，支持：批量启用 / 停用、批量分发、批量导出 zip、批量删除。</p>
+<p>所有批量操作都有进度弹窗，中途可看进度，不会误以为卡死。</p>
+<h3>4.5 技能详情</h3>
+<p>点任意技能打开右侧抽屉，五个页签：</p>
+<table>
+<thead>
+<tr>
+<th align="left">页签</th>
+<th align="left">内容</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>概览</strong></td>
+<td align="left">来源、来源地址（可点开浏览器）、版本、最近更新、大小、文件数、标签、依赖技能、备注预览</td>
+</tr>
+<tr>
+<td align="left"><strong>分发状态</strong></td>
+<td align="left">这个技能分到了哪些 Agent，是链接还是副本，目标路径是否还在</td>
+</tr>
+<tr>
+<td align="left"><strong>SKILL.md</strong></td>
+<td align="left">正文，可编辑保存；显示 Markdown 预览</td>
+</tr>
+<tr>
+<td align="left"><strong>版本</strong></td>
+<td align="left">历史快照，点开可预览内容、回滚</td>
+</tr>
+<tr>
+<td align="left"><strong>备注</strong></td>
+<td align="left">自己的笔记，支持 Markdown 预览</td>
+</tr>
+</tbody></table>
+<p><strong>依赖技能</strong>：如果 SKILL.md 的 frontmatter 写了 <code>requires: [a, b]</code>，这里会列出来。点一下能跳到那个技能，不在库里的会按名称去技能库搜索。</p>
+<p><strong>版本历史</strong>：每次保存 SKILL.md 前，当前内容会自动存成快照。快照按时间倒序列出，显示大小。点一行展开内容，确认后再点「选择」回滚。回滚也会把当前版本再存一份，所以回滚本身也能撤销。</p>
+<h3>4.6 组合</h3>
+<p>「组合」是长期维护的技能集合：给一组技能起名、配颜色图标、指定默认分发到的 Agent。</p>
+<p>适合「前端三件套」「写作流程」这类固定搭配。组合卡片上有两个动作：</p>
+<ul>
+<li><strong>应用</strong>：按组合里的 Agent 分发这些技能</li>
+<li><strong>分发</strong>：把组合里的技能分发到指定 Agent</li>
+</ul>
+<blockquote>
+<p>只想分一次、不想建长期组合的，用<strong>分发场景</strong>（见 6.4）。</p>
+</blockquote>
+<hr>
+<h2 id="sec-6">5. 市场</h2>
+<h3>5.1 市场源</h3>
+<p>默认内置 <a href="https://www.skills.sh/">skills.sh</a>。可以在 <strong>设置 → 市场源</strong> 里增删，支持自定义地址。</p>
+<p>市场清单会缓存到本地，启动时先读缓存，只有点「更新市场」才去拉远程。</p>
+<h3>5.2 浏览与安装</h3>
+<p>市场页签：<strong>全部 / 已安装 / 可更新 / 未安装</strong>。</p>
+<p>卡片上能看到名称、来源、下载量、简介。点「安装」直接进技能库。</p>
+<p>安装只入库，<strong>不会自动分发</strong>。要去 Agent 那边手动分，或者用组合/场景批量分。</p>
+<h3>5.3 更新检查</h3>
+<p>库里装了市场来的技能，市场页会显示「可更新」。点单个更新，或者点「全部更新」批量处理，都有进度弹窗。</p>
+<p>更新判断依据是来源目录在仓库里的最后一次提交，比整个仓库的推送时间更准（一个仓库多个技能时不会大面积误报）。</p>
+<h3>5.4 推荐清单</h3>
+<p>「推荐」页签读一份公开清单，展示作者挑过的技能。清单地址在 <strong>设置 → 市场源</strong> 里配，留空则不显示。</p>
+<hr>
+<h2 id="sec-7">6. Agent 与分发</h2>
+<h3>6.1 Agent 目录</h3>
+<p>「Agent」页横向列出本机探测到的所有 AI 工具，每个显示图标、名称、技能目录、已装数量。</p>
+<p>没探测到的工具可以手动添加目录。目录会校验：不能指向系统目录、不能指向应用自己的数据目录。</p>
+<p>点某个 Agent，右侧显示它目录下的技能列表，包含：</p>
+<ul>
+<li>已入库且已分发的</li>
+<li><strong>未入库</strong>的散落技能（可以直接导入）</li>
+<li><strong>无效链接</strong>（记录为已分发，但目标不在了）</li>
+</ul>
+<h3>6.2 分发</h3>
+<p>选中技能后点「分发」，弹窗里三个目标来源：</p>
+<table>
+<thead>
+<tr>
+<th align="left">目标</th>
+<th align="left">用途</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>Agent</strong></td>
+<td align="left">分发到某个 AI 工具的 skills 目录</td>
+</tr>
+<tr>
+<td align="left"><strong>项目</strong></td>
+<td align="left">分发到项目里（项目是自己定义的一组 Agent 映射）</td>
+</tr>
+<tr>
+<td align="left"><strong>目录</strong></td>
+<td align="left">手填或选一个任意目录</td>
+</tr>
+</tbody></table>
+<p>两种方式：</p>
+<table>
+<thead>
+<tr>
+<th align="left">方式</th>
+<th align="left">说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>链接</strong>（默认）</td>
+<td align="left">在目标位置建目录链接，指向技能库。改一处全生效，省空间</td>
+</tr>
+<tr>
+<td align="left"><strong>复制</strong></td>
+<td align="left">真的复制一份。目标工具不认链接时用这个</td>
+</tr>
+</tbody></table>
+<blockquote>
+<p><strong>跨盘符</strong>时 Windows 的目录联接（Junction）不可用，程序会自动改用符号链接；仍不行才退回复制，并在结果里说明。</p>
+</blockquote>
+<h3>6.3 未入库技能</h3>
+<p>Agent 目录里有、但技能库里没有的技能，会出现在列表里标「未入库」。可以：</p>
+<ul>
+<li><strong>导入</strong>：复制进技能库</li>
+<li><strong>导入并替换成链接</strong>：复制进库后，把原来那份换成指向库的链接</li>
+</ul>
+<h3>6.4 分发场景</h3>
+<p>只是一次性配方，不占组合列表：</p>
+<ol>
+<li>在分发弹窗里选好技能 + Agent + 方式</li>
+<li>点底栏「保存为场景」，可以起名，留空自动叫「2 技能 → 1 Agent」</li>
+<li>下次点场景名字，直接按配方重放</li>
+</ol>
+<p>场景存在本地，上限 20 条。技能被删、Agent 被停用后，场景会变暗；执行时自动跳过失效项并提示。</p>
+<h3>6.5 无效链接</h3>
+<p>「修复无效链接」会检查所有记录为已分发的关系，目标不在了的处理方式：</p>
+<ul>
+<li>库里还有同名技能 → 重新建链接</li>
+<li>库里也没有 → 逐条问是删除记录还是保留</li>
+</ul>
+<hr>
+<h2 id="sec-8">7. 提示词</h2>
+<h3>7.1 我的提示词</h3>
+<p>左侧分类栏（默认 160 px，可拖动），右侧卡片列表。</p>
+<p>卡片显示标题、分类、正文摘要、标签、版本、统计。</p>
+<p>工具栏支持搜索与排序。<strong>搜索会搜所有版本的正文</strong>，不只当前显示的那一版。</p>
+<h3>7.2 版本与置顶</h3>
+<p>每个提示词可以有多版。在编辑页里改内容时：</p>
+<ul>
+<li><strong>保存</strong>：覆盖当前版本</li>
+<li><strong>存为新版本</strong>：版本号 +1，旧版保留</li>
+</ul>
+<p>版本列表里可以<strong>置顶</strong>某个版本。置顶的版本就是卡片默认显示的内容，也始终排在版本列表最上面。</p>
+<h3>7.3 模板变量</h3>
+<p>正文里写 <code>{{变量名}}</code>，复制时会先弹窗让你填值，填完再复制。</p>
+<ul>
+<li>变量名支持中文、字母、数字、点号、连字符</li>
+<li>留空的变量保留原样占位符，方便下次继续填</li>
+<li>取消填值不会复制，也不会提示失败</li>
+</ul>
+<p><strong>取值预设</strong>：填过一次的常用值可以存成预设。下次填同一个变量时，预设会显示在弹窗顶部，点一下全部填好。</p>
+<p>预设按变量名匹配，不绑定具体提示词——「项目名」「读者」这类变量在很多提示词里都能复用。</p>
+<h3>7.4 导入导出</h3>
+<p><strong>导出</strong>：选目录，导出成 <code>xin-prompts-&lt;时间戳&gt;/&lt;分类&gt;/&lt;id&gt;-vN.md</code>，就是磁盘上的原始 Markdown，frontmatter 与置顶状态都在。</p>
+<p><strong>导入</strong>：选目录，递归读取所有 <code>.md</code>。同 ID 的多个版本会合并成一条，不会拆成好几条。</p>
+<h3>7.5 技巧</h3>
+<p>「技巧」页签读一份公开的提示词技巧清单，卡片式展示，支持搜索、排序、复制、加入我的。清单地址在设置里配。</p>
+<hr>
+<h2 id="sec-9">8. 项目</h2>
+<p>项目用来把一组技能分发到「某个代码项目的多个 Agent 目录」。</p>
+<p>一个项目包含：名称、路径、若干 Agent 目录映射。分发时按映射关系一次投到多个位置。</p>
+<p>适合「这个仓库同时用 Claude Code 和 Codex，两边都要同一批 skill」的情况。</p>
+<hr>
+<h2 id="sec-10">9. 回收站</h2>
+<p>停用技能时，技能目录会被移到技能库的 <code>.disabled/</code> 下，回收站显示的就是这些。</p>
+<ul>
+<li><strong>还原</strong>：移回技能库，重新启用</li>
+<li><strong>清除</strong>：从磁盘彻底删除</li>
+</ul>
+<p>同一个技能多次停用只保留最后一次，停用时间以目录修改时间为准。</p>
+<p><strong>保留天数</strong>可以在 <strong>设置 → 数据与备份</strong> 里设（0 表示永久保留）。超期的会在打开回收站时自动清理。</p>
+<hr>
+<h2 id="sec-11">10. 设置</h2>
+<p>设置分六个分区。</p>
+<h3>10.1 通用</h3>
+<p>语言（中文 / English）、启动行为、日志保留天数。</p>
+<h3>10.2 外观</h3>
+<ul>
+<li><strong>主题</strong>：六套配色 + 深色板 <code>night</code></li>
+<li><strong>跟随系统</strong>：打开后随系统深浅色自动切；手动选主题会退出跟随</li>
+<li><strong>弹窗模式</strong>：模态（点外面不关，必须关掉才能操作）/ 点空白关闭</li>
+<li><strong>信息密度</strong>：紧凑 / 舒适</li>
+</ul>
+<h3>10.3 市场源</h3>
+<p>市场源列表、自动刷新开关与间隔（默认 30 分钟）、推荐清单地址、提示词技巧清单地址、更新源镜像。</p>
+<h3>10.4 分发策略</h3>
+<ul>
+<li>默认分发方式：链接 / 复制</li>
+<li>导入未入库技能时的默认处理：保留原样 / 替换成链接 / 每次询问</li>
+</ul>
+<h3>10.5 Agent</h3>
+<p>Agent 目录清单，可增删改、设默认。系统预置的 Agent 不能删除，只能停用。</p>
+<p>这里有「扫描到的技能目录」探测结果，可以把没识别出来的目录手动加进来。</p>
+<h3>10.6 数据与备份</h3>
+<table>
+<thead>
+<tr>
+<th align="left">项</th>
+<th align="left">说明</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left"><strong>备份目录</strong></td>
+<td align="left">填了之后每次备份写到这个目录；留空只用上面的手动导出</td>
+</tr>
+<tr>
+<td align="left"><strong>保留份数</strong></td>
+<td align="left">备份目录里保留多少份，超出的从旧到新清理（默认 10）</td>
+</tr>
+<tr>
+<td align="left"><strong>模块显示</strong></td>
+<td align="left">关掉「推荐」或「提示词技巧」后，对应页签从界面隐藏，数据仍保留，随时可以再打开</td>
+</tr>
+<tr>
+<td align="left"><strong>每天首次启动自动备份</strong></td>
+<td align="left">打开后，每天第一次启动会自动备份一份到上面的目录，并按保留份数轮转</td>
+</tr>
+<tr>
+<td align="left"><strong>回收站保留天数</strong></td>
+<td align="left">0 = 永久（默认），上限 365</td>
+</tr>
+<tr>
+<td align="left"><strong>存储占用</strong></td>
+<td align="left">技能库 / 提示词 / 回收站 / 缓存 / 日志 / 备份 / 数据库七项与合计，可刷新</td>
+</tr>
+<tr>
+<td align="left"><strong>导出备份 / 导出诊断</strong></td>
+<td align="left">备份是完整数据；诊断是日志 + 环境 + 脱敏配置，用于报问题</td>
+</tr>
+</tbody></table>
+<p><strong>日志</strong>：按天分文件，默认保留 3 天，可一键清空。</p>
+<h3>10.7 关于</h3>
+<p>版本、更新检查、源码地址、使用帮助、赞助。</p>
+<hr>
+<h2 id="sec-12">11. 数据、备份与迁移</h2>
+<h3>11.1 数据都在哪</h3>
+<p>普通模式：</p>
+<table>
+<thead>
+<tr>
+<th align="left">内容</th>
+<th align="left">路径</th>
+</tr>
+</thead>
+<tbody><tr>
+<td align="left">技能库</td>
+<td align="left"><code>~/.xin/skills</code></td>
+</tr>
+<tr>
+<td align="left">停用的技能</td>
+<td align="left"><code>~/.xin/skills/.disabled</code></td>
+</tr>
+<tr>
+<td align="left">提示词</td>
+<td align="left"><code>~/.xin/prompts</code></td>
+</tr>
+<tr>
+<td align="left">配置 / 数据库 / 日志 / 快照 / 缓存 / 备份</td>
+<td align="left"><code>~/.xin-skill-vault/</code></td>
+</tr>
+<tr>
+<td align="left">技能版本快照</td>
+<td align="left"><code>~/.xin-skill-vault/snapshots/&lt;slug&gt;/&lt;时间戳&gt;/</code></td>
+</tr>
+</tbody></table>
+<p>便携模式：全部在程序旁的 <code>data/</code>（见 2.3）。</p>
+<h3>11.2 备份</h3>
+<p><strong>手动</strong>：设置 → 数据与备份 → 导出备份，选目录，得到一个 zip。</p>
+<p><strong>自动</strong>：打开「每天首次启动自动备份」，并设好备份目录。</p>
+<p>备份里包含技能库、提示词、配置、备注、标签、项目与组合的元数据。<strong>不含</strong>你原来的 Agent 目录（那是别的软件的位置）。</p>
+<h3>11.3 迁移到新电脑</h3>
+<ol>
+<li>旧机器导出一份备份</li>
+<li>新机器装好程序，先启动一次让它建好目录</li>
+<li>设置 → 数据与备份 → 恢复备份，选那个 zip</li>
+<li>重启程序，到「Agent」页确认目录探测正常</li>
+</ol>
+<blockquote>
+<p>恢复会覆盖现有技能库与提示词。如果新机器上已经有用过的数据，先导出一份再恢复。</p>
+</blockquote>
+<h3>11.4 从旧版本升级</h3>
+<p>安装包直接覆盖安装即可，配置与技能库都在原位，不会被清掉。数据库结构会在启动时自动迁移，旧版本数据向下兼容。</p>
+<hr>
+<h2 id="sec-13">12. 常见问题</h2>
+<p><strong>装了技能，目标 Agent 里看不到？</strong></p>
+<p>到「Agent」页选中那个 Agent，确认右上角显示的分发数是你要的。可能是分发目标是另一个目录，或者那个工具需要重启才会重新读取 skills。</p>
+<p><strong>显示「无效链接」是什么意思？</strong></p>
+<p>记录说这个技能分发到某处，但那个路径下已经没有东西了。可能是你手动删了、或者技能被移走了。点「修复无效链接」重建或清理。</p>
+<p><strong>链接和复制到底选哪个？</strong></p>
+<p>能用链接就用链接：改技能库里的内容，所有 Agent 同步生效。工具不认链接（比如某些 Electron 应用）才用复制，但复制后改库不会同步到副本。</p>
+<p><strong>跨盘符分发失败？</strong></p>
+<p>Windows 的目录联接不能跨卷。程序会先尝试符号链接（需要开发者模式或管理员权限），都不行才退回复制。</p>
+<p><strong>技能改坏了想恢复？</strong></p>
+<p>打开技能详情 → 版本，选一个保存前的时间点，看内容确认后点「选择」回滚。</p>
+<p><strong>为什么有的技能名字和目录名不一样？</strong></p>
+<p>中文目录 + ASCII <code>name</code> 是刻意的：目录名给人看（<code>xin-wangshuo-style-起初·纪年</code>），<code>name</code> 给安装器用（避免中文被截断）。健康检查不会把这种报成问题。</p>
+<p><strong>「健康检查」查什么？</strong></p>
+<p>技能库工具栏的盾牌按钮。只读检查：缺 SKILL.md、frontmatter 解析失败、缺简介、目录名与 name 实质不一致、依赖不在库、分发目标不存在。不会自动修，只告诉你哪里有问题。</p>
+<p><strong>怎么彻底卸载？</strong></p>
+<p>普通安装：从系统里卸载，然后手动删 <code>~/.xin-skill-vault</code> 与 <code>~/.xin</code>（如果不需要里面的技能）。</p>
+<p>便携模式：直接删整个文件夹。</p>
+<hr>
+<h2 id="">反馈</h2>
+<ul>
+<li>问题与建议：<a href="https://github.com/oscar-wang-xin/xin-skill-vault/issues">GitHub Issues</a></li>
+<li>安全相关：见 <a href="../SECURITY.md">SECURITY.md</a></li>
+</ul>
+
+  </main>
+</div>
+
+<footer class="page-foot">
+  <span>与仓库里的 <code>docs/help.md</code> 是同一份内容，更新于 2026-12-13。</span>
+  <span class="spacer"></span>
+  <a href="https://github.com/oscar-wang-xin/xin-skill-vault">GitHub 仓库</a>
+  <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases">下载最新版本</a>
+  <a href="help.md">纯文本版</a>
+</footer>
+
+<script>
+(() => {
+  const doc = document.getElementById("doc");
+  const items = [...document.querySelectorAll(".toc-item")];
+  const byId = new Map(items.map((a) => [a.getAttribute("href").slice(1), a]));
+
+  // 目录跟随滚动高亮
+  const headings = items
+    .map((a) => document.getElementById(a.getAttribute("href").slice(1)))
+    .filter(Boolean);
+  const spy = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        items.forEach((a) => a.classList.remove("active"));
+        byId.get(entry.target.id)?.classList.add("active");
+      }
+    },
+    { rootMargin: "-84px 0px -70% 0px", threshold: 0 },
+  );
+  headings.forEach((h) => spy.observe(h));
+
+  // 搜索：逐段高亮 + 跳到首个命中
+  const input = document.getElementById("q");
+  let lastMarks = [];
+  const clear = () => {
+    lastMarks.forEach((m) => {
+      const parent = m.parentNode;
+      if (!parent) return;
+      parent.replaceChild(document.createTextNode(m.textContent), m);
+      parent.normalize();
+    });
+    lastMarks = [];
+  };
+  const run = () => {
+    clear();
+    const q = input.value.trim();
+    if (q.length < 2) return;
+    const walker = document.createTreeWalker(doc, NodeFilter.SHOW_TEXT, {
+      acceptNode: (node) =>
+        node.parentElement.tagName === "SCRIPT" ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+    });
+    const targets = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.nodeValue.toLowerCase().includes(q.toLowerCase())) targets.push(node);
+    }
+    for (const textNode of targets) {
+      const value = textNode.nodeValue;
+      const frag = document.createDocumentFragment();
+      let from = 0;
+      let at;
+      while ((at = value.toLowerCase().indexOf(q.toLowerCase(), from)) !== -1) {
+        if (at > from) frag.appendChild(document.createTextNode(value.slice(from, at)));
+        const mark = document.createElement("mark");
+        mark.textContent = value.slice(at, at + q.length);
+        frag.appendChild(mark);
+        lastMarks.push(mark);
+        from = at + q.length;
+      }
+      if (from < value.length) frag.appendChild(document.createTextNode(value.slice(from)));
+      textNode.parentNode.replaceChild(frag, textNode);
+    }
+    lastMarks[0]?.scrollIntoView({ block: "center", behavior: "smooth" });
+  };
+  let timer = 0;
+  input?.addEventListener("input", () => {
+    clearTimeout(timer);
+    timer = setTimeout(run, 220);
+  });
+  input?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      input.value = "";
+      clear();
+    }
+  });
+})();
+</script>
+</body>
+</html>

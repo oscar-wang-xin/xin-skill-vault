@@ -34,6 +34,9 @@ wails3 task common:update:build-assets
 - 更新 `CHANGELOG.md`。
 - 更新 `docs/releases/<version>.md` 发布说明。
 - 更新 README 中的版本和安装包名称。
+- **更新 `docs/help.md`**：改顶部的「适用版本」与「更新于」，并把本版新增/变更的操作写进对应章节。
+  改完必须重跑 `node dev/tools/build-help-html.mjs` 重新生成 `docs/help.html`（`--check` 可校验是否同步），否则网页版会停在旧内容。
+  这条不是可选项——`frontend/tests/help-doc.spec.ts` 会校验它与 `APP_META.version` 一致，忘了会挂测试。
 - 确认公开文档不包含内部计划、临时路径或未公开的发布信息。
 
 ## 3. 质量检查
@@ -58,12 +61,11 @@ npm run build
 ```bash
 wails3 task build
 
-bash dev/tools/package-official.sh INSTALL_SCOPE=user
-cp bin/xinskillvault-amd64-installer.exe bin/xinskillvault-<version>-user-setup.exe
-
 bash dev/tools/package-official.sh
-cp bin/xinskillvault-amd64-installer.exe bin/xinskillvault-<version>-system-setup.exe
+cp bin/xinskillvault-amd64-installer.exe bin/xinskillvault-<version>-setup.exe
 ```
+
+只出一个用户级安装包：装到 `%LOCALAPPDATA%\Programs`，不弹 UAC，安装向导里可以改目录。安装器界面跟随系统语言：简体中文 Windows 显示中文，其余显示英文，不弹语言选择框。`project.nsi` 有一条断言，非 user 的构建会直接失败，避免误发机器级包。
 
 ### macOS
 
@@ -97,16 +99,18 @@ python dev/tools/package-cross-platform.py
 
 ## 5. 生成校验和
 
+`python dev/tools/package-cross-platform.py` 结束时会自动写 `bin/SHA256SUMS.txt`，
+只包含本版的六个产物，换行固定为 LF。
+
+**不要手工 `sha256sum > SHA256SUMS.txt`**：Windows 下重定向会写入 CRLF，
+`sha256sum -c` 会把 `\r` 当成文件名的一部分而全部失败；`bin/` 里残留的上一版产物
+也很容易被一并写进去。
+
+发布前逐项校验：
+
 ```bash
 cd bin
-sha256sum \
-  xinskillvault-<version>-system-setup.exe \
-  xinskillvault-<version>-user-setup.exe \
-  xinskillvault-<version>-macos-arm64.zip \
-  xinskillvault-<version>-macos-amd64.zip \
-  xinskillvault-<version>-linux-amd64.deb \
-  xinskillvault-<version>-linux-amd64.tar.gz \
-  > SHA256SUMS.txt
+sha256sum -c SHA256SUMS.txt
 ```
 
 把 `SHA256SUMS.txt` 作为 Release 附件上传（客户端更新会下载它校验安装包；只写在发布说明正文里不够）。所有平台产物均未签名；发布说明必须明确提示：
@@ -129,8 +133,8 @@ git tag -a v0.5.0 -m "Xin Skill Vault v0.5.0"
 
 建议附件：
 
-- `xinskillvault-<version>-system-setup.exe`
-- `xinskillvault-<version>-user-setup.exe`
+- `xinskillvault-<version>-setup.exe`
+- `xinskillvault-<version>-windows-amd64-portable.zip`
 - `xinskillvault-<version>-macos-arm64.zip`
 - `xinskillvault-<version>-macos-amd64.zip`
 - `xinskillvault-<version>-linux-amd64.deb`
@@ -153,3 +157,24 @@ git tag -a v0.5.0 -m "Xin Skill Vault v0.5.0"
 1. 保留已有安装包和校验和，不覆盖附件。
 2. 递增 PATCH 版本修复。
 3. 如需撤回 Release，先保留备份，再调整可见性。
+
+## 使用帮助的维护约定
+
+`docs/help.md` 是使用说明的**唯一源**，三处读同一份：
+
+- 仓库里直接看：`docs/help.md`（README 与文档索引都链到它）
+- 软件内：设置 → 关于 → 使用帮助（前端用 `?raw` 引入，Vite 打包时内联）
+- 以后若有介绍页 / GitHub Pages：直接渲染这个文件
+
+因此**不要**在前端另写一份说明文案，也不要在 README 里复制整章内容——两处必然漂移。
+改操作流程时只改 `docs/help.md`。
+
+**HTML 版**：`docs/help.html` 由 `dev/tools/build-help-html.mjs` 从 `docs/help.md` 生成，单文件、零外部依赖，
+可直接上传到任意静态站点（当前在线地址 `https://app.zhi-wo.com/app/xin-skill-vault-new/help.html`）。
+
+```bash
+node dev/tools/build-help-html.mjs          # 生成
+node dev/tools/build-help-html.mjs --check  # 校验是否与 md 同步
+```
+
+**不要手改 `docs/help.html`**——下次生成会覆盖。

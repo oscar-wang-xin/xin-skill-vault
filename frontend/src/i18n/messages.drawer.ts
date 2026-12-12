@@ -61,6 +61,25 @@ export const drawerMessages = {
   "drawer.requires": { zh: "依赖技能", en: "Requires" },
   "drawer.requires_ok": { zh: "已在技能库", en: "In the vault" },
   "drawer.requires_missing": { zh: "不在技能库，需要先安装", en: "Not in the vault — install it first" },
+  "drawer.restore_version": { zh: "回滚到该版本", en: "Roll back to this version" },
+  "drawer.restore_confirm": {
+    zh: "用这个快照覆盖当前 SKILL.md？当前内容会先存成新快照，之后仍可回滚。",
+    en: "Overwrite the current SKILL.md with this snapshot? The current content is snapshotted first, so you can still roll back.",
+  },
+  "drawer.version_empty": {
+    zh: "还没有快照。保存 SKILL.md 前会自动生成一份。",
+    en: "No snapshots yet — one is created automatically before each save.",
+  },
+  "drawer.version_preview_loading": { zh: "正在读取快照…", en: "Reading the snapshot…" },
+  "drawer.version_preview_failed": { zh: "快照读取失败，可能已被清理", en: "Could not read the snapshot — it may have been cleaned up" },
+  "drawer.requires_open": {
+    zh: "打开 {slug}",
+    en: "Open {slug}",
+  },
+  "drawer.requires_missing_open": {
+    zh: "未入库，点击按名称搜索技能库",
+    en: "Not in the vault — click to search the vault by name",
+  },
   "drawer.source_url": { zh: "来源地址", en: "Source URL" },
   "drawer.tag": { zh: "标签", en: "Tag" },
   "drawer.tag_name": { zh: "标签名称", en: "Tag Name" },

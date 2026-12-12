@@ -79,6 +79,7 @@ const save = async (text = t("settings.saved")): Promise<boolean> => {
     trashRetentionDays: settings.trashRetentionDays,
     backupDir: settings.backupDir.trim(),
     backupKeep: settings.backupKeep,
+    autoBackupDaily: settings.autoBackupDaily,
     recommendUrl: settings.recommendUrl,
     promptTipsUrl: settings.promptTipsUrl,
     disableRecommend: settings.disableRecommend,
@@ -162,6 +163,7 @@ const settings = reactive({
   trashRetentionDays: 0,
   backupDir: "",
   backupKeep: 10,
+  autoBackupDaily: false,
   recommendUrl: "",
   promptTipsUrl: "",
   disableRecommend: false,
@@ -200,6 +202,7 @@ const loadConfig = async () => {
     settings.trashRetentionDays = cfg.trashRetentionDays ?? 0;
     settings.backupDir = cfg.backupDir || "";
     settings.backupKeep = cfg.backupKeep || 10;
+    settings.autoBackupDaily = Boolean(cfg.autoBackupDaily);
     settings.recommendUrl = cfg.recommendUrl || "";
     settings.promptTipsUrl = cfg.promptTipsUrl || "";
     settings.disableRecommend = Boolean(cfg.disableRecommend);

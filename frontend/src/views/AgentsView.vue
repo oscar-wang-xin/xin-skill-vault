@@ -754,6 +754,14 @@ const submitAgent = async () => {
 
 /** 扫描本机：刷新已装状态，并找出清单外、还没纳管的技能目录 */
 const scanning = ref(false);
+
+/** 扫描失败的目录名，最多列两个，其余用「等 N 个」收口。 */
+const scanErrorPaths = computed(() => {
+  const list = vault.agentScanErrors;
+  if (!list.length) return "";
+  const names = list.slice(0, 2).map((item) => item.path.split(/[\\/]/).filter(Boolean).pop() || item.path);
+  return list.length > names.length ? `${names.join("、")} 等` : names.join("、");
+});
 /** 扫描发现、可一键添加的目录；为空时不弹窗。 */
 const discovered = ref<DiscoveredAgentDirDTO[]>([]);
 const scanHost = async () => {
@@ -1007,6 +1015,15 @@ onBeforeUnmount(() => {
         ></div>
 
         <section id="agent-skill-layer" ref="agentMainEl" class="agent-main">
+          <div v-if="vault.agentScanErrors.length" class="ag-scan-warn" role="status">
+            <AppIcon name="alert" :size="14" />
+            <span class="ag-scan-warn-text">
+              {{ $t("agents.scan_errors", { count: vault.agentScanErrors.length }) }}
+              <span class="ag-scan-warn-hint">{{ $t("agents.scan_errors_hint") }}</span>
+            </span>
+            <span class="ag-scan-warn-paths">{{ scanErrorPaths }}</span>
+          </div>
+
           <AgentHead
             :agent="current"
             :compact="compactHeader"
@@ -1548,10 +1565,6 @@ onBeforeUnmount(() => {
   padding: 60px 20px;
 }
 
-.empty-compact {
-  padding: 40px;
-}
-
 .empty .btn.empty-action {
   margin-top: 12px;
 }
@@ -1707,5 +1720,48 @@ onBeforeUnmount(() => {
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
   }
+}
+
+.ag-scan-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--warning) 28%, transparent);
+  border-radius: 10px;
+  background: var(--warning-soft);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.ag-scan-warn > :deep(svg) {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warning);
+}
+
+.ag-scan-warn-text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.ag-scan-warn-hint {
+  color: var(--text-3);
+}
+
+.ag-scan-warn-paths {
+  margin-left: auto;
+  flex: none;
+  max-width: 44%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-3);
 }
 </style>

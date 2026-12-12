@@ -37,7 +37,9 @@ type Config struct {
 	MarketRefreshMinutes int    `json:"marketRefreshMinutes"`
 	BackupDir            string `json:"backupDir,omitempty"`
 	BackupKeep           int    `json:"backupKeep,omitempty"`
-	LogRetentionDays     int    `json:"logRetentionDays"`
+	// AutoBackupDaily：每天首次启动时自动备份一份到 BackupDir。
+	AutoBackupDaily  bool `json:"autoBackupDaily"`
+	LogRetentionDays int  `json:"logRetentionDays"`
 	// TrashRetentionDays：回收站保留天数，0 表示永久保留。
 	TrashRetentionDays int            `json:"trashRetentionDays"`
 	AgentImportMode    string         `json:"agentImportMode,omitempty"`

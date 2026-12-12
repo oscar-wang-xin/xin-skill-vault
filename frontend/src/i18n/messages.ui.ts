@@ -4,6 +4,50 @@
 import type { Message } from "./types";
 
 export const uiMessages = {
+  "help.title": { zh: "使用帮助", en: "User guide" },
+  "help.toc": { zh: "目录", en: "Contents" },
+  "help.open": { zh: "使用帮助", en: "User guide" },
+  "help.open_tip": { zh: "打开完整使用说明", en: "Open the full user guide" },
+  "help.footer_hint": {
+    zh: "与仓库里的 docs/help.md 是同一份，随版本更新。",
+    en: "Same file as docs/help.md in the repo, updated with each release.",
+  },
+  "help.version_gap": { zh: "文档停在 {version}", en: "Guide at {version}" },
+  "help.version_gap_tip": {
+    zh: "帮助文档写的是 {version}，与当前程序版本不一致；发版时需同步更新 docs/help.md。",
+    en: "The guide documents {version} while the app is newer — docs/help.md needs updating on release.",
+  },
+  "ui.scenes": { zh: "场景", en: "Scenes" },
+  "ui.save_scene": { zh: "保存为场景", en: "Save as scene" },
+  "ui.save_scene_tip": {
+    zh: "把当前技能与 Agent 存成配方，下次一键重放",
+    en: "Keep this skill and agent set so you can replay it",
+  },
+  "ui.save_scene_hint": {
+    zh: "当前选择：{skills} 个技能分发给 {agents} 个 Agent。",
+    en: "Current selection: {skills} skills to {agents} agents.",
+  },
+  "ui.scene_name": { zh: "场景名称", en: "Scene name" },
+  "ui.scene_name_placeholder": { zh: "留空则自动命名", en: "Leave empty to name automatically" },
+  "ui.scene_needs_both": { zh: "场景至少需要一个技能和一个 Agent", en: "A scene needs at least one skill and one agent" },
+  "ui.scene_saved": { zh: "已保存为场景", en: "Saved as a scene" },
+  "ui.scene_meta": { zh: "{skills} 技能 · {agents} Agent", en: "{skills} skill(s) · {agents} agent(s)" },
+  "ui.scene_last_run": { zh: "上次成功 {count}", en: "last run {count} ok" },
+  "ui.run_scene": { zh: "执行场景", en: "Run scene" },
+  "ui.run_scene_tip": { zh: "按这个配方直接分发", en: "Distribute by this recipe" },
+  "ui.scene_run_confirm": {
+    zh: "把 {skills} 个技能分发给 {agents} 个 Agent（{mode}）？",
+    en: "Distribute {skills} skill(s) to {agents} agent(s) ({mode})?",
+  },
+  "ui.scene_run_skipped": {
+    zh: "\n有 {skills} 个技能、{agents} 个 Agent 已不在，本次跳过。",
+    en: "\nSkipping {skills} skill(s) and {agents} agent(s) that are gone.",
+  },
+  "ui.scene_unusable": { zh: "场景里的技能或 Agent 都不在了", en: "The skills or agents in this scene are gone" },
+  "ui.scene_done": { zh: "已按场景分发 {count} 项到 {agents} 个 Agent", en: "Distributed {count} items to {agents} agents" },
+  "ui.scene_delete": { zh: "删除场景", en: "Delete scene" },
+  "ui.scene_delete_confirm": { zh: "删除场景「{name}」？", en: "Delete the scene “{name}”?" },
+
   "ui.agent_only": { zh: "仅 Agent", en: "Agent only" },
   "ui.all": { zh: "全部", en: "All" },
   "ui.backend_is_unavailable": { zh: "后端不可用", en: "Backend is unavailable" },

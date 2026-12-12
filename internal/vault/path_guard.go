@@ -60,6 +60,12 @@ func safePromptRoot(paths appdir.Paths, raw string, restore bool) (string, error
 	if isFilesystemRoot(root) || isSystemPath(root) {
 		return "", fmt.Errorf("提示词目录不能是系统目录")
 	}
+	// 默认目录由 appdir 决定：普通模式是 ~/.xin/prompts，便携模式是 <程序目录>/data/prompts，
+	// 后者本来就在应用数据目录内。这里直接放行——否则便携版每次保存设置都会被自己的
+	// 「目录不能重叠」校验拒掉。
+	if samePath(root, paths.Prompts) {
+		return root, nil
+	}
 	if samePath(root, paths.Home) ||
 		within(root, paths.Home) ||
 		within(root, paths.Skills) ||

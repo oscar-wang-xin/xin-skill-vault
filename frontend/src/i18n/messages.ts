@@ -13,6 +13,7 @@ import { appMessages } from "./messages.app";
 import { commonMessages } from "./messages.common";
 import { drawerMessages } from "./messages.drawer";
 import { flowMessages } from "./messages.flow";
+import { healthMessages } from "./messages.health";
 import { libraryMessages } from "./messages.library";
 import { marketMessages } from "./messages.market";
 import { overviewMessages } from "./messages.overview";
@@ -30,6 +31,7 @@ export const messages = {
   ...commonMessages,
   ...drawerMessages,
   ...flowMessages,
+  ...healthMessages,
   ...libraryMessages,
   ...marketMessages,
   ...paletteMessages,

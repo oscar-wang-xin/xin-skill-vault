@@ -5,6 +5,7 @@ import { t } from "@/i18n";
  * 技能详情抽屉：概览 / 分发状态 / SKILL.md / 版本 / 备注五段式。
  */
 import { computed, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import DOMPurify from "dompurify";
 import { confirmAction } from "@/lib/confirm";
 import { promptAction } from "@/lib/prompt";
@@ -14,7 +15,8 @@ import { useFocusTrap } from "@/composables/useFocusTrap";
 import { skillName, sourceLabel, updatedLabel } from "@/lib/skill-view";
 import type { Skill } from "@/lib/types";
 import { loadMarketUpdates, type MarketUpdate } from "@/lib/market-updates";
-import { openExternalURL, type SkillVersion } from "@/services/vault";
+import { renderMarkdown } from "@/lib/markdown";
+import { getSkillVersionContent, openExternalURL, type SkillVersion } from "@/services/vault";
 import { TAG_PALETTE } from "@/lib/tags";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
@@ -23,7 +25,22 @@ import AgentGlyph from "@/components/AgentGlyph.vue";
 
 const ui = useUiStore();
 const vault = useVault();
+const router = useRouter();
 const skill = computed<Skill | null>(() => ui.drawerSkill);
+
+/**
+ * 点依赖徽标：在库里就换抽屉内容，不在库里就按名称搜技能库。
+ *
+ * 抽屉对 `ui.drawerSkill` 有 watch，会自己重置并重新加载，无需额外处理。
+ */
+const openDependency = (slug: string) => {
+  const target = vault.skills.find((item) => item.slug === slug);
+  if (target) {
+    ui.openSkill(target);
+    return;
+  }
+  void router.push({ path: "/library", query: { q: slug } });
+};
 const agentContext = computed(() => ui.drawerAgent);
 /** Agent 详情中只有指向技能库的链接才展示技能库标签和备注。 */
 const showVaultMeta = computed(() => !agentContext.value || !!skill.value?.vaultLinked);
@@ -153,6 +170,13 @@ const tagColor = (name: string) => {
 };
 
 const skillMd = computed(() => content.value);
+/** 版本行的人读大小：快照只存 SKILL.md，KB 级就够。 */
+const versionSize = (bytes: number) => {
+  if (!bytes) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  return `${(bytes / 1024).toFixed(1)} KB`;
+};
+
 const versions = computed(() => {
   const s = skill.value;
   if (!s) return [];
@@ -161,6 +185,7 @@ const versions = computed(() => {
     tag: v.createdAt.slice(11, 19),
     time: v.createdAt.slice(0, 10),
     note: t("drawer.snapshot_before_saving"),
+    size: versionSize(v.sizeBytes),
     hash: String(v.sizeBytes) + " B",
     current: false,
   }));
@@ -169,6 +194,7 @@ const versions = computed(() => {
     tag: s.version,
     time: s.updated,
     note: t("drawer.current_version"),
+    size: "",
     hash: s.hash,
     current: true,
   });
@@ -374,8 +400,47 @@ const persistNote = async (body: string, successMessage: string) => {
 
 const saveNote = () => persistNote(note.value, t("drawer.notes_saved"));
 
+/** 展开的版本 id 与它的正文；同一时间只看一个。 */
+const previewId = ref("");
+const previewContent = ref("");
+const previewLoading = ref(false);
+const previewFailed = ref(false);
+
+const previewHtml = computed(() => renderMarkdown(previewContent.value));
+
+const togglePreview = async (version: { id: string }) => {
+  if (previewId.value === version.id) {
+    previewId.value = "";
+    previewContent.value = "";
+    return;
+  }
+  previewId.value = version.id;
+  previewContent.value = "";
+  previewFailed.value = false;
+  const s = skill.value;
+  if (!s) return;
+  previewLoading.value = true;
+  try {
+    const result = await getSkillVersionContent({ skillId: s.id, versionId: version.id });
+    if (previewId.value !== version.id) return; // 期间又切了别的版本
+    if (!result) {
+      previewFailed.value = true;
+      return;
+    }
+    previewContent.value = result.content;
+  } finally {
+    if (previewId.value === version.id) previewLoading.value = false;
+  }
+};
+
 const restoreVersion = async (version: { id: string; current: boolean }) => {
   if (version.current || !version.id || !skill.value) return;
+  // 回滚会直接覆盖当前内容；虽然当前版本会再进快照，仍然先确认一次。
+  const ok = await confirmAction(t("drawer.restore_confirm"), {
+    title: t("drawer.restore_version"),
+    confirmText: t("drawer.select"),
+  });
+  if (!ok) return;
   const result = await vault.restoreSkillVersion({ skillId: skill.value.id, versionId: version.id });
   if (!result) {
     ui.toast(t("drawer.version_selection_failed_please_check_the_log"), "warn");
@@ -541,13 +606,16 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
               <template v-if="skill.requires?.length">
                 <dt>{{ $t("drawer.requires") }}</dt>
                 <dd class="requires-cell">
-                  <span
+                  <button
                     v-for="slug in skill.requires"
                     :key="slug"
-                    class="badge"
+                    class="badge requires-chip"
                     :class="skill.missingRequires?.includes(slug) ? 'warn' : 'outline'"
-                    :data-tip="skill.missingRequires?.includes(slug) ? $t('drawer.requires_missing') : $t('drawer.requires_ok')"
-                  >{{ slug }}</span>
+                    type="button"
+                    :data-tip="skill.missingRequires?.includes(slug) ? $t('drawer.requires_missing_open') : $t('drawer.requires_open')"
+                    :aria-label="$t('drawer.requires_open', { slug })"
+                    @click="openDependency(slug)"
+                  >{{ slug }}</button>
                 </dd>
               </template>
             </dl>
@@ -651,15 +719,25 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
         <template v-else-if="tab === 'versions'">
           <div class="ins-section">
             <h4>{{ $t("drawer.version_history") }}</h4>
-            <div class="ver-list">
-              <div v-for="v in versions" :key="v.tag + v.hash" class="ver-row">
-                <span class="ver-no mono">{{ v.tag }}</span>
-                <span v-if="v.current" class="badge success ver-current">{{ $t("drawer.current_version") }}</span>
-                <span v-else class="ver-note">{{ v.note }}</span>
-                <span class="ver-time mono">{{ v.time }}</span>
+            <div v-if="!versions.length" class="ver-empty">{{ $t("drawer.version_empty") }}</div>
+            <div v-else class="ver-list">
+              <div v-for="v in versions" :key="v.id" class="ver-row" :class="{ open: previewId === v.id }">
+                <button class="ver-main" type="button" :aria-expanded="previewId === v.id" @click="togglePreview(v)">
+                  <span class="ver-no mono">{{ v.tag }}</span>
+                  <span v-if="v.current" class="badge success ver-current">{{ $t("drawer.current_version") }}</span>
+                  <span v-else class="ver-note">{{ v.note }}</span>
+                  <span v-if="v.size" class="ver-size mono">{{ v.size }}</span>
+                  <span class="ver-time mono">{{ v.time }}</span>
+                  <AppIcon name="chevronDown" :size="11" class="ver-caret" :class="{ flipped: previewId === v.id }" />
+                </button>
                 <button class="btn sm" type="button" :disabled="v.current" @click="restoreVersion(v)">
                   {{ $t("drawer.select") }}
                 </button>
+                <div v-if="previewId === v.id" class="ver-preview">
+                  <div v-if="previewLoading" class="ver-preview-note">{{ $t("drawer.version_preview_loading") }}</div>
+                  <div v-else-if="previewFailed" class="ver-preview-note warn">{{ $t("drawer.version_preview_failed") }}</div>
+                  <div v-else class="ver-preview-body" v-html="previewHtml"></div>
+                </div>
               </div>
             </div>
           </div>
@@ -926,6 +1004,18 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
   white-space: normal;
 }
 
+/* 依赖可点：在库切抽屉，不在库按名称搜技能库。 */
+.requires-chip {
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+.requires-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 /* ── 信息行：来源地址与版本更新 ─────────────────────── */
 .kv dd.source-url-cell,
 .kv dd.version-cell {
@@ -986,6 +1076,96 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
   height: 18px;
   padding: 0 5px;
   font-size: 9px;
+}
+
+.ver-empty {
+  padding: 18px 10px;
+  border: 1px dashed var(--border-soft);
+  border-radius: 8px;
+  font-size: 11.5px;
+  color: var(--text-4);
+  text-align: center;
+}
+
+/* 一行是「可点的主体 + 选择按钮」，展开的预览另起一行占满。 */
+.ver-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.ver-row.open {
+  background: var(--panel-2);
+}
+
+.ver-main {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 0;
+  text-align: left;
+}
+
+.ver-main:hover .ver-no {
+  color: var(--accent);
+}
+
+.ver-size {
+  font-size: 10px;
+  color: var(--text-4);
+}
+
+.ver-caret {
+  color: var(--text-4);
+  transition: transform 140ms ease;
+}
+
+.ver-caret.flipped {
+  transform: rotate(180deg);
+}
+
+.ver-preview {
+  grid-column: 1 / -1;
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--border-soft);
+  max-height: 260px;
+  overflow: auto;
+}
+
+.ver-preview-note {
+  font-size: 11px;
+  color: var(--text-4);
+}
+
+.ver-preview-note.warn {
+  color: var(--warning);
+}
+
+.ver-preview-body {
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.ver-preview-body :deep(h1),
+.ver-preview-body :deep(h2),
+.ver-preview-body :deep(h3) {
+  font-size: 12.5px;
+  margin: 8px 0 4px;
+}
+
+.ver-preview-body :deep(pre) {
+  overflow: auto;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: var(--panel-3);
 }
 
 .ver-list {

@@ -52,11 +52,12 @@ Screenshots come from the running desktop app; the data shown is illustrative.
 
 | Area | What it does |
 |:---|:---|
-| **Skill vault** | Scans local skill directories and reads `SKILL.md`, versions, tags, and content fingerprints; supports enable/disable, search, filtering, sorting, tags, groups, and batch actions. |
-| **Agent distribution** | Manages built-in and custom agent directories, distinguishes linked, copied, unmanaged, disconnected, and invalid links; supports importing, repairing, enabling/disabling, and removing agent copies. |
+| **Skill vault** | Scans local skill directories and reads `SKILL.md`, versions, tags, and content fingerprints; supports enable/disable, search, filtering, sorting, tags, groups, and batch actions, plus a read-only health check. |
+| **Agent distribution** | Manages built-in and custom agent directories, distinguishes linked, copied, unmanaged, disconnected, and invalid links; supports importing, repairing, enabling/disabling, and removing agent copies; recurring distributions can be saved as scenes. |
 | **Resources** | Two tabs: **Market** and **Recommended**. Market ships with `skills.sh` and supports custom static `index.json` sources, with descriptions, installs, stars, versions, search, filtering, card/list views, and real installs. Recommended reads a remote curated feed. |
-| **Prompts** | Two tabs: **Mine** and **Tips**. Mine supports hierarchical categories, tags, version history, Markdown preview, full-text search, import/export, and {{variables}} fill-in on copy; Tips reads a remote feed of curated prompts you can copy or add to Mine in one click. |
+| **Prompts** | Two tabs: **Mine** and **Tips**. Mine supports hierarchical categories, tags, version history, Markdown preview, full-text search, import/export, and {{variables}} fill-in on copy with reusable value presets; Tips reads a remote feed of curated prompts you can copy or add to Mine in one click. |
 | **Projects** | Projects connect agents and skills with diffing, batch sync, backup, and trash. |
+| **Settings** | Storage usage, trash and log retention, daily auto backup, module visibility, portable mode, and the built-in guide. |
 
 ### Skill vault
 
@@ -198,19 +199,39 @@ The app also checks for its own updates on startup. When one is available, a not
 
 ## Install
 
-v0.5.0 ships Windows, macOS, and Linux builds.
+Every release ships Windows, macOS, and Linux builds. In the file names below, `x.x.x` stands for the version.
 
 Download the installer from [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases):
 
 | Platform | Package | Notes |
 |:---|:---|:---|
-| Windows x64 | `xinskillvault-0.5.0-system-setup.exe` | System-wide installation; administrator rights required |
-| Windows x64 | `xinskillvault-0.5.0-user-setup.exe` | Per-user installation; no administrator rights required |
-| macOS arm64 | `xinskillvault-0.5.0-macos-arm64.zip` | Unsigned; first launch may need `xattr -dr com.apple.quarantine` |
-| macOS x64 | `xinskillvault-0.5.0-macos-amd64.zip` | Unsigned |
-| Linux x64 | `xinskillvault-0.5.0-linux-amd64.deb` / `.tar.gz` | Requires GTK4 and WebKitGTK 6.0 |
+| Windows x64 | `xinskillvault-x.x.x-setup.exe` | Per-user installation; no administrator rights, choose your own folder |
+| Windows x64 | `xinskillvault-x.x.x-windows-amd64-portable.zip` | No installation; unzip and run |
+| macOS arm64 | `xinskillvault-x.x.x-macos-arm64.zip` | Unsigned; first launch may need `xattr -dr com.apple.quarantine` |
+| macOS x64 | `xinskillvault-x.x.x-macos-amd64.zip` | Unsigned |
+| Linux x64 | `xinskillvault-x.x.x-linux-amd64.deb` / `.tar.gz` | Requires GTK4 and WebKitGTK 6.0 |
 
 Requirements: Windows 10/11 x64; macOS 12+; Linux with GTK4 and WebKitGTK 6.0. On first launch the app creates its data directory, but it does not create or modify existing skills under `~/.xin/skills`.
+
+### Portable mode
+
+Each release ships `xinskillvault-<version>-windows-amd64-portable.zip`: unzip it into any writable folder and run the executable — no installation. To convert an existing install instead, add the marker file:
+
+Drop an empty `portable.txt` next to the executable. On launch everything is written to a `data/` folder beside it instead of your home directory:
+
+```text
+XinSkillVault/
+├─ xinskillvault.exe
+├─ portable.txt        # empty file; its presence enables portable mode
+└─ data/
+   ├─ skills/          # skill vault
+   ├─ prompts/         # prompts
+   ├─ config.json
+   ├─ vault.db
+   ├─ logs/  cache/  trash/  snapshots/
+```
+
+Put skills in `data/skills`. Copy the whole folder to another machine and keep working; deleting it uninstalls completely. Settings → Data marks when portable mode is active.
 
 ## Quick start
 
@@ -219,6 +240,8 @@ Requirements: Windows 10/11 x64; macOS 12+; Linux with GTK4 and WebKitGTK 6.0. O
 3. Open **Agents** and import or distribute skills to the target agent directories.
 4. Open **Resources → Market** to search for and install new skills; return to the vault to inspect them.
 5. Use **Settings → Data & Backup** for migration or backups.
+
+The full manual is **[docs/help.md](docs/help.md)** — installation, interface, vault, market, distribution, prompts, settings, backup and FAQ, also available as **[HTML](docs/help.html)**. The in-app copy opens from **Settings → About → User guide**.
 
 The interface supports Simplified Chinese and English. Switch languages in **Settings → General → Language**; the change applies immediately.
 
@@ -319,6 +342,7 @@ docs/                    Architecture, development, and release docs
 
 Most project documentation is currently written in Simplified Chinese.
 
+- [User guide](docs/help.md) ([HTML](docs/help.html)) — for end users
 - [Architecture](docs/architecture.md)
 - [Development](docs/development.md)
 - [Release process](docs/release.md)
@@ -327,7 +351,7 @@ Most project documentation is currently written in Simplified Chinese.
 - [Prompt tips feed format](docs/prompt-tips.md)
 - [Update source format](docs/update-sources.md)
 - [Changelog](CHANGELOG.md)
-- [v0.5.0 release notes](docs/releases/v0.5.0.md)
+- [v0.5.5 release notes](docs/releases/v0.5.5.md)
 - [Older release notes](docs/releases/v0.2.5.md)
 - [Security policy](SECURITY.md)
 

@@ -31,6 +31,7 @@ import {
   type DistributeResult,
   type RemoveDistributionResult,
   type ScanAgentDirsResult,
+  type ScanError,
   type SkillDTO,
 } from "@/services/vault";
 import type { Agent, AgentDir, Skill } from "@/lib/types";
@@ -44,6 +45,7 @@ export interface VaultAgentsContext {
   agentDirs: AgentDir[];
   agentEntries: AgentDirEntry[];
   agentEntriesLoaded: boolean;
+  agentScanErrors: ScanError[];
   findings: AgentFinding[];
   linkMode: string;
   distributeMode: "link" | "copy";
@@ -89,6 +91,7 @@ export const agentActions = {
     if (result) {
       this.findings = result.findings ?? [];
       this.agentEntries = result.entries ?? [];
+      this.agentScanErrors = result.errors ?? [];
       // 扫描会按目录实际内容对账 skill_agents；立即回读，保证分配数量和筛选同步。
       const list = await listSkillsStrict({ limit: -1 });
       if (list) {

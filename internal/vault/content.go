@@ -122,6 +122,47 @@ func (s *Service) ListSkillVersions(skillID string) ([]ipc.SkillVersion, error) 
 	return out, nil
 }
 
+// snapshotFile 拼出某个版本快照里的 SKILL.md，并校验版本 id 不含路径分隔符。
+func (s *Service) snapshotFile(slug, versionID string) (string, error) {
+	id := strings.TrimSpace(versionID)
+	if id == "" || strings.ContainsAny(id, `/\`) || id == "." || id == ".." {
+		return "", ipc.NewError(ipc.CodeInvalidArg, "非法快照 id")
+	}
+	return filepath.Join(s.paths.AppDir, "snapshots", slug, id, "SKILL.md"), nil
+}
+
+// GetSkillVersionContent 读某个快照的 SKILL.md 正文。
+//
+// 回滚会直接覆盖当前文件，所以回滚前必须能先看一眼内容——
+// 光有时间戳和大小，用户没法判断该选哪个。
+func (s *Service) GetSkillVersionContent(req ipc.SkillVersionContentRequest) (ipc.SkillContent, error) {
+	s.beginOp()
+	defer s.endOp()
+	var slug, name string
+	if err := s.conn.QueryRow("SELECT slug, name FROM skills WHERE id = ?", req.SkillID).Scan(&slug, &name); err != nil {
+		return ipc.SkillContent{}, ipc.Wrap(ipc.CodeNotFound, "技能不在技能库", err)
+	}
+	file, err := s.snapshotFile(slug, req.VersionID)
+	if err != nil {
+		return ipc.SkillContent{}, err
+	}
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return ipc.SkillContent{}, ipc.Wrap(ipc.CodeNotFound, "快照不存在或已被清理", err)
+		}
+		return ipc.SkillContent{}, ipc.Wrap(ipc.CodeIO, "读取快照失败", err)
+	}
+	return ipc.SkillContent{
+		SkillID: req.SkillID,
+		Slug:    slug,
+		Name:    name,
+		Path:    file,
+		Version: req.VersionID,
+		Content: string(raw),
+	}, nil
+}
+
 // RestoreSkillVersion 用指定快照覆盖当前 SKILL.md；当前版本会再次进入快照。
 func (s *Service) RestoreSkillVersion(req ipc.RestoreSkillVersionRequest) (ipc.SkillContent, error) {
 	s.beginOp()
@@ -130,8 +171,8 @@ func (s *Service) RestoreSkillVersion(req ipc.RestoreSkillVersionRequest) (ipc.S
 	if err := s.conn.QueryRow("SELECT slug FROM skills WHERE id = ?", req.SkillID).Scan(&slug); err != nil {
 		return ipc.SkillContent{}, ipc.Wrap(ipc.CodeNotFound, "技能不在技能库", err)
 	}
-	if strings.TrimSpace(req.VersionID) == "" || strings.ContainsAny(req.VersionID, `/\`) || req.VersionID == "." || req.VersionID == ".." {
-		return ipc.SkillContent{}, ipc.NewError(ipc.CodeInvalidArg, "非法快照 id")
+	if _, err := s.snapshotFile(slug, req.VersionID); err != nil {
+		return ipc.SkillContent{}, err
 	}
 	file := filepath.Join(s.paths.AppDir, "snapshots", slug, req.VersionID, "SKILL.md")
 	if !within(filepath.Join(s.paths.AppDir, "snapshots", slug), file) {

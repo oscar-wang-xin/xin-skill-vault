@@ -187,6 +187,8 @@ export const agentsMessages = {
   "agents.imported": { zh: "已导入 {ok} 个技能（{mode}）{failed}", en: "Imported {ok} skills ({mode}){failed}" },
   "agents.failed_suffix": { zh: "，{count} 个失败", en: ", {count} failed" },
   "agents.delete_failed": { zh: "删除失败：{error}", en: "Delete failed: {error}" },
+  "agents.scan_errors": { zh: "{count} 个技能目录无法读取", en: "{count} skill directories could not be read" },
+  "agents.scan_errors_hint": { zh: "常见原因是 SKILL.md 缺少 frontmatter 或格式有误", en: "Usually a missing or malformed frontmatter in SKILL.md" },
   "agents.deleted_preview": { zh: "已从 {agent} 删除 {name}（预览模式）", en: "Deleted {name} from {agent} (preview mode)" },
   "agents.removed_named": { zh: "已从 {agent} 移除 {name}", en: "Removed {name} from {agent}" },
   "agents.no_distribution": { zh: "没有可移除的分发：{name}", en: "No distribution to remove: {name}" },

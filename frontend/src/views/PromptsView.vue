@@ -13,9 +13,8 @@ import { renderMarkdown } from "@/lib/markdown";
 
 import sampleData, { type PromptCategory, type PromptRecord, type PromptVersion } from "@/lib/sample-data";
 import { withBatchProgress } from "@/lib/batch-progress";
-import { promptMatches } from "@/lib/prompt-search";
-import { extractTemplateVars, fillTemplate } from "@/lib/template-vars";
-import { fillTemplateAction } from "@/lib/template-fill";
+import { usePromptCopy } from "@/composables/usePromptCopy";
+import { promptHit, promptMatches } from "@/lib/prompt-search";
 import { sortPrompts, type PromptSortBy, type SortDir } from "@/lib/prompt-sort";
 import { localTime } from "@/lib/time";
 import { tagOf } from "@/lib/tags";
@@ -258,6 +257,25 @@ const counts = computed<Record<string, number>>(() => {
   }
   return map;
 });
+
+/** 当前搜索的命中信息；没有搜索词时不显示。 */
+const hitOf = (p: PromptRecord) => (query.value.trim() ? promptHit(p, query.value) : null);
+
+/** 命中位置的人话标签，让用户知道「为什么这条被搜出来」。 */
+const hitWhere = (p: PromptRecord) => {
+  const hit = hitOf(p);
+  if (!hit) return "";
+  switch (hit.where) {
+    case "title":
+      return t("prompts.hit_title");
+    case "tag":
+      return t("prompts.hit_tag");
+    case "version":
+      return t("prompts.hit_version_title", { tag: `v${hit.version ?? 1}` });
+    default:
+      return t("prompts.hit_version_body", { tag: `v${hit.version ?? 1}` });
+  }
+};
 
 const visiblePrompts = computed(() => {
   const q = query.value;
@@ -585,29 +603,6 @@ const deleteVersion = async () => {
 };
 
 /** 写剪贴板；返回是否成功 —— 失败时界面不能再提示「已复制」。 */
-const copyText = async (text: string): Promise<boolean> => {
-  if (navigator.clipboard?.writeText) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-  const ta = document.createElement("textarea");
-  ta.value = text;
-  document.body.appendChild(ta);
-  ta.select();
-  let ok = false;
-  try {
-    ok = document.execCommand("copy");
-  } catch {
-    // 抛错时按失败处理，ok 保持 false。
-  }
-  ta.remove();
-  return ok;
-};
-
 /* ---------- 导入 / 导出 ---------- */
 const exporting = ref(false);
 const importing = ref(false);
@@ -656,21 +651,7 @@ const importPromptsRun = async () => {
   }
 };
 
-/**
- * 复制正文；含 {{变量}} 时先弹窗填值。
- *
- * 填完仍为空的变量保留原样，方便下次继续填。
- */
-const copyBody = async (body: string): Promise<"copied" | "canceled" | "failed"> => {
-  let text = body;
-  const vars = extractTemplateVars(body);
-  if (vars.length) {
-    const values = await fillTemplateAction(t("prompts.fill_template"), vars, t("prompts.fill_template_hint"));
-    if (!values) return "canceled"; // 取消不复制，也不提示失败
-    text = fillTemplate(body, values);
-  }
-  return (await copyText(text)) ? "copied" : "failed";
-};
+const { copyBody } = usePromptCopy();
 
 const copyDraft = async () => {
   const result = await copyBody(draft.value.body);
@@ -1022,7 +1003,10 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                   <AppIcon name="pin" :size="12" />
                 </button>
               </div>
-              <div class="pc-body">{{ bodyOf(p) }}</div>
+              <div v-if="hitOf(p)" class="pc-body pc-hit">
+                <span class="pc-hit-where">{{ hitWhere(p) }}</span>{{ hitOf(p)?.text }}{{ hitOf(p)?.clipped ? "…" : "" }}
+              </div>
+              <div v-else class="pc-body">{{ bodyOf(p) }}</div>
               <div class="rowflex pc-tags">
                 <span
                   v-for="tag in p.tags"

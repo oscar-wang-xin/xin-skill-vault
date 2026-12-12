@@ -1211,10 +1211,6 @@ const uninstallFromDetail = () => {
 }
 
 /* 工具条：紧贴页头；分类 / 排序下拉与计数压小一档 */
-.toolbar-tight {
-  padding-top: 2px;
-}
-
 .mk-cat {
   width: 104px;
   height: 27px;

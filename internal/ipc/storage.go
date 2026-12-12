@@ -16,4 +16,6 @@ type StorageUsageDTO struct {
 	SkillsPath  string `json:"skillsPath"`
 	PromptsPath string `json:"promptsPath"`
 	AppPath     string `json:"appPath"`
+	// Portable 为 true 表示目录都在程序旁边，不写家目录。
+	Portable bool `json:"portable"`
 }

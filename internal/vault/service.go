@@ -142,6 +142,7 @@ func (s *Service) startupAt(paths appdir.Paths) error {
 	slog.Info("vault ready", "skills", paths.Skills, "appDir", paths.AppDir, "schema", schema,
 		"took", time.Since(start).Round(time.Millisecond))
 	s.startUpstreamBackfill()
+	s.startAutoBackup()
 	return nil
 }
 
@@ -193,7 +194,9 @@ func (s *Service) ServiceShutdown() error {
 	var firstErr error
 	if s.conn != nil {
 		firstErr = s.conn.Close()
-		s.conn = nil
+		// 不把 conn 置 nil：列表类接口不经过 beginOp，可能正在并发读，
+		// 置 nil 会让它们直接 nil pointer panic。Close 之后拿到的是
+		// "database is closed" 错误，界面按普通失败处理即可。
 	}
 	if s.lock != nil {
 		if err := s.lock.Close(); err != nil && firstErr == nil {
@@ -309,6 +312,8 @@ func (s *Service) ListSkills(req ipc.ListSkillsRequest) ([]ipc.SkillDTO, error) 
 		offset = 0
 	}
 
+	// 标签与分发关系用相关子查询取，不 LEFT JOIN：
+	// 两个一对多表 join 会先做笛卡尔积，再去重排序，白花三次临时 B-tree。
 	query := `
 SELECT s.id, s.slug, s.name, COALESCE(s.description,''), COALESCE(s.version,''),
        s.source, COALESCE(s.source_url,''), s.enabled, s.path, s.size_bytes, s.file_count,
@@ -317,16 +322,14 @@ SELECT s.id, s.slug, s.name, COALESCE(s.description,''), COALESCE(s.version,''),
        EXISTS(SELECT 1 FROM skill_notes sn WHERE sn.skill_id = s.id AND TRIM(sn.body) <> '') AS has_note,
        EXISTS(SELECT 1 FROM skill_favorites sf WHERE sf.skill_id = s.id) AS favorite,
        COALESCE(s.requires, '') AS requires_json,
-       COALESCE(GROUP_CONCAT(DISTINCT st.tag), '') AS tags,
-       COALESCE(GROUP_CONCAT(DISTINCT sa.agent_id), '') AS agents,
-       COUNT(DISTINCT sa.agent_id) AS agent_count
-FROM skills s
-LEFT JOIN skill_tags st ON st.skill_id = s.id
-LEFT JOIN skill_agents sa ON sa.skill_id = s.id`
+       COALESCE((SELECT GROUP_CONCAT(tag) FROM skill_tags st WHERE st.skill_id = s.id), '') AS tags,
+       COALESCE((SELECT GROUP_CONCAT(agent_id) FROM skill_agents sa WHERE sa.skill_id = s.id), '') AS agents,
+       (SELECT COUNT(*) FROM skill_agents sa WHERE sa.skill_id = s.id) AS agent_count
+FROM skills s`
 	if len(where) > 0 {
 		query += "\nWHERE " + strings.Join(where, " AND ")
 	}
-	query += "\nGROUP BY s.id\nORDER BY " + order + "\nLIMIT ? OFFSET ?"
+	query += "\nORDER BY " + order + "\nLIMIT ? OFFSET ?"
 	args = append(args, limit, offset)
 
 	rows, err := s.conn.Query(query, args...)

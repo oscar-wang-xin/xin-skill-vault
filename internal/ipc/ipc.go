@@ -199,6 +199,7 @@ type AppConfigDTO struct {
 	MarketRefreshMinutes int      `json:"marketRefreshMinutes"`
 	BackupDir            string   `json:"backupDir,omitempty"`
 	BackupKeep           int      `json:"backupKeep,omitempty"`
+	AutoBackupDaily      bool     `json:"autoBackupDaily"`
 	LogRetentionDays     int      `json:"logRetentionDays"`
 	TrashRetentionDays   int      `json:"trashRetentionDays"`
 	AgentImportMode      string   `json:"agentImportMode,omitempty"`

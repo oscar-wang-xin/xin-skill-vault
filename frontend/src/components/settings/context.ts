@@ -28,6 +28,8 @@ export interface SettingsForm {
   backupDir: string;
   /** 外部备份目录里保留的份数，超出的按时间从旧到新清理。 */
   backupKeep: number;
+  /** 每天首次启动时自动备份到上面的目录。 */
+  autoBackupDaily: boolean;
   recommendUrl: string;
   promptTipsUrl: string;
   disableRecommend: boolean;

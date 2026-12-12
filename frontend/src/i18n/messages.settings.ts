@@ -274,6 +274,18 @@ export const settingsMessages = {
   },
   "settings.trash_retention_days": { zh: "回收站保留天数", en: "Trash retention days" },
   "settings.saved_trash_retention_days": { zh: "已保存回收站保留天数", en: "Trash retention saved" },
+  "settings.portable_mode": { zh: "便携模式", en: "Portable mode" },
+  "settings.portable_mode_hint": {
+    zh: "所有数据都在程序目录的 data 下，整个文件夹拷走即可；删除文件夹等于彻底卸载。",
+    en: "Everything lives in the data folder next to the app — copy the whole folder to move it; deleting it uninstalls completely.",
+  },
+  "settings.auto_backup_daily": { zh: "每天首次启动自动备份", en: "Back up once a day on first launch" },
+  "settings.auto_backup_daily_hint": {
+    zh: "启动后检查：当天还没有备份就写一份到上面的目录，并按保留份数轮转。",
+    en: "On launch, writes one backup to the folder above if today has none, then rotates by the keep count.",
+  },
+  "settings.auto_backup_on": { zh: "已开启每日自动备份", en: "Daily auto backup is on" },
+  "settings.auto_backup_off": { zh: "已关闭每日自动备份", en: "Daily auto backup is off" },
   "settings.storage_usage": { zh: "存储占用", en: "Storage usage" },
   "settings.storage_usage_hint": {
     zh: "按磁盘实际内容统计，链接不重复计算。",

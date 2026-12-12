@@ -60,6 +60,7 @@ func (s *Service) GetStorageUsage() ipc.StorageUsageDTO {
 		SkillsPath:  s.paths.Skills,
 		PromptsPath: promptRoot,
 		AppPath:     appDir,
+		Portable:    s.paths.Portable,
 	}
 	for _, name := range []string{s.paths.DBFile, s.paths.DBFile + "-wal", s.paths.DBFile + "-shm"} {
 		if info, err := os.Stat(name); err == nil {

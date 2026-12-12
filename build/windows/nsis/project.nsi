@@ -1,4 +1,4 @@
-Unicode true
+﻿Unicode true
 
 ####
 ## Please note: Template replacements don't work in this file. They are provided with default defines like
@@ -34,6 +34,17 @@ Unicode true
 ## Include the wails tools
 ####
 !include "wails_tools.nsh"
+!include "LogicLib.nsh"
+
+## This project ships the per-user installer only: it installs under
+## $LOCALAPPDATA\Programs and never asks for UAC.
+## The packaging entry point is dev/tools/package-official.sh, which always
+## passes INSTALL_SCOPE=user.
+!if "${WAILS_INSTALL_SCOPE}" != "user"
+    !ifndef ALLOW_MACHINE_INSTALLER
+        !error "This project ships the per-user installer only. Build with INSTALL_SCOPE=user (see dev/tools/package-official.sh)."
+    !endif
+!endif
 
 # The version information for this two must consist of 4 parts
 VIProductVersion "${INFO_PRODUCTVERSION}.0"
@@ -57,15 +68,24 @@ ManifestDPIAware true
 !define MUI_FINISHPAGE_NOAUTOCLOSE # Wait on the INSTFILES page so the user can take a look into the details of the installation steps
 !define MUI_ABORTWARNING # This will warn the user if they exit from the installer.
 
+
 !insertmacro MUI_PAGE_WELCOME # Welcome to the installer page.
 # !insertmacro MUI_PAGE_LICENSE "resources\eula.txt" # Adds a EULA page to the installer
+## A per-user install never elevates, so a folder that needs administrator
+## rights fails at write time. Probe once when leaving the directory page and
+## keep the user on that page when the probe cannot be created.
+!define MUI_DIRECTORYPAGE_VERIFYONLEAVE
 !insertmacro MUI_PAGE_DIRECTORY # In which folder install page.
 !insertmacro MUI_PAGE_INSTFILES # Installing page.
 !insertmacro MUI_PAGE_FINISH # Finished installation page.
 
 !insertmacro MUI_UNPAGE_INSTFILES # Uninstalling page
 
-!insertmacro MUI_LANGUAGE "English" # Set the Language of the installer
+## Chinese Windows gets SimpChinese, everything else falls back to English.
+## NSIS picks the language from the system locale, so no dialog is shown.
+!insertmacro MUI_LANGUAGE "SimpChinese"
+!insertmacro MUI_LANGUAGE "English"
+
 
 ## The following two statements can be used to sign the installer and the uninstaller. The path to the binaries are provided in %1
 #!uninstfinalize 'signtool --file "%1"'
@@ -82,6 +102,46 @@ ShowInstDetails show # This will always show the installation details.
 
 Function .onInit
    !insertmacro wails.checkArchitecture
+
+   ## Older releases shipped a machine-wide installer as well. This build is
+   ## per-user only, so upgrading without uninstalling would leave two copies.
+   ## Warn once and let the user continue: a stale key can survive an uninstall.
+   SetRegView 64
+   ReadRegStr $R3 HKLM "${UNINST_KEY}" "DisplayIcon"
+   StrCmp $R3 "" xsv_no_old_scope
+   ${If} $LANGUAGE == ${LANG_SIMPCHINESE}
+      MessageBox MB_YESNO|MB_ICONEXCLAMATION "检测到已有的系统级安装：$\r$\n$R3$\r$\n$\r$\n这一版只提供用户级安装，会装到当前用户目录。继续安装会在机器上留下两份，建议先在「设置 → 应用」里卸载旧版。$\r$\n$\r$\n仍然继续吗？" IDYES xsv_no_old_scope
+   ${Else}
+      MessageBox MB_YESNO|MB_ICONEXCLAMATION "An existing system-wide install was found:$\r$\n$R3$\r$\n$\r$\nThis release installs per user only, so continuing leaves both copies on the machine. Uninstall the old one first (Settings > Apps).$\r$\n$\r$\nContinue anyway?" IDYES xsv_no_old_scope
+   ${EndIf}
+   Abort
+   xsv_no_old_scope:
+FunctionEnd
+
+## Directory-page probe: walk up from $INSTDIR to the first folder that can hold
+## a file. Release the page when one is found; otherwise keep the user on it.
+Function .onVerifyInstDir
+    StrCpy $R0 "$INSTDIR"
+    ${Do}
+        ClearErrors
+        FileOpen $R1 "$R0\.xsv-install-probe" w
+        ${IfNot} ${Errors}
+            FileClose $R1
+            Delete "$R0\.xsv-install-probe"
+            Return
+        ${EndIf}
+        ${GetParent} "$R0" $R2
+        ${If} "$R2" == ""
+        ${OrIf} "$R2" == "$R0"
+            ${If} $LANGUAGE == ${LANG_SIMPCHINESE}
+                MessageBox MB_ICONSTOP|MB_OK "这个目录无法写入：$\r$\n$INSTDIR$\r$\n$\r$\n用户级安装只需要你有写权限的位置，请使用默认位置，或下载便携版。"
+            ${Else}
+                MessageBox MB_ICONSTOP|MB_OK "This folder cannot be written to:$\r$\n$INSTDIR$\r$\n$\r$\nThe per-user installer only needs a folder you own. Use the default location, or download the portable build."
+            ${EndIf}
+            Abort
+        ${EndIf}
+        StrCpy $R0 "$R2"
+    ${Loop}
 FunctionEnd
 
 Section

@@ -74,7 +74,9 @@ import type {
   RemoveDistributionResult,
   ScanAgentDirsRequest,
   ScanAgentDirsResult,
+  HealthReport,
   ScanResult,
+  SkillVersionContentRequest,
   UninstallResult,
   DownloadUpdateRequest,
   DownloadedUpdate,
@@ -127,7 +129,7 @@ export function serviceErrorText(fallback: string): string {
   return failure.detail ? `${failure.message}：${failure.detail}` : failure.message;
 }
 
-export type { AgentDirEntry, MarketDetailDTO, MarketUpdateDTO, AgentSkillRequest, AgentSkillResult, AgentSkillToggleRequest, AgentSkillDeleteRequest, AgentSkillDeleteResult, AgentSkillRepairLinkRequest, AgentSkillLinkRequest, AgentSkillUnlinkRequest, CompareSkillRequest, CompareSkillResult, ExportResult, ExportSkillsRequest, ImportProjectSkillRequest, ProjectSkillDiffDTO, ProjectSkillDiffRequest, PurgeTrashResult, RestoreResult, RestoreSkillVersionRequest, SaveSkillContentRequest, SaveSkillNoteRequest, ScanAgentDirsRequest, ScanAgentDirsResult, SkillContent, SkillNote, SkillVersion, TrashItemDTO, TrashStats } from "../../bindings/xinskillvault/internal/ipc/models.js";
+export type { AgentDirEntry, MarketDetailDTO, MarketUpdateDTO, AgentSkillRequest, AgentSkillResult, AgentSkillToggleRequest, AgentSkillDeleteRequest, AgentSkillDeleteResult, AgentSkillRepairLinkRequest, AgentSkillLinkRequest, AgentSkillUnlinkRequest, CompareSkillRequest, CompareSkillResult, ExportResult, ExportSkillsRequest, ImportProjectSkillRequest, ProjectSkillDiffDTO, ProjectSkillDiffRequest, PurgeTrashResult, RestoreResult, RestoreSkillVersionRequest, SaveSkillContentRequest, SaveSkillNoteRequest, ScanAgentDirsRequest, ScanAgentDirsResult, ScanError, SkillContent, SkillNote, SkillVersion, TrashItemDTO, TrashStats } from "../../bindings/xinskillvault/internal/ipc/models.js";
 
 export type { AgentCatalogDTO, AgentDirDTO, DiscoveredAgentDirDTO, AgentDirStateDTO, AgentFinding, AuditDTO, TagColorDTO, SetTagColorRequest, SetSkillEnabledRequest, SetSkillTagsRequest, SetSkillFavoriteRequest, SiteSkillInstallRequest, SkillsShInstallRequest, SkillGroupDTO, SkillGroupRequest, ExportPromptsResult, ImportPromptsResult, StorageUsageDTO } from "../../bindings/xinskillvault/internal/ipc/models.js";
 export type { RecommendFeedDTO, RecommendSkillDTO } from "../../bindings/xinskillvault/internal/ipc/models.js";
@@ -157,6 +159,28 @@ export async function listSkillsStrict(req: Partial<ListSkillsRequest> = {}): Pr
       ...req,
     });
     return list ?? [];
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 技能健康检查：只读，汇总 SKILL.md、依赖与分发目标的问题。 */
+export async function checkSkillsHealth(): Promise<HealthReport | null> {
+  try {
+    return await VaultService.CheckSkillsHealth();
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 读某个快照的正文：回滚前先看一眼内容。 */
+export async function getSkillVersionContent(
+  req: SkillVersionContentRequest,
+): Promise<SkillContent | null> {
+  try {
+    return await VaultService.GetSkillVersionContent(req);
   } catch (error) {
     capture(error);
     return null;

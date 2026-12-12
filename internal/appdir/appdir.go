@@ -24,15 +24,59 @@ type Paths struct {
 	ConfigFile     string // ~/.xin-skill-vault/config.json
 	DBFile         string // ~/.xin-skill-vault/vault.db
 	Prompts        string // 默认 ~/.xin/prompts
+	// Portable 为 true 表示所有目录都在程序目录下，不写家目录。
+	Portable bool
 }
 
-// Resolve 使用当前用户的家目录。
+// Resolve 解析目录：优先便携模式，否则用当前用户的家目录。
 func Resolve() (Paths, error) {
+	if dataDir, ok := portableDataDir(); ok {
+		return Portable(dataDir), nil
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return Paths{}, fmt.Errorf("resolve home: %w", err)
 	}
 	return At(home), nil
+}
+
+// portableMarker 放在程序同目录，存在即启用便携模式。
+//
+// 用标记文件而不是自动判断，是为了避免开发时（可执行文件在临时目录）
+// 被误判成便携，也方便用户把一个普通安装目录临时切成便携。
+const portableMarker = "portable.txt"
+
+// executablePath 允许测试替换。
+var executablePath = os.Executable
+
+// portableDataDir 返回便携数据目录：<程序目录>/data。
+func portableDataDir() (string, bool) {
+	exe, err := executablePath()
+	if err != nil {
+		return "", false
+	}
+	dir := filepath.Dir(exe)
+	if _, err := os.Stat(filepath.Join(dir, portableMarker)); err != nil {
+		return "", false
+	}
+	return filepath.Join(dir, "data"), true
+}
+
+// Portable 用扁平布局解析：data 下直接放 skills / prompts / 应用文件。
+//
+// 与 At 的区别是不带 .xin 前缀——便携包拷走就能用，
+// 目录名越直白越好。
+func Portable(dataDir string) Paths {
+	return Paths{
+		Home:           dataDir,
+		Skills:         filepath.Join(dataDir, "skills"),
+		DisabledSkills: filepath.Join(dataDir, "skills", ".disabled"),
+		AppDir:         dataDir,
+		ConfigFile:     filepath.Join(dataDir, "config.json"),
+		DBFile:         filepath.Join(dataDir, "vault.db"),
+		Prompts:        filepath.Join(dataDir, "prompts"),
+		Portable:       true,
+	}
 }
 
 // At 用指定家目录解析，测试里可以指向临时目录。

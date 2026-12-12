@@ -57,6 +57,16 @@ export function CheckMarketUpdates(req: ipc$0.MarketUpdateRequest): $Cancellable
 }
 
 /**
+ * CheckSkillsHealth 做一次只读体检：只汇总现状，不改任何文件或数据库记录。
+ * 
+ * 检查范围：技能库里每个目录的 SKILL.md 是否可读可解析、description 是否缺失、
+ * frontmatter name 与目录名是否一致、声明的依赖是否在库、已分发的目标是否还在。
+ */
+export function CheckSkillsHealth(): $CancellablePromise<ipc$0.HealthReport> {
+    return $Call.ByID(2789509385);
+}
+
+/**
  * CheckUpdate 按顺序尝试 GitHub API、GitHub Atom 源、加速前缀和自定义更新清单。
  * Atom 源不共享 API 的匿名限流额度，API 被限流时仍能完成检查。
  */
@@ -365,6 +375,16 @@ export function GetSkillContent(skillID: string): $CancellablePromise<ipc$0.Skil
  */
 export function GetSkillNote(skillID: string): $CancellablePromise<ipc$0.SkillNote> {
     return $Call.ByID(3433593530, skillID);
+}
+
+/**
+ * GetSkillVersionContent 读某个快照的 SKILL.md 正文。
+ * 
+ * 回滚会直接覆盖当前文件，所以回滚前必须能先看一眼内容——
+ * 光有时间戳和大小，用户没法判断该选哪个。
+ */
+export function GetSkillVersionContent(req: ipc$0.SkillVersionContentRequest): $CancellablePromise<ipc$0.SkillContent> {
+    return $Call.ByID(28445691, req);
 }
 
 /**

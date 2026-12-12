@@ -36,6 +36,16 @@ const saveTrashRetention = () => {
   void save(t("settings.saved_trash_retention_days"));
 };
 
+/** 每天首次启动自动备份：没有备份目录时开关不可用。 */
+const toggleAutoBackup = () => {
+  if (!settings.backupDir) {
+    ui.toast(t("settings.set_the_backup_directory_first"), "warn");
+    return;
+  }
+  settings.autoBackupDaily = !settings.autoBackupDaily;
+  void save(t(settings.autoBackupDaily ? "settings.auto_backup_on" : "settings.auto_backup_off"));
+};
+
 /* ---------- 存储占用 ---------- */
 const storage = ref<StorageUsageDTO | null>(null);
 const storageLoading = ref(false);
@@ -255,6 +265,12 @@ const confirmClearLogs = async () => {
               </div>
             </div>
 
+            <div v-if="storage?.portable" class="storage-portable">
+              <AppIcon name="folder" :size="12" />
+              <b>{{ $t("settings.portable_mode") }}</b>
+              <span>{{ $t("settings.portable_mode_hint") }}</span>
+            </div>
+
             <div v-if="storage" class="storage-grid">
               <div class="storage-item"><span>{{ $t("settings.skill_catalog") }}</span><b>{{ formatBytes(storage.skills) }}</b></div>
               <div class="storage-item"><span>{{ $t("settings.prompt_directory") }}</span><b>{{ formatBytes(storage.prompts) }}</b></div>
@@ -344,6 +360,26 @@ const confirmClearLogs = async () => {
                 >
                   {{ $t("settings.clear") }}
                 </button>
+              </div>
+            </div>
+
+            <div class="set-row">
+              <div class="sr-text">
+                <b>{{ $t("settings.auto_backup_daily") }}</b>
+                <span>{{ $t("settings.auto_backup_daily_hint") }}</span>
+              </div>
+              <div class="sr-ctl">
+                <button
+                  class="switch"
+                  :class="{ on: settings.autoBackupDaily }"
+                  type="button"
+                  role="switch"
+                  :aria-checked="settings.autoBackupDaily"
+                  :aria-label="$t('settings.auto_backup_daily')"
+                  :disabled="!settings.backupDir"
+                  :data-tip="settings.backupDir ? $t('settings.auto_backup_daily') : $t('settings.set_the_backup_directory_first')"
+                  @click="toggleAutoBackup"
+                ></button>
               </div>
             </div>
 
@@ -474,6 +510,29 @@ const confirmClearLogs = async () => {
 .log-clear-check code {
   font-family: var(--mono);
   font-size: 11px;
+}
+
+/* 便携模式说明：只有 portable.txt 存在时才出现。 */
+.storage-portable {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--accent-soft);
+  font-size: 11px;
+  color: var(--text-2);
+}
+
+.storage-portable b {
+  color: var(--accent);
+}
+
+.storage-portable span {
+  color: var(--text-3);
 }
 
 /* 存储占用：两列紧凑网格，合计一行加粗。 */

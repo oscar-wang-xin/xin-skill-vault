@@ -33,6 +33,7 @@ import AppIcon from "@/components/AppIcon.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import SkillDrawer from "@/components/SkillDrawer.vue";
 import CompareModal from "@/components/CompareModal.vue";
+import SkillsHealthModal from "@/components/SkillsHealthModal.vue";
 import LibraryIgnoreModal from "@/components/library/LibraryIgnoreModal.vue";
 import LibraryGroupEditor, { type GroupDraft } from "@/components/library/LibraryGroupEditor.vue";
 import GroupDetailModal from "@/components/library/GroupDetailModal.vue";
@@ -157,6 +158,8 @@ const {
 
 const libChecked = ref<Set<string>>(new Set());
 const refreshing = ref(false);
+/** 健康检查面板：打开时才请求后端。 */
+const healthOpen = ref(false);
 // 市场可更新状态：检查与单个更新都交给 composable，页面只管布局。
 const { updatingSkillId, checkingUpdates, checkSkillUpdates, applySkillUpdate } =
   useMarketUpdates({
@@ -1081,6 +1084,9 @@ const libTabs = computed(() => [
                 <span :class="refreshing ? 'spin' : ''"><AppIcon name="refresh" :size="14" /></span>
                 {{ refreshing ? $t("library.refreshing") : $t("library.refresh") }}
               </button>
+              <button class="btn" type="button" :title="$t('health.open_hint')" @click="healthOpen = true">
+                <AppIcon name="shield" :size="14" /> {{ $t("health.short") }}
+              </button>
               <button class="btn" type="button" :disabled="!checkedCount" :title="$t('library.package_the_selected_skills_into_zip')" @click="exportSelected">
                 <AppIcon name="download" :size="14" /> {{ $t("library.export") }}{{ checkedCount ? ` ${checkedCount}` : "" }}
               </button>
@@ -1098,6 +1104,9 @@ const libTabs = computed(() => [
                   <span v-if="urlInstalling" class="spin"><AppIcon name="refresh" :size="14" /></span>
                   <AppIcon v-else name="link" :size="14" />
                   <span v-if="urlStatus?.kind === 'error' && !urlInstalling" class="url-error-dot" />
+                </button>
+                <button class="btn icon-only" type="button" :title="$t('health.open_hint')" :aria-label="$t('health.short')" @click="healthOpen = true">
+                  <AppIcon name="shield" :size="14" />
                 </button>
                 <button class="btn icon-only" type="button" :title="$t('library.import_from_the_market_url_compressed_package_or_local_directory')" @click="importSkills" :aria-label="$t('library.import_from_the_market_url_compressed_package_or_local_directory')">
                   <AppIcon name="upload" :size="14" />
@@ -1399,6 +1408,8 @@ const libTabs = computed(() => [
 
     <SkillDrawer />
   </div>
+
+    <SkillsHealthModal :open="healthOpen" @close="healthOpen = false" />
 
     <CompareModal
       v-if="compareTarget"

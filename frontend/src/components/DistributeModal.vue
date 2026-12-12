@@ -7,7 +7,16 @@ import { t } from "@/i18n";
  */
 import { computed, ref, watch } from "vue";
 import { confirmAction } from "@/lib/confirm";
+import { promptAction } from "@/lib/prompt";
 import { withBatchProgress } from "@/lib/batch-progress";
+import {
+  loadScenes,
+  removeScene,
+  resolveScene,
+  saveScene,
+  touchScene,
+  type DistributeScene,
+} from "@/lib/distribute-scenes";
 
 import { useFocusTrap } from "@/composables/useFocusTrap";
 
@@ -58,9 +67,97 @@ watch(
       mode.value = vault.distributeMode;
       picked.value = [];
       dirPath.value = "";
+      refreshScenes();
     }
   },
 );
+
+const scenes = ref<DistributeScene[]>([]);
+
+/** 场景只描述「技能 × Agent」，所以保存入口只在 Agent 页签可用。 */
+const canSaveScene = computed(() => tab.value === "agent" && skills.value.length > 0 && picked.value.length > 0);
+
+// 用技能库里全量的技能判断场景是否还有效。
+// skills.value 只是「本次要分的技能」（从详情页进来时常常只有一个），
+// 用它判断会把场景里其余技能全当成已删除。
+const sceneState = (scene: DistributeScene) => resolveScene(scene, vault.skills, agents.value);
+
+const refreshScenes = () => {
+  scenes.value = loadScenes();
+};
+
+const saveCurrentScene = async () => {
+  if (!canSaveScene.value) return;
+  const name = await promptAction({
+    title: t("ui.save_scene"),
+    message: t("ui.save_scene_hint", { skills: skills.value.length, agents: picked.value.length }),
+    label: t("ui.scene_name"),
+    value: "",
+    placeholder: t("ui.scene_name_placeholder"),
+    maxLength: 40,
+  });
+  if (name === null) return; // 取消
+  const scene = saveScene({ name, skillIds: skills.value.map((item) => item.id), agentIds: picked.value, mode: mode.value });
+  if (!scene) {
+    ui.toast(t("ui.scene_needs_both"), "warn");
+    return;
+  }
+  refreshScenes();
+  ui.toast(t("ui.scene_saved"), "ok");
+};
+
+/** 一键重放：按场景里的技能 × Agent 直接分发，不需要先套用再选。 */
+const runScene = async (scene: DistributeScene) => {
+  const resolved = sceneState(scene);
+  if (!resolved.usable) {
+    ui.toast(t("ui.scene_unusable"), "warn");
+    return;
+  }
+  const extra =
+    resolved.missingSkills || resolved.missingAgents
+      ? t("ui.scene_run_skipped", { skills: resolved.missingSkills, agents: resolved.missingAgents })
+      : "";
+  const ok = await confirmAction(
+    t("ui.scene_run_confirm", {
+      skills: resolved.skillIds.length,
+      agents: resolved.agentIds.length,
+      mode: scene.mode === "link" ? t("ui.links") : t("ui.copy"),
+    }) + extra,
+    { title: t("ui.run_scene"), confirmText: t("ui.run_scene") },
+  );
+  if (!ok) return;
+
+  const result = await withBatchProgress(
+    t("ui.distribute_skills_to_agents"),
+    () => vault.distributeToAgents(resolved.skillIds, resolved.agentIds, scene.mode, false),
+    resolved.skillIds.length * resolved.agentIds.length,
+    t("ui.writing_to_agent_directories"),
+  );
+  if (!result) {
+    ui.toast(t("ui.distribute_failed", { error: serviceErrorText(t("ui.unable_to_write_to_the_agent_directory")) }), "warn");
+    return;
+  }
+  const errors = result.errors ?? [];
+  touchScene(scene.id, result.distributed, errors.length);
+  refreshScenes();
+  if (errors.length) {
+    ui.toast(t("ui.distribute_partial", { ok: result.distributed, failed: errors.length, error: errors[0]?.message ?? t("ui.unknown_error") }), "warn");
+    return;
+  }
+  ui.toast(t("ui.scene_done", { count: result.distributed, agents: resolved.agentIds.length }), "ok");
+  ui.closeDistribute();
+};
+
+const dropScene = async (scene: DistributeScene) => {
+  const ok = await confirmAction(t("ui.scene_delete_confirm", { name: scene.name }), {
+    title: t("ui.scene_delete"),
+    tone: "danger",
+    confirmText: t("ui.scene_delete"),
+  });
+  if (!ok) return;
+  removeScene(scene.id);
+  refreshScenes();
+};
 
 const toggle = (id: string) => {
   picked.value = picked.value.includes(id) ? picked.value.filter((x) => x !== id) : [...picked.value, id];
@@ -303,6 +400,29 @@ const confirm = async () => {
           </div>
         </div>
 
+        <div v-if="tab === 'agent' && scenes.length" class="scene-row">
+          <span class="scene-label">{{ $t("ui.scenes") }}</span>
+          <div class="scene-list">
+            <span v-for="scene in scenes" :key="scene.id" class="scene-chip" :class="{ stale: !sceneState(scene).usable }">
+              <button
+                class="scene-run"
+                type="button"
+                :data-tip="sceneState(scene).usable ? $t('ui.run_scene_tip') : $t('ui.scene_unusable')"
+                @click="runScene(scene)"
+              >
+                <b>{{ scene.name }}</b>
+                <span class="scene-meta">
+                  {{ $t("ui.scene_meta", { skills: scene.skillIds.length, agents: scene.agentIds.length }) }}
+                  <template v-if="scene.lastRun"> · {{ $t("ui.scene_last_run", { count: scene.lastRun.ok }) }}</template>
+                </span>
+              </button>
+              <button class="scene-x" type="button" :aria-label="$t('ui.scene_delete')" @click="dropScene(scene)">
+                <AppIcon name="x" :size="10" />
+              </button>
+            </span>
+          </div>
+        </div>
+
         <div class="mode-row">
           <button
             class="mode-card"
@@ -349,6 +469,16 @@ const confirm = async () => {
         <div class="rowflex">
           <button class="btn" type="button" @click="ui.closeDistribute()">{{ $t("ui.cancel") }}</button>
           <button
+            v-if="tab === 'agent'"
+            class="btn"
+            type="button"
+            :disabled="!canSaveScene"
+            :data-tip="$t('ui.save_scene_tip')"
+            @click="saveCurrentScene"
+          >
+            <AppIcon name="pin" :size="13" /> {{ $t("ui.save_scene") }}
+          </button>
+          <button
             class="btn primary"
             type="button"
             :disabled="!inVaultSkills.length"
@@ -364,6 +494,86 @@ const confirm = async () => {
 </template>
 
 <style scoped>
+/* 场景条：一行 chip，占满可换行，不挤占目标列表高度。 */
+.scene-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.scene-label {
+  flex: none;
+  padding-top: 4px;
+  font-size: 10.5px;
+  color: var(--text-4);
+}
+
+.scene-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.scene-chip {
+  display: inline-flex;
+  align-items: stretch;
+  border: 1px solid var(--border-soft);
+  border-radius: 8px;
+  background: var(--panel-2);
+  overflow: hidden;
+}
+
+.scene-chip:hover {
+  border-color: var(--accent);
+}
+
+.scene-chip.stale {
+  opacity: 0.55;
+}
+
+.scene-run {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 9px;
+  text-align: left;
+}
+
+.scene-run b {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scene-chip:hover .scene-run b {
+  color: var(--accent);
+}
+
+.scene-meta {
+  font-size: 9.5px;
+  color: var(--text-4);
+  white-space: nowrap;
+}
+
+.scene-x {
+  display: grid;
+  place-items: center;
+  padding: 0 6px;
+  color: var(--text-4);
+  border-left: 1px solid var(--border-soft);
+}
+
+.scene-x:hover {
+  color: var(--danger);
+  background: var(--panel-3);
+}
+
 /* ── 头部副标题与页签 ────────────────────────────────── */
 .dm-sub {
   font-size: 11.5px;

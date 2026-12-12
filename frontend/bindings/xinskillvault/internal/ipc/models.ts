@@ -243,6 +243,7 @@ export interface AppConfigDTO {
     "marketRefreshMinutes": number;
     "backupDir"?: string;
     "backupKeep"?: number;
+    "autoBackupDaily": boolean;
     "logRetentionDays": number;
     "trashRetentionDays": number;
     "agentImportMode"?: string;
@@ -528,6 +529,77 @@ export interface ExportResult {
  */
 export interface ExportSkillsRequest {
     "skillIds": string[] | null;
+}
+
+/**
+ * HealthCounts 是按类别统计的条数，前端用来画分组标题。
+ */
+export interface HealthCounts {
+    "error": number;
+    "warn": number;
+    "info": number;
+}
+
+/**
+ * HealthIssue 是健康检查里的一条问题。
+ * 
+ * 这是只读检查：只汇总现状，不改任何文件或数据库记录。
+ */
+export interface HealthIssue {
+    /**
+     * Kind 决定问题类别，前端按它分组与给图标。
+     * frontmatter / missing-description / name-mismatch / missing-skill-md /
+     * missing-dependency / broken-link / unmanaged-dir
+     */
+    "kind": string;
+
+    /**
+     * Severity：error 会让技能无法使用，warn 可用但不完整，info 只是提示。
+     */
+    "severity": string;
+
+    /**
+     * Slug 是技能标识；unmanaged-dir 时是目录名。
+     */
+    "slug": string;
+
+    /**
+     * Name 是 frontmatter 里的显示名，可能为空。
+     */
+    "name"?: string;
+
+    /**
+     * Detail 是给人看的一句话说明。
+     */
+    "detail": string;
+
+    /**
+     * Target 是相关路径或依赖名，供前端展示与跳转。
+     */
+    "target"?: string;
+
+    /**
+     * Disabled 表示该技能已被停用。
+     */
+    "disabled"?: boolean;
+}
+
+/**
+ * HealthReport 汇总一次技能健康检查。
+ */
+export interface HealthReport {
+    /**
+     * Checked 是实际检查的技能目录数。
+     */
+    "checked": number;
+    "issues": HealthIssue[] | null;
+    "counts": HealthCounts;
+
+    /**
+     * Healthy 为 true 表示没有任何 error 与 warn。
+     */
+    "healthy": boolean;
+    "tookMs": number;
 }
 
 /**
@@ -1357,6 +1429,14 @@ export interface SkillVersion {
 }
 
 /**
+ * SkillVersionContentRequest 读某个快照的正文，用于回滚前预览。
+ */
+export interface SkillVersionContentRequest {
+    "skillId": string;
+    "versionId": string;
+}
+
+/**
  * SkillsShInstallRequest 从 skills.sh 条目安装：source 是 owner/repo，skillID 是仓库内技能目录名。
  */
 export interface SkillsShInstallRequest {
@@ -1393,6 +1473,11 @@ export interface StorageUsageDTO {
     "skillsPath": string;
     "promptsPath": string;
     "appPath": string;
+
+    /**
+     * Portable 为 true 表示目录都在程序旁边，不写家目录。
+     */
+    "portable": boolean;
 }
 
 /**

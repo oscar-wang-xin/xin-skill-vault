@@ -52,11 +52,12 @@
 
 | 模块 | 能做什么 |
 |:---|:---|
-| **技能库** | 扫描本地技能目录，读取 `SKILL.md`、版本、标签和文件指纹；支持启用、停用、搜索、筛选、排序、标签、组合与批量操作。 |
-| **Agent 分发** | 管理内置与自定义 Agent 目录，区分已链接、复制、未入库、未连接和无效链接；支持导入、修复、启停和删除 Agent 副本。 |
+| **技能库** | 扫描本地技能目录，读取 `SKILL.md`、版本、标签和文件指纹；支持启用、停用、搜索、筛选、排序、标签、组合与批量操作，并带只读健康检查。 |
+| **Agent 分发** | 管理内置与自定义 Agent 目录，区分已链接、复制、未入库、未连接和无效链接；支持导入、修复、启停和删除 Agent 副本；常用分发可存成场景复用。 |
 | **资源** | 分「市场」与「推荐」两个页签。市场内置 `skills.sh`，也支持自定义静态 `index.json`，展示简介、安装量、Stars 和版本，支持搜索、筛选、卡片/列表视图与真实安装；推荐读取远程精选清单。 |
-| **提示词** | 分「我的」与「技巧」两个页签。我的支持层级分类、标签、版本历史、Markdown 预览、正文搜索、导入导出与  复制填值；技巧从远程清单读取精选提示词，可复制正文或一键加入「我的」。 |
+| **提示词** | 分「我的」与「技巧」两个页签。我的支持层级分类、标签、版本历史、Markdown 预览、正文搜索、导入导出与复制填值（取值可存成预设）；技巧从远程清单读取精选提示词，可复制正文或一键加入「我的」。 |
 | **项目** | 项目可关联 Agent 与技能，支持差异对比、批量同步、备份和回收站。 |
+| **设置** | 占用统计、回收站与日志保留、每日自动备份、模块显示开关、便携模式与使用帮助。 |
 
 ### 技能库
 
@@ -198,19 +199,37 @@
 
 ## 安装
 
-本次 v0.5.0 提供 Windows、macOS 与 Linux 构建。
-
-从 [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases) 下载安装包：
+每个版本都提供 Windows、macOS 与 Linux 构建。下面的文件名以 `x.x.x` 代表版本号，从 [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases) 下载对应版本：
 
 | 平台 | 安装包 | 说明 |
 |:---|:---|:---|
-| Windows x64 | `xinskillvault-0.5.0-system-setup.exe` | 系统级安装，需要管理员权限 |
-| Windows x64 | `xinskillvault-0.5.0-user-setup.exe` | 当前用户安装，无需管理员权限 |
-| macOS arm64 | `xinskillvault-0.5.0-macos-arm64.zip` | 未签名，首次启动可能需要 `xattr -dr com.apple.quarantine` |
-| macOS x64 | `xinskillvault-0.5.0-macos-amd64.zip` | 未签名 |
-| Linux x64 | `xinskillvault-0.5.0-linux-amd64.deb` / `.tar.gz` | 需要 GTK4 与 WebKitGTK 6.0 |
+| Windows x64 | `xinskillvault-x.x.x-setup.exe` | 当前用户安装，无需管理员权限，可自选目录 |
+| Windows x64 | `xinskillvault-x.x.x-windows-amd64-portable.zip` | 免安装，解压即用 |
+| macOS arm64 | `xinskillvault-x.x.x-macos-arm64.zip` | 未签名，首次启动可能需要 `xattr -dr com.apple.quarantine` |
+| macOS x64 | `xinskillvault-x.x.x-macos-amd64.zip` | 未签名 |
+| Linux x64 | `xinskillvault-x.x.x-linux-amd64.deb` / `.tar.gz` | 需要 GTK4 与 WebKitGTK 6.0 |
 
 系统要求：Windows 10/11 x64；macOS 12+；Linux 需 GTK4 与 WebKitGTK 6.0。首次启动会创建应用数据目录，但不会创建或改写 `~/.xin/skills` 里已有的技能。
+
+### 便携模式
+
+Release 里直接提供了 `xinskillvault-<版本>-windows-amd64-portable.zip`：解压到任意可写目录，双击即用，不用安装。也可以自己给已有安装目录加标记文件，方式如下。
+
+在程序所在目录放一个空文件 `portable.txt`，启动后所有数据都写到同目录的 `data/` 下，不再写家目录：
+
+```text
+XinSkillVault/
+├─ xinskillvault.exe
+├─ portable.txt        # 空文件，存在即启用
+└─ data/
+   ├─ skills/          # 技能库
+   ├─ prompts/         # 提示词
+   ├─ config.json
+   ├─ vault.db
+   ├─ logs/  cache/  trash/  snapshots/
+```
+
+把技能目录放进 `data/skills` 即可；整个文件夹拷到别的电脑就能继续用，删掉文件夹等于彻底卸载。设置页的「存储占用」会标出当前处于便携模式。
 
 ## 快速开始
 
@@ -219,6 +238,8 @@
 3. 进入「Agent」，把技能导入或分发到目标 Agent 目录。
 4. 在「资源 → 市场」搜索并安装新技能；安装后回到技能库查看。
 5. 需要迁移或备份时，使用「设置 → 数据与备份」。
+
+完整的使用说明见 **[使用帮助](docs/help.md)**（约 12 章：安装、界面、技能库、市场、分发、提示词、设置、备份与常见问题），也可以看 **[HTML 版](docs/help.html)**。软件内「设置 → 关于 → 使用帮助」打开的是同一份内容。
 
 界面语言可在「设置 → 通用 → 语言」中切换为简体中文或 English，切换后立即生效。
 
@@ -317,6 +338,7 @@ docs/                    架构、开发与发布文档
 
 ## 文档
 
+- [使用帮助](docs/help.md)（[HTML 版](docs/help.html)）← 面向使用者
 - [架构](docs/architecture.md)
 - [开发](docs/development.md)
 - [发布流程](docs/release.md)
@@ -325,7 +347,7 @@ docs/                    架构、开发与发布文档
 - [技巧清单格式](docs/prompt-tips.md)
 - [更新源格式](docs/update-sources.md)
 - [变更记录](CHANGELOG.md)
-- [v0.5.0 发布说明](docs/releases/v0.5.0.md)
+- [v0.5.5 发布说明](docs/releases/v0.5.5.md)
 - [历史版本发布说明](docs/releases/v0.2.5.md)
 - [安全策略](SECURITY.md)
 
