@@ -4,7 +4,7 @@ import { inject } from "vue";
 import type { SettingsContext } from "./context";
 import AppIcon from "@/components/AppIcon.vue";
 import { themeKey } from "@/lib/theme-keys";
-const { ui, densityOptions, fontOptions, pickTheme, pickDensity, onFontSize, onMotion, dialogModeOptions, pickDialogMode } =
+const { ui, densityOptions, fontOptions, pickTheme, onThemeMode, pickDensity, onFontSize, onMotion, dialogModeOptions, pickDialogMode } =
   inject<SettingsContext>("settingsCtx")!;
 </script>
 
@@ -14,6 +14,25 @@ const { ui, densityOptions, fontOptions, pickTheme, pickDensity, onFontSize, onM
 
           <div class="set-group">
             <h3>{{ $t("settings.theme_default") }}</h3>
+
+            <div class="set-row">
+              <div class="sr-text">
+                <b>{{ $t("settings.follow_system_theme") }}</b>
+                <span>{{ $t("settings.follow_system_theme_hint") }}</span>
+              </div>
+              <div class="sr-ctl">
+                <button
+                  class="switch"
+                  :class="{ on: ui.themeMode === 'system' }"
+                  type="button"
+                  role="switch"
+                  :aria-checked="ui.themeMode === 'system'"
+                  :aria-label="$t('settings.follow_system_theme')"
+                  @click="onThemeMode(ui.themeMode === 'system' ? 'manual' : 'system')"
+                ></button>
+              </div>
+            </div>
+
             <div class="theme-grid">
               <button
                 v-for="theme in ui.themes"

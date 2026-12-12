@@ -91,6 +91,23 @@ const inVaultSkills = computed(() =>
 const distributedCount = (agentId: string) =>
   skills.value.filter((s) => (s.agents || []).includes(agentId)).length;
 
+/**
+ * 本次要分发的技能里，依赖不在库中的那些。
+ *
+ * 只提示、不阻断：依赖也可能是这个 Agent 自己已经装好的技能。
+ */
+const missingDeps = computed(() => {
+  const bySlug = new Map<string, string[]>();
+  for (const skill of inVaultSkills.value) {
+    for (const dep of skill.missingRequires ?? []) {
+      const names = bySlug.get(dep) ?? [];
+      names.push(skill.name);
+      bySlug.set(dep, names);
+    }
+  }
+  return [...bySlug.entries()].map(([slug, names]) => ({ slug, names }));
+});
+
 const pickDir = async () => {
   const selected = await pickDirectory();
   if (selected === null) {
@@ -314,6 +331,17 @@ const confirm = async () => {
         <p class="dm-link-note" :data-tip="$t('ui.junction_can_only_be_created_within_the_same_drive_letter_to_cro')">
           {{ $t("ui.junctions_cannot_cross_drives_switch_to_symlink_in_settings_syst") }}
         </p>
+
+        <div v-if="missingDeps.length" class="dm-deps">
+          <AppIcon name="alert" :size="13" />
+          <div class="dm-deps-copy">
+            <b>{{ $t("ui.dependencies_missing") }}</b>
+            <span v-for="dep in missingDeps" :key="dep.slug">
+              {{ dep.slug }}<template v-if="dep.names.length"> · {{ dep.names.join("、") }}</template>
+            </span>
+            <i>{{ $t("ui.dependencies_missing_hint") }}</i>
+          </div>
+        </div>
       </div>
 
       <div class="modal-foot">
@@ -360,6 +388,48 @@ const confirm = async () => {
   color: var(--text-3);
   font-size: 11.5px;
   line-height: 1.5;
+}
+
+/* 依赖缺失提示：只提醒，不拦分发。 */
+.dm-deps {
+  display: flex;
+  gap: 7px;
+  margin-top: 9px;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in oklab, var(--warning) 40%, var(--border));
+  border-radius: 8px;
+  background: var(--warning-soft);
+  color: var(--text-2);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.dm-deps svg {
+  color: var(--warning);
+  margin-top: 1px;
+}
+
+.dm-deps-copy {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+.dm-deps-copy b {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.dm-deps-copy span {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+}
+
+.dm-deps-copy i {
+  font-style: normal;
+  color: var(--text-3);
 }
 
 .dm-tabs {

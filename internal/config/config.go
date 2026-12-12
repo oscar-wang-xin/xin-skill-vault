@@ -17,37 +17,39 @@ import (
 const Version = 1
 
 type Config struct {
-	Version              int            `json:"version"`
-	PromptRoot           string         `json:"promptRoot"`
-	CloseBehavior        string         `json:"closeBehavior"` // ask / tray / quit
-	StartupBehavior      string         `json:"startupBehavior"`
-	AutoCheckUpdate      bool           `json:"autoCheckUpdate"`
-	Language             string         `json:"language"`
-	Theme                string         `json:"theme"`
-	FontSize             int            `json:"fontSize"`
-	Density              string         `json:"density"`
-	Motion               bool           `json:"motion"`
-	LinkMode             string         `json:"linkMode"`         // junction / symlink
-	DistributeMode       string         `json:"distributeMode"`   // link / copy
-	ConflictBehavior     string         `json:"conflictBehavior"` // ask / skip / overwrite
-	DriftBehavior        string         `json:"driftBehavior"`    // diff / overwrite
-	IgnoreRules          string         `json:"ignoreRules"`
-	BatchAbort           bool           `json:"batchAbort"`
-	MarketAutoRefresh    bool           `json:"marketAutoRefresh"`
-	MarketRefreshMinutes int            `json:"marketRefreshMinutes"`
-	BackupDir            string         `json:"backupDir,omitempty"`
-	BackupKeep           int            `json:"backupKeep,omitempty"`
-	LogRetentionDays     int            `json:"logRetentionDays"`
-	AgentImportMode      string         `json:"agentImportMode,omitempty"`
-	DialogMode           string         `json:"dialogMode"`        // modal / backdrop
-	RecommendURL         string         `json:"recommendUrl"`      // 推荐清单地址
-	PromptTipsURL        string         `json:"promptTipsUrl"`     // 提示词技巧清单地址
-	DisableRecommend     bool           `json:"disableRecommend"`  // 关闭资源 → 推荐
-	DisablePromptTips    bool           `json:"disablePromptTips"` // 关闭提示词 → 技巧
-	UpdateRepo           string         `json:"updateRepo,omitempty"`
-	UpdateMirrors        []string       `json:"updateMirrors,omitempty"`
-	UpdateManifests      []string       `json:"updateManifests,omitempty"`
-	MarketSources        []MarketSource `json:"marketSources"`
+	Version              int    `json:"version"`
+	PromptRoot           string `json:"promptRoot"`
+	CloseBehavior        string `json:"closeBehavior"` // ask / tray / quit
+	StartupBehavior      string `json:"startupBehavior"`
+	AutoCheckUpdate      bool   `json:"autoCheckUpdate"`
+	Language             string `json:"language"`
+	Theme                string `json:"theme"`
+	FontSize             int    `json:"fontSize"`
+	Density              string `json:"density"`
+	Motion               bool   `json:"motion"`
+	LinkMode             string `json:"linkMode"`         // junction / symlink
+	DistributeMode       string `json:"distributeMode"`   // link / copy
+	ConflictBehavior     string `json:"conflictBehavior"` // ask / skip / overwrite
+	DriftBehavior        string `json:"driftBehavior"`    // diff / overwrite
+	IgnoreRules          string `json:"ignoreRules"`
+	BatchAbort           bool   `json:"batchAbort"`
+	MarketAutoRefresh    bool   `json:"marketAutoRefresh"`
+	MarketRefreshMinutes int    `json:"marketRefreshMinutes"`
+	BackupDir            string `json:"backupDir,omitempty"`
+	BackupKeep           int    `json:"backupKeep,omitempty"`
+	LogRetentionDays     int    `json:"logRetentionDays"`
+	// TrashRetentionDays：回收站保留天数，0 表示永久保留。
+	TrashRetentionDays int            `json:"trashRetentionDays"`
+	AgentImportMode    string         `json:"agentImportMode,omitempty"`
+	DialogMode         string         `json:"dialogMode"`        // modal / backdrop
+	RecommendURL       string         `json:"recommendUrl"`      // 推荐清单地址
+	PromptTipsURL      string         `json:"promptTipsUrl"`     // 提示词技巧清单地址
+	DisableRecommend   bool           `json:"disableRecommend"`  // 关闭资源 → 推荐
+	DisablePromptTips  bool           `json:"disablePromptTips"` // 关闭提示词 → 技巧
+	UpdateRepo         string         `json:"updateRepo,omitempty"`
+	UpdateMirrors      []string       `json:"updateMirrors,omitempty"`
+	UpdateManifests    []string       `json:"updateManifests,omitempty"`
+	MarketSources      []MarketSource `json:"marketSources"`
 }
 
 // MarketSource 是用户配置的市场源。
@@ -180,6 +182,12 @@ func Load(path string, promptRoot string) (Config, error) {
 		cfg.LogRetentionDays = 3
 	} else if cfg.LogRetentionDays > 30 {
 		cfg.LogRetentionDays = 30
+	}
+	// 0 = 永久保留；上限一年，避免写错成几万天。
+	if cfg.TrashRetentionDays < 0 {
+		cfg.TrashRetentionDays = 0
+	} else if cfg.TrashRetentionDays > 365 {
+		cfg.TrashRetentionDays = 365
 	}
 	if cfg.AgentImportMode != "keep" && cfg.AgentImportMode != "link" {
 		cfg.AgentImportMode = "ask"

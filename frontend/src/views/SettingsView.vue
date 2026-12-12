@@ -76,6 +76,7 @@ const save = async (text = t("settings.saved")): Promise<boolean> => {
     marketAutoRefresh: toggles.marketRefresh,
     marketRefreshMinutes: settings.marketRefreshMinutes,
     logRetentionDays: settings.logRetentionDays,
+    trashRetentionDays: settings.trashRetentionDays,
     backupDir: settings.backupDir.trim(),
     backupKeep: settings.backupKeep,
     recommendUrl: settings.recommendUrl,
@@ -104,8 +105,19 @@ const densityOptions: { id: Density; key: MessageKey }[] = [
 const fontOptions = ["12", "13", "14"];
 
 const pickTheme = (id: string) => {
+  // applyTheme 默认按手动处理：点主题卡就是退出「跟随系统」。
   ui.applyTheme(id);
   save(t("settings.saved_theme", { name: t(themeKey(id)) }));
+};
+
+const onThemeMode = (mode: "manual" | "system") => {
+  if (mode === ui.themeMode) return;
+  ui.setThemeMode(mode);
+  save(
+    mode === "system"
+      ? t("settings.follow_system_theme_on")
+      : t("settings.follow_system_theme_off"),
+  );
 };
 
 const pickDensity = (id: Density) => {
@@ -147,6 +159,7 @@ const settings = reactive({
   updateManifests: "",
   marketRefreshMinutes: 30,
   logRetentionDays: 3,
+  trashRetentionDays: 0,
   backupDir: "",
   backupKeep: 10,
   recommendUrl: "",
@@ -184,6 +197,7 @@ const loadConfig = async () => {
     toggles.marketRefresh = cfg.marketAutoRefresh;
     settings.marketRefreshMinutes = cfg.marketRefreshMinutes || 30;
     settings.logRetentionDays = cfg.logRetentionDays || 3;
+    settings.trashRetentionDays = cfg.trashRetentionDays ?? 0;
     settings.backupDir = cfg.backupDir || "";
     settings.backupKeep = cfg.backupKeep || 10;
     settings.recommendUrl = cfg.recommendUrl || "";
@@ -450,7 +464,7 @@ const restoreTrashItem = async (item: TrashItemDTO) => {
 };
 provide("settingsCtx", {
   ui, settings, toggles, vault,
-  densityOptions, fontOptions, pickTheme, pickDensity, onFontSize, onMotion,
+  densityOptions, fontOptions, pickTheme, onThemeMode, pickDensity, onFontSize, onMotion,
   dialogModeOptions, pickDialogMode,
   pickLinkMode, flip,
   repoPath, appDir, dbFile, trashStats, formatBytes, openDir,

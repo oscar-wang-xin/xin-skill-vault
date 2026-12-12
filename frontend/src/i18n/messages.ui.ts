@@ -147,6 +147,11 @@ export const uiMessages = {
   "ui.picked_targets": { zh: "已选 {count} 个目标 · {mode}", en: "{count} targets selected · {mode}" },
   "ui.confirm_distribute": { zh: "确认分发", en: "Confirm distribution" },
   "ui.no_distributable": { zh: "没有可分发技能：请先入库并启用", en: "No distributable skills: add them to the vault and enable them first" },
+  "ui.dependencies_missing": { zh: "依赖不在技能库", en: "Dependencies not in the vault" },
+  "ui.dependencies_missing_hint": {
+    zh: "只做提醒，不影响本次分发。",
+    en: "A reminder only; this distribution still goes through.",
+  },
   "ui.confirm_distribute_count": { zh: "确认分发 {count} 个技能", en: "Distribute {count} skills" },
   "ui.agent_update_confirm": { zh: "用 Agent 目录中的「{name}」更新技能库？技能库里的旧版本会进入回收站。", en: "Update the vault with the Agent copy of {name}? The old vault version goes to the trash." },
   "ui.compare_header": { zh: "技能库 · {agent} · {files} 个文件", en: "Vault · {agent} · {files} files" },

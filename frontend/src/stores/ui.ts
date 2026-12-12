@@ -28,15 +28,44 @@ const root = document.documentElement;
 export const useUiStore = defineStore("ui", () => {
   /* 主题 / 密度默认值；拟态已废弃，固定使用扁平风格 */
   const theme = ref<string>(localStorage.getItem("xsv2-theme") || "mech-gray");
+  /** 主题来源：manual = 用户选定；system = 跟随系统深浅色。 */
+  const themeMode = ref<"manual" | "system">(
+    localStorage.getItem("xsv2-theme-mode") === "system" ? "system" : "manual",
+  );
+  // jsdom（测试环境）没有 matchMedia，拿不到就当作浅色，不影响其它逻辑。
+  const darkQuery = typeof window.matchMedia === "function"
+    ? window.matchMedia("(prefers-color-scheme: dark)")
+    : null;
+  const systemDark = ref(darkQuery?.matches ?? false);
   const density = ref<Density>((localStorage.getItem("xsv2-density") as Density) || "cozy");
   const collapsed = ref<boolean>(localStorage.getItem("xsv2-collapsed") === "true");
   const fontSize = ref<FontSize>((Number(localStorage.getItem("xsv2-font-size")) as FontSize) || 13);
   const motion = ref<boolean>(localStorage.getItem("xsv2-motion") !== "off");
 
-  const applyTheme = (id: string) => {
+  /**
+   * 应用主题。
+   *
+   * manual=false 用于「跟随系统」：只切当前生效的主题，不覆盖用户手动选的那一个；
+   * 默认 true，用户点主题卡时同时把手动选择记下来并退出跟随模式。
+   */
+  const applyTheme = (id: string, opts: { manual?: boolean } = {}) => {
     theme.value = id;
     root.dataset.theme = id;
-    localStorage.setItem("xsv2-theme", id);
+    if (opts.manual !== false) {
+      localStorage.setItem("xsv2-theme", id);
+      themeMode.value = "manual";
+      localStorage.setItem("xsv2-theme-mode", "manual");
+    }
+  };
+
+  /** 跟随系统：深色用 night，浅色用 mech-gray；其余主题仍是手动选择。 */
+  const setThemeMode = (mode: "manual" | "system") => {
+    themeMode.value = mode;
+    localStorage.setItem("xsv2-theme-mode", mode);
+    applyTheme(mode === "system" && systemDark.value ? "night" : theme.value, { manual: false });
+    if (mode === "system") {
+      applyTheme(systemDark.value ? "night" : "mech-gray", { manual: false });
+    }
   };
   const applyDensity = (d: Density) => {
     density.value = d;
@@ -81,7 +110,19 @@ export const useUiStore = defineStore("ui", () => {
 
   const toggleCollapsed = () => setCollapsed(!collapsed.value);
 
-  applyTheme(theme.value);
+  // 初始化不写回 manual：跟随系统时 localStorage 里要保留用户上次手动选的主题。
+  if (themeMode.value === "system") {
+    applyTheme(systemDark.value ? "night" : "mech-gray", { manual: false });
+  } else {
+    applyTheme(theme.value, { manual: false });
+  }
+  // 系统深浅色变化时立刻切；只在跟随模式下生效。
+  darkQuery?.addEventListener?.("change", (event: MediaQueryListEvent) => {
+    systemDark.value = event.matches;
+    if (themeMode.value === "system") {
+      applyTheme(event.matches ? "night" : "mech-gray", { manual: false });
+    }
+  });
   applyDensity(density.value);
   applyFontSize(fontSize.value);
   applyMotion(motion.value);
@@ -130,6 +171,8 @@ export const useUiStore = defineStore("ui", () => {
 
   return {
     theme,
+    themeMode,
+    setThemeMode,
     themes,
     applyTheme,
     density,

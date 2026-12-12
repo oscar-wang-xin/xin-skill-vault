@@ -299,24 +299,9 @@ func (s *Service) syncPromptIndex(files map[string][]promptFile) error {
 				maxVersion = v.Version
 			}
 		}
-		for _, v := range versions {
-			versionID := fmt.Sprintf("%s-v%d", id, v.Version)
-			if known[versionID] == v.Hash {
-				continue
-			}
-			tags, _ := json.Marshal(v.Tags)
-			if _, err := tx.Exec(`INSERT INTO prompt_versions (id, prompt_id, tag, title, category, tags, note, file_path, hash, created_at)
-VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?)
-ON CONFLICT(id) DO UPDATE SET
-  title = excluded.title, category = excluded.category, tags = excluded.tags,
-  file_path = excluded.file_path, hash = excluded.hash`,
-				versionID, id, fmt.Sprintf("v%d", v.Version), v.Title, v.Category,
-				string(tags), v.FilePath, v.Hash, promptVersionTime(v),
-			); err != nil {
-				return ipc.Wrap(ipc.CodeDB, "写入提示词版本索引失败", err)
-			}
-		}
 		tags, _ := json.Marshal(display.Tags)
+		// 先写提示词行，再写版本行：prompt_versions.prompt_id 是指向 prompts 的外键，
+		// 顺序反了会让「导入」这类首次出现的新 ID 直接失败。
 		// title/category/file_path 跟展示版本；version 列只用于新版本号递增，取最大值；
 		// 时间按整条提示词算：created_at 取最早，updated_at 取最晚的那个版本。
 		//（created_at 只在首次插入时写入，ON CONFLICT 不更新它。）
@@ -330,6 +315,23 @@ ON CONFLICT(id) DO UPDATE SET
 			display.FilePath, display.Hash, promptCreatedTime(versions), promptUpdatedTime(versions),
 		); err != nil {
 			return ipc.Wrap(ipc.CodeDB, "写入提示词索引失败", err)
+		}
+		for _, v := range versions {
+			versionID := fmt.Sprintf("%s-v%d", id, v.Version)
+			if known[versionID] == v.Hash {
+				continue
+			}
+			versionTags, _ := json.Marshal(v.Tags)
+			if _, err := tx.Exec(`INSERT INTO prompt_versions (id, prompt_id, tag, title, category, tags, note, file_path, hash, created_at)
+VALUES (?, ?, ?, ?, ?, ?, '', ?, ?, ?)
+ON CONFLICT(id) DO UPDATE SET
+  title = excluded.title, category = excluded.category, tags = excluded.tags,
+  file_path = excluded.file_path, hash = excluded.hash`,
+				versionID, id, fmt.Sprintf("v%d", v.Version), v.Title, v.Category,
+				string(versionTags), v.FilePath, v.Hash, promptVersionTime(v),
+			); err != nil {
+				return ipc.Wrap(ipc.CodeDB, "写入提示词版本索引失败", err)
+			}
 		}
 	}
 	return tx.Commit()

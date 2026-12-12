@@ -348,7 +348,46 @@ func (s *Service) ScanAgentDirs(req ipc.ScanAgentDirsRequest) (ipc.ScanAgentDirs
 	if err := s.reconcileAgentDistributions(); err != nil {
 		return result, ipc.Wrap(ipc.CodeDB, "清理失效分发关系失败", err)
 	}
+	s.attachDistributionHistory(result.Entries, bySlug)
 	return result, nil
+}
+
+// attachDistributionHistory 把分发方式与分发时间补到扫描结果上。
+//
+// 数据来自 skill_agents：对账之后关系已是最终状态，这时取出来的时间才准。
+// 库外的条目（未入库）没有关系记录，保持空值。
+func (s *Service) attachDistributionHistory(entries []ipc.AgentDirEntry, bySlug map[string]ipc.SkillDTO) {
+	if s.conn == nil || len(entries) == 0 {
+		return
+	}
+	type history struct{ mode, installedAt string }
+	records := map[string]history{}
+	rows, err := s.conn.Query("SELECT agent_id, skill_id, COALESCE(mode,''), COALESCE(installed_at,'') FROM skill_agents")
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var agentID, skillID, mode, installedAt string
+		if err := rows.Scan(&agentID, &skillID, &mode, &installedAt); err != nil {
+			return
+		}
+		records[agentID+"\x00"+skillID] = history{mode: mode, installedAt: installedAt}
+	}
+	if err := rows.Err(); err != nil {
+		return
+	}
+	for i := range entries {
+		entry := &entries[i]
+		skill, ok := bySlug[entry.Slug]
+		if !ok {
+			continue
+		}
+		if rec, ok := records[entry.AgentID+"\x00"+skill.ID]; ok {
+			entry.Mode = rec.mode
+			entry.InstalledAt = rec.installedAt
+		}
+	}
 }
 
 func linkTargetMissing(dir, link string) bool {

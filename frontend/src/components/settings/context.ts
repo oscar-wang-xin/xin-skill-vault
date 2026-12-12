@@ -22,6 +22,8 @@ export interface SettingsForm {
   updateManifests: string;
   marketRefreshMinutes: number;
   logRetentionDays: number;
+  /** 回收站保留天数；0 表示永久保留。 */
+  trashRetentionDays: number;
   /** 自动备份的外部目录；留空表示不做自动备份。 */
   backupDir: string;
   /** 外部备份目录里保留的份数，超出的按时间从旧到新清理。 */
@@ -55,6 +57,8 @@ export interface SettingsContext {
   closeOptions: SettingsOption[];
   shortcuts: { key: MessageKey; keys: string[] }[];
   pickTheme: (id: string) => void;
+  /** 主题来源：手动选定，或跟随系统深/浅色。 */
+  onThemeMode: (mode: "manual" | "system") => void;
   pickDensity: (id: Density) => void;
   onFontSize: (event: Event) => void;
   onMotion: () => void;

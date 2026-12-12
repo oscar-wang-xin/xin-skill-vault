@@ -55,7 +55,7 @@ Screenshots come from the running desktop app; the data shown is illustrative.
 | **Skill vault** | Scans local skill directories and reads `SKILL.md`, versions, tags, and content fingerprints; supports enable/disable, search, filtering, sorting, tags, groups, and batch actions. |
 | **Agent distribution** | Manages built-in and custom agent directories, distinguishes linked, copied, unmanaged, disconnected, and invalid links; supports importing, repairing, enabling/disabling, and removing agent copies. |
 | **Resources** | Two tabs: **Market** and **Recommended**. Market ships with `skills.sh` and supports custom static `index.json` sources, with descriptions, installs, stars, versions, search, filtering, card/list views, and real installs. Recommended reads a remote curated feed. |
-| **Prompts** | Two tabs: **Mine** and **Tips**. Mine supports hierarchical categories, tags, version history, and Markdown preview; Tips reads a remote feed of curated prompts you can copy or add to Mine in one click. |
+| **Prompts** | Two tabs: **Mine** and **Tips**. Mine supports hierarchical categories, tags, version history, Markdown preview, full-text search, import/export, and {{variables}} fill-in on copy; Tips reads a remote feed of curated prompts you can copy or add to Mine in one click. |
 | **Projects** | Projects connect agents and skills with diffing, batch sync, backup, and trash. |
 
 ### Skill vault
@@ -183,7 +183,8 @@ Enable, disable, or edit a path in **Settings → Agents**, or add a custom agen
 ### Prompts: Mine and Tips
 
 - The top tabs switch between **Mine** and **Tips**; the two stay independent.
-- **Mine**: organised by category, with hierarchical categories, tags, version history, and Markdown preview. The category column is resizable and resets to its default width on double click.
+- **Mine**: organised by category, with hierarchical categories, tags, version history, and Markdown preview. The category column is resizable and resets to its default width on double click. The toolbar exports the current category (or everything) to files and imports them back.
+- Search covers titles, tags, and the body of every version. When a body contains {{variables}}, copying asks for values first; variables left empty keep their placeholders.
 - **Tips**: a remote feed of curated prompts grouped by category; category tabs follow the feed order, and a single category hides the tab bar. Its toolbar offers the same search and sorting as Recommended.
 - Each tip can copy its prompt to the clipboard or be added to Mine as a regular prompt; the target category is created when missing.
 - The detail dialog shows the full prompt, description, and preview image; the image enlarges inside the dialog only.

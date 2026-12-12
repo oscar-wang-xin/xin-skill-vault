@@ -11,6 +11,7 @@ export const THEME_KEYS: Record<string, MessageKey> = {
   "china-red": "settings.theme.china_red",
   "ink-black": "settings.theme.ink_black",
   "porcelain-blue": "settings.theme.porcelain_blue",
+  night: "settings.theme.night",
 };
 
 export function themeKey(id: string): MessageKey {

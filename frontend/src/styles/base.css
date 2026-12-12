@@ -146,6 +146,29 @@ svg { display: block; flex: none; }
   --ring: rgba(31, 95, 168, 0.28);
 }
 
+/* 深色主题：跟随系统深色时使用；也是唯一一套暗色色板。 */
+[data-theme="night"] {
+  color-scheme: dark;
+  --bg: #14161a; --sidebar: #191c21; --panel: #1d2026;
+  --panel-2: #22262d; --panel-3: #262b33;
+  --border: #2c323b; --border-soft: #262b33; --border-strong: #3a424e;
+  --text: #e8eaee; --text-2: #a8afbb; --text-3: #7c8492; --text-4: #666d79;
+  --accent: #2f7bf0; --accent-hover: #4a8dff; --accent-fg: #ffffff;
+  --row-selected: #1f3350;
+  --accent-soft: rgba(47, 123, 240, 0.16); --accent-soft-strong: rgba(47, 123, 240, 0.3);
+  --ring: rgba(47, 123, 240, 0.45);
+  --success: #39c07f; --success-soft: rgba(57, 192, 127, 0.16);
+  --warning: #e0a44a; --warning-soft: rgba(224, 164, 74, 0.16);
+  --danger: #f06a6a; --danger-soft: rgba(240, 106, 106, 0.16);
+  --info: #61a5ff; --info-soft: rgba(97, 165, 255, 0.16);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.35);
+  --shadow-lg: 0 28px 70px rgba(0, 0, 0, 0.65), 0 6px 18px rgba(0, 0, 0, 0.4);
+}
+[data-theme="night"] * { scrollbar-color: #3a424e transparent; }
+[data-theme="night"] *::-webkit-scrollbar-thumb { background: #3a424e; background-clip: content-box; }
+[data-theme="night"] *::-webkit-scrollbar-thumb:hover { background: #4a5361; background-clip: content-box; }
+
 [data-density="compact"] { --row-h: 36px; --pad: 10px; }
 [data-density="cozy"] { --row-h: 52px; --pad: 14px; }
 [data-density="roomy"] { --row-h: 60px; --pad: 18px; }
@@ -1699,8 +1722,9 @@ select.input { cursor: pointer; appearance: none; padding-right: 26px;
   box-shadow: var(--nm-inset), 0 0 0 3px var(--accent-soft-strong);
   border-color: transparent;
 }
-.seg { background: color-mix(in oklab, var(--bg) 80%, #e6e9ee); box-shadow: var(--nm-inset); border-radius: 8px; }
-.seg button.active { background: #fff; box-shadow: var(--nm-shadow-sm); border-radius: 6px; }
+.seg { background: color-mix(in oklab, var(--bg) 80%, var(--border)); box-shadow: var(--nm-inset); border-radius: 8px; }
+/* 激活项用面板色，深色主题下才不会出现白块。 */
+.seg button.active { background: var(--panel); box-shadow: var(--nm-shadow-sm); border-radius: 6px; }
 .switch { box-shadow: var(--nm-inset); }
 
 /* tables */
@@ -2152,7 +2176,8 @@ html[data-neumorph="off"] .overlay { background: rgba(20, 22, 27, .28); backdrop
 .ag-table.ag-table-compact { min-width: 0; }
 .ag-table-compact .ag-row { grid-template-columns: 24px 18px minmax(0, 1fr) 82px 56px; }
 .ag-table-compact .ag-row > :nth-child(5),
-.ag-table-compact .ag-row > :nth-child(6) { display: none; }
+.ag-table-compact .ag-row > :nth-child(6),
+.ag-table-compact .ag-row > :nth-child(7) { display: none; }
 .ag-row {
   display: grid; grid-template-columns: minmax(0, 1fr) 84px 92px 110px 28px;
   align-items: center; gap: 10px; padding: 9px 14px;
@@ -2221,7 +2246,7 @@ html[data-neumorph="on"] .ag-card { border: 0; box-shadow: var(--nm-shadow-sm); 
 .agent-resizer:hover::after { background: color-mix(in oklab, var(--accent) 55%, transparent); }
 
 .ag-row {
-  grid-template-columns: 26px 18px minmax(0, 1fr) 82px 88px 104px 56px;
+  grid-template-columns: 26px 18px minmax(0, 1fr) 82px 88px 104px 104px 56px;
   border-bottom: 1px dashed var(--border-soft);
   cursor: pointer;
 }

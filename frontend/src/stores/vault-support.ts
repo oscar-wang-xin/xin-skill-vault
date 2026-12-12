@@ -192,6 +192,8 @@ export const fromBackend = (dto: SkillDTO): Skill => ({
   group: t("common.ungrouped"),
   note: dto.note,
   favorite: dto.favorite,
+  requires: dto.requires?.length ? [...dto.requires] : undefined,
+  missingRequires: dto.missingRequires?.length ? [...dto.missingRequires] : undefined,
 });
 
 export const fromProjectDTO = (dto: ProjectDTO): Project => ({

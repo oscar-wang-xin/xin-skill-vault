@@ -82,6 +82,10 @@ type SkillMeta struct {
 	Fingerprint string
 	ModTime     time.Time
 	Disabled    bool
+	// Requires 是技能在 frontmatter 里声明的依赖技能 slug。
+	//
+	// 只认显式声明：正文里出现别的技能名通常只是举例，按名字模糊匹配会大面积误报。
+	Requires []string
 }
 
 type frontmatter struct {
@@ -89,7 +93,9 @@ type frontmatter struct {
 	Description string     `yaml:"description"`
 	Version     string     `yaml:"version"`
 	Tags        stringList `yaml:"tags"`
-	Metadata    struct {
+	// Requires 声明依赖的技能 slug：requires: [a, b] 或 requires: "a, b"。
+	Requires stringList `yaml:"requires"`
+	Metadata struct {
 		Version string     `yaml:"version"`
 		Tags    stringList `yaml:"tags"`
 	} `yaml:"metadata"`
@@ -227,11 +233,18 @@ func ParseFrontmatter(raw []byte) (SkillMeta, error) {
 	}
 	tags := append([]string{}, fm.Tags...)
 	tags = append(tags, fm.Metadata.Tags...)
+	var requires []string
+	for _, raw := range fm.Requires {
+		if slug := strings.TrimSpace(raw); slug != "" {
+			requires = append(requires, slug)
+		}
+	}
 	return SkillMeta{
 		Name:        strings.TrimSpace(fm.Name),
 		Description: strings.TrimSpace(fm.Description),
 		Version:     strings.TrimSpace(version),
 		Tags:        tags,
+		Requires:    requires,
 	}, nil
 }
 

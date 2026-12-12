@@ -50,6 +50,10 @@ export interface Skill {
   favorite?: boolean;
   /** 来自市场时的源 id（用于「来源已移除」判断） */
   marketSource?: string;
+  /** frontmatter 里声明的依赖技能 slug */
+  requires?: string[];
+  /** 依赖里当前不在技能库中的那些 */
+  missingRequires?: string[];
 }
 
 export interface Agent {

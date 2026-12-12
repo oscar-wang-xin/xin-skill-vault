@@ -20,6 +20,8 @@ import type { AgentDirEntry, DiscoveredAgentDirDTO } from "@/services/vault";
 import { entryAgent, entryDisabled, entrySize, importNeedsUpdate, useAgentEntryList } from "@/lib/agent-entry-list";
 import { folderName } from "@/lib/library-filters";
 import { skillName } from "@/lib/skill-view";
+import { localTime } from "@/lib/time";
+import { useAgentSelection } from "@/composables/useAgentSelection";
 import { useAgentEntryActions } from "@/composables/useAgentEntryActions";
 import { confirmAction } from "@/lib/confirm";
 
@@ -102,59 +104,16 @@ const countOf = (agent: string) => {
 };
 
 const agentName = (a: Agent) => a.name || a.id;
-const nameCollator = new Intl.Collator("zh-Hans-CN", { numeric: true, sensitivity: "base" });
-
-/** Agent 默认按已有技能数降序，再按名称升序。 */
-const targets = computed<Agent[]>(() =>
-  [...agents.value].sort((a, b) => {
-    const diff = countOf(b.id) - countOf(a.id);
-    if (diff !== 0) return diff;
-    return nameCollator.compare(agentName(a), agentName(b)) || a.id.localeCompare(b.id);
-  }),
-);
+// 选中哪个 Agent、怎么记住它，交给 composable；页面只管布局与操作。
+const { targets, agentId, agentBooted, rememberAgent, current } = useAgentSelection({
+  agents,
+  countOf,
+  agentName,
+  ready: computed(() => !import.meta.env.PROD || (vault.backendLoaded && vault.agentEntriesLoaded)),
+  fallback: FALLBACK,
+});
 
 const detectedCount = computed(() => agents.value.filter((a) => a.detected).length);
-
-const LAST_AGENT_KEY = "xsv2-last-agent";
-const rememberAgent = (id: string) => {
-  if (id) localStorage.setItem(LAST_AGENT_KEY, id);
-};
-
-const agentId = ref<string>(localStorage.getItem(LAST_AGENT_KEY) || "");
-const agentBooted = ref(false);
-const agentsReady = computed(() => !import.meta.env.PROD || (vault.backendLoaded && vault.agentEntriesLoaded));
-
-const bootAgent = () => {
-  if (!agentsReady.value) {
-    agentBooted.value = false;
-    return;
-  }
-  if (!targets.value.length) {
-    agentBooted.value = true;
-    return;
-  }
-  if (!agentBooted.value) {
-    const saved = localStorage.getItem(LAST_AGENT_KEY) || "";
-    const picked = targets.value.some((a) => a.id === saved) ? saved : targets.value[0].id;
-    agentId.value = picked;
-    rememberAgent(picked);
-    agentBooted.value = true;
-    return;
-  }
-  if (!targets.value.some((a) => a.id === agentId.value)) {
-    agentId.value = targets.value[0].id;
-    rememberAgent(agentId.value);
-  }
-};
-
-watch(
-  [() => agentsReady.value, () => targets.value.map((a) => a.id).join("|")],
-  bootAgent,
-  { immediate: true },
-);
-const current = computed<Agent>(
-  () => targets.value.find((a) => a.id === agentId.value) ?? targets.value[0] ?? FALLBACK,
-);
 
 const skills = computed<Skill[]>(() =>
   skillsOf(current.value.id).filter((s) => !removed.value.includes(rowKey(current.value.id, s.id))),
@@ -330,6 +289,8 @@ const findingOf = (s: Skill) =>
   vault.findings.find((f) => f.agentId === current.value.id && f.slug === s.slug);
 const entryOf = (s: Skill) =>
   vault.agentEntries.find((e) => e.agentId === current.value.id && e.slug === s.slug);
+/** 分发时间来自分发关系表，扫描结果里带出来；库外条目没有记录。 */
+const installedAtOf = (s: Skill) => localTime(entryOf(s)?.installedAt || "");
 const statusOf = (s: Skill) => {
   const entry = entryOf(s);
   if (entry) {
@@ -1123,6 +1084,7 @@ onBeforeUnmount(() => {
             :status-of="statusOf"
             :mode-of="modeOf"
             :mode-label="modeLabel"
+            :installed-at-of="installedAtOf"
             @open="openDetail"
             @check="toggleCheck"
             @toggle-mode="toggleMode"

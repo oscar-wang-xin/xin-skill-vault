@@ -8,6 +8,7 @@ import { t } from "@/i18n";
 import { notifyVaultChanged } from "@/lib/vault-events";
 import {
   deleteAgentSkill as deleteAgentSkillBackend,
+  detectAgents,
   distributeSkills,
   importAgentSkill as importAgentSkillBackend,
   linkAgentSkill as linkAgentSkillBackend,
@@ -32,7 +33,8 @@ import {
   type ScanAgentDirsResult,
   type SkillDTO,
 } from "@/services/vault";
-import type { Agent, AgentDir } from "@/lib/types";
+import type { Agent, AgentDir, Skill } from "@/lib/types";
+import { KNOWN_AGENTS_KEY } from "@/stores/vault-support";
 
 /** 同一时刻只跑一次目录扫描；force 时等待上一次再重跑。 */
 let agentScanInFlight: Promise<ScanAgentDirsResult | null> | null = null;
@@ -47,10 +49,15 @@ export interface VaultAgentsContext {
   distributeMode: "link" | "copy";
   agentImportMode: "keep" | "link" | "ask";
   agents: Agent[];
+  agentDetectLoading: boolean;
+  /** 用户显式改过启用状态的目录 id：探测不再覆盖它们。 */
+  agentDirEdited: string[];
+  skills: Skill[];
   replaceSkills(list: SkillDTO[] | null): void;
   syncAgentCounts(): void;
   scanAgentDirs(force?: boolean): Promise<ScanAgentDirsResult | null>;
   scanAgentDirsTask(): Promise<ScanAgentDirsResult | null>;
+  persistKnownAgents(): void;
 }
 
 export const agentActions = {
@@ -214,5 +221,59 @@ export const directoryActions = {
       notifyVaultChanged("all");
     }
     return result;
+  },
+
+  /** 用后端 os.Stat 刷新 Agent 目录的「本机已安装」状态。 */
+  async refreshAgentDetection(this: VaultAgentsContext) {
+    if (this.agentDetectLoading) return;
+    this.agentDetectLoading = true;
+    try {
+      const statuses = await detectAgents(this.agentDirs.map((d) => d.path));
+      if (!statuses.length) return;
+      const byPath = new Map(statuses.map((s) => [s.path, s]));
+      for (const dir of this.agentDirs) {
+        const status = byPath.get(dir.path);
+        if (!status) continue;
+        dir.detected = status.exists && status.isDir;
+        // 系统项按真实探测结果给默认值；用户的显式改动（含自定义项）保留。
+        if (dir.kind === "system" && !this.agentDirEdited.includes(dir.id)) {
+          dir.enabled = dir.detected;
+        }
+      }
+      // 用真实探测结果重建 Agent 列表，避免示例 Agent 或已移除目录残留。
+      // 只在拿到后端探测结果后执行；浏览器预览仍保留示例数据。
+      const existingById = new Map(this.agents.map((agent) => [agent.id, agent]));
+      // 停用的 Agent 不进列表：设置里关掉之后，Agent 页不应该还列着它。
+      this.agents = this.agentDirs
+        .filter((dir) => dir.enabled && dir.detected)
+        .map((dir) => {
+          const existing = existingById.get(dir.id);
+          return {
+            id: dir.id,
+            name: dir.name,
+            short: dir.short || dir.name.slice(0, 2),
+            color: dir.color || "#475569",
+            icon: dir.icon,
+            path: dir.path,
+            detected: true,
+            writable: true,
+            count: this.skills.filter((skill) => (skill.agents || []).includes(dir.id)).length,
+            mode: existing?.mode ?? "symlink",
+          } as Agent;
+        });
+      this.persistKnownAgents();
+    } finally {
+      this.agentDetectLoading = false;
+    }
+  },
+
+  /** 把已探测的 Agent 缓存到本地，供下次总览首屏立即渲染。 */
+  persistKnownAgents(this: VaultAgentsContext) {
+    if (!this.agents.length) return;
+    try {
+      localStorage.setItem(KNOWN_AGENTS_KEY, JSON.stringify({ at: Date.now(), agents: this.agents }));
+    } catch {
+      /* 存不下不影响当前会话 */
+    }
   },
 };

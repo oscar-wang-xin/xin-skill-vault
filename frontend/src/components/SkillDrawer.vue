@@ -538,6 +538,18 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
               <dt>{{ $t("drawer.volume") }}</dt><dd>{{ $t("drawer.size_files", { size: skill.size, files: skill.files }) }}</dd>
               <dt>{{ $t("drawer.last_updated") }}</dt><dd>{{ updatedLabel(skill) }}</dd>
               <dt>{{ $t("drawer.group") }}</dt><dd>{{ skill.group }}</dd>
+              <template v-if="skill.requires?.length">
+                <dt>{{ $t("drawer.requires") }}</dt>
+                <dd class="requires-cell">
+                  <span
+                    v-for="slug in skill.requires"
+                    :key="slug"
+                    class="badge"
+                    :class="skill.missingRequires?.includes(slug) ? 'warn' : 'outline'"
+                    :data-tip="skill.missingRequires?.includes(slug) ? $t('drawer.requires_missing') : $t('drawer.requires_ok')"
+                  >{{ slug }}</span>
+                </dd>
+              </template>
             </dl>
           </div>
 
@@ -903,6 +915,15 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
   background: var(--panel-2);
   font-size: 11.5px;
   text-align: center;
+}
+
+.kv dd.requires-cell {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+  white-space: normal;
 }
 
 /* ── 信息行：来源地址与版本更新 ─────────────────────── */

@@ -16,8 +16,36 @@ import (
 )
 
 // ListTrashPage 分页列出 .disabled 中停用的技能；只为当前页读取 SKILL.md 和目录大小。
+// purgeExpiredTrash 删掉超过保留期的回收站条目。
+//
+// 保留期按目录 mtime 算（它就是最后一次禁用的时间）；days <= 0 表示永久保留。
+// 打开回收站时顺手清理，不需要额外的定时任务。
+func (s *Service) purgeExpiredTrash(days int) {
+	if days <= 0 {
+		return
+	}
+	cutoff := time.Now().AddDate(0, 0, -days)
+	entries, err := os.ReadDir(s.paths.DisabledSkills)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || info.ModTime().After(cutoff) {
+			continue
+		}
+		if err := os.RemoveAll(filepath.Join(s.paths.DisabledSkills, entry.Name())); err != nil {
+			slog.Warn("purge expired trash failed", "name", entry.Name(), "err", err)
+		}
+	}
+}
+
 func (s *Service) ListTrashPage(req ipc.TrashListRequest) (ipc.TrashListResult, error) {
 	out := ipc.TrashListResult{Items: []ipc.TrashItemDTO{}}
+	s.purgeExpiredTrash(s.configSnapshot().TrashRetentionDays)
 	disabled := filepath.Clean(s.paths.DisabledSkills)
 	entries, err := os.ReadDir(disabled)
 	if err != nil {

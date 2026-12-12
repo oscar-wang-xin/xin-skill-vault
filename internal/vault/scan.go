@@ -2,6 +2,7 @@ package vault
 
 import (
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -235,10 +236,11 @@ func (s *Service) storeScannedSkills(metas []fsx.SkillMeta, seen map[string]bool
 		if !meta.ModTime.IsZero() {
 			updatedAt = meta.ModTime.UTC().Format(time.RFC3339)
 		}
+		requires, _ := json.Marshal(meta.Requires)
 		_, err = tx.Exec(`
 INSERT INTO skills (id, slug, name, description, version, source, path, enabled,
-                    content_hash, dir_fingerprint, size_bytes, file_count, created_at, updated_at)
-VALUES (?, ?, ?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?)
+                    content_hash, dir_fingerprint, size_bytes, file_count, requires, created_at, updated_at)
+VALUES (?, ?, ?, ?, ?, 'manual', ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(id) DO UPDATE SET
   slug = excluded.slug,
   name = excluded.name,
@@ -250,9 +252,11 @@ ON CONFLICT(id) DO UPDATE SET
   dir_fingerprint = excluded.dir_fingerprint,
   size_bytes = excluded.size_bytes,
   file_count = excluded.file_count,
+  requires = excluded.requires,
   updated_at = excluded.updated_at`,
 			id, meta.Slug, meta.Name, meta.Description, meta.Version, meta.Path,
-			boolInt(!meta.Disabled), meta.Hash, meta.Fingerprint, meta.SizeBytes, meta.FileCount, now, updatedAt,
+			boolInt(!meta.Disabled), meta.Hash, meta.Fingerprint, meta.SizeBytes, meta.FileCount,
+			string(requires), now, updatedAt,
 		)
 		if err != nil {
 			return 0, 0, 0, ipc.Wrap(ipc.CodeDB, "写入技能索引失败", err)

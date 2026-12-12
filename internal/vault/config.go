@@ -37,7 +37,8 @@ func configDTO(c config.Config) ipc.AppConfigDTO {
 		DriftBehavior: c.DriftBehavior, IgnoreRules: c.IgnoreRules, BatchAbort: c.BatchAbort,
 		MarketAutoRefresh: c.MarketAutoRefresh, MarketRefreshMinutes: c.MarketRefreshMinutes,
 		BackupDir: c.BackupDir, BackupKeep: c.BackupKeep, LogRetentionDays: c.LogRetentionDays,
-		AgentImportMode: c.AgentImportMode, DialogMode: c.DialogMode,
+		TrashRetentionDays: c.TrashRetentionDays,
+		AgentImportMode:    c.AgentImportMode, DialogMode: c.DialogMode,
 		RecommendURL: c.RecommendURL, PromptTipsURL: c.PromptTipsURL,
 		DisableRecommend: c.DisableRecommend, DisablePromptTips: c.DisablePromptTips,
 		UpdateRepo:    c.UpdateRepo,
@@ -131,6 +132,10 @@ func (s *Service) SaveConfig(req ipc.AppConfigDTO) (ipc.AppConfigDTO, error) {
 	// 兼容旧版前端：未携带日志保留天数时保留已保存的值。
 	if req.LogRetentionDays > 0 {
 		cfg.LogRetentionDays = logs.NormalizeRetention(req.LogRetentionDays)
+	}
+	// 回收站保留天数：0 是合法值（永久保留）；负数或超过一年按非法值忽略。
+	if req.TrashRetentionDays >= 0 && req.TrashRetentionDays <= 365 {
+		cfg.TrashRetentionDays = req.TrashRetentionDays
 	}
 	if req.AgentImportMode == "keep" || req.AgentImportMode == "link" || req.AgentImportMode == "ask" {
 		cfg.AgentImportMode = req.AgentImportMode

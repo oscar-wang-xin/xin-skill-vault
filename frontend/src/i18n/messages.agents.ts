@@ -79,6 +79,7 @@ export const agentsMessages = {
   "agents.keep": { zh: "保留", en: "Keep" },
   "agents.keep_the_original_skill": { zh: "保留原 Skill", en: "Keep the original Skill" },
   "agents.last_sync": { zh: "最后同步", en: "Last sync" },
+  "agents.distributed_at": { zh: "分发时间", en: "Distributed at" },
   "agents.link_status": { zh: "链接状态", en: "Link status" },
   "agents.linked": { zh: "已链接", en: "Linked" },
   "agents.links": { zh: "链接", en: "Links" },

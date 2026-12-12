@@ -139,6 +139,33 @@ export const promptsMessages = {
   "prompts.version_deleted": { zh: "已删除版本 {tag}", en: "Deleted version {tag}" },
   "prompts.copied": { zh: "已复制：{title}（{tag}）", en: "Copied: {title} ({tag})" },
   "prompts.copy_failed": { zh: "复制失败，剪贴板不可用", en: "Copy failed: clipboard unavailable" },
+  "prompts.export_prompts": { zh: "导出提示词", en: "Export prompts" },
+  "prompts.export_prompts_tip": {
+    zh: "把当前分类（或全部）的提示词按文件导出到目录",
+    en: "Export this category (or everything) to a folder, one file per version",
+  },
+  "prompts.import_prompts": { zh: "导入提示词", en: "Import prompts" },
+  "prompts.import_prompts_tip": {
+    zh: "从导出的目录导入提示词；同名 ID 会自动换新 ID，内容相同的跳过",
+    en: "Import prompts from an exported folder; clashing IDs get a new one and identical files are skipped",
+  },
+  "prompts.exported_prompts": {
+    zh: "已导出 {count} 个版本文件到 {path}",
+    en: "Exported {count} version files to {path}",
+  },
+  "prompts.export_failed": { zh: "导出失败", en: "Export failed" },
+  "prompts.imported_prompts": {
+    zh: "导入完成：新增 {imported} 个版本，跳过 {skipped} 个，失败 {failed} 个",
+    en: "Import finished: {imported} added, {skipped} skipped, {failed} failed",
+  },
+  "prompts.import_failed": { zh: "导入失败", en: "Import failed" },
+  "prompts.fill_template": { zh: "填写模板变量", en: "Fill template variables" },
+  "prompts.fill_template_hint": {
+    zh: "留空的变量会原样保留占位符，方便下次复制时继续填。",
+    en: "Variables left empty keep their placeholders so they can be filled next time.",
+  },
+  "prompts.template_value_placeholder": { zh: "填写 {name} 的值", en: "Value for {name}" },
+  "prompts.fill_and_copy": { zh: "填入并复制", en: "Fill and copy" },
   "prompts.rename_category_message": { zh: "修改「{name}」的名称", en: "Rename {name}" },
   "prompts.renamed": { zh: "已重命名为「{name}」", en: "Renamed to {name}" },
   "prompts.category_created": { zh: "已创建分类「{name}」", en: "Created category {name}" },

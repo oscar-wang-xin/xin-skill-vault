@@ -271,6 +271,16 @@ export function ExportDiagnostics(): $CancellablePromise<ipc$0.ExportResult> {
 }
 
 /**
+ * ExportPrompts 把提示词导出到目录，保持「分类/版本文件」的结构。
+ * 
+ * 导出的就是磁盘上的原始 .md：frontmatter、正文、置顶标记都在里面，
+ * 换一台机器直接导入即可，不依赖数据库。
+ */
+export function ExportPrompts(req: ipc$0.ExportPromptsRequest): $CancellablePromise<ipc$0.ExportPromptsResult> {
+    return $Call.ByID(838441196, req);
+}
+
+/**
  * ExportSkills 把选中的真实技能目录打包成 zip；内容包含技能目录下的全部文件。
  */
 export function ExportSkills(req: ipc$0.ExportSkillsRequest): $CancellablePromise<ipc$0.ExportResult> {
@@ -358,6 +368,15 @@ export function GetSkillNote(skillID: string): $CancellablePromise<ipc$0.SkillNo
 }
 
 /**
+ * GetStorageUsage 统计技能库、提示词、回收站、缓存、日志、备份与数据库的占用。
+ * 
+ * 全部按目录实际内容计算，不读缓存 —— 设置页看到的必须是磁盘上的真实状态。
+ */
+export function GetStorageUsage(): $CancellablePromise<ipc$0.StorageUsageDTO> {
+    return $Call.ByID(3505898201);
+}
+
+/**
  * ImportAgentSkill 把 Agent 目录中的一个技能复制回技能库。
  * Update=true 时替换技能库中的旧副本，旧副本会先进入回收站。
  */
@@ -377,6 +396,16 @@ export function ImportBackup(): $CancellablePromise<ipc$0.RestoreResult> {
  */
 export function ImportProjectSkill(req: ipc$0.ImportProjectSkillRequest): $CancellablePromise<ipc$0.AgentSkillResult> {
     return $Call.ByID(3633872632, req);
+}
+
+/**
+ * ImportPrompts 从目录导入提示词。
+ * 
+ * ID 与库里已有条目冲突时换一个新 ID（旧 ID + 短后缀），不覆盖原有内容；
+ * 同一 ID 且内容完全相同的文件算重复，跳过。
+ */
+export function ImportPrompts(req: ipc$0.ImportPromptsRequest): $CancellablePromise<ipc$0.ImportPromptsResult> {
+    return $Call.ByID(1446490001, req);
 }
 
 /**
@@ -485,9 +514,6 @@ export function ListTagColors(): $CancellablePromise<ipc$0.TagColorDTO[] | null>
     return $Call.ByID(2662687053);
 }
 
-/**
- * ListTrashPage 分页列出 .disabled 中停用的技能；只为当前页读取 SKILL.md 和目录大小。
- */
 export function ListTrashPage(req: ipc$0.TrashListRequest): $CancellablePromise<ipc$0.TrashListResult> {
     return $Call.ByID(2774520732, req);
 }

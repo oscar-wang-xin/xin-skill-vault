@@ -105,6 +105,10 @@ type SkillDTO struct {
 	Tags         []string `json:"tags"`
 	CreatedAt    string   `json:"createdAt,omitempty"`
 	UpdatedAt    string   `json:"updatedAt,omitempty"`
+	// Requires 是 frontmatter 里声明的依赖技能 slug。
+	Requires []string `json:"requires,omitempty"`
+	// MissingRequires 是 Requires 里当前不在技能库中的那些，供界面提示。
+	MissingRequires []string `json:"missingRequires,omitempty"`
 }
 
 // SetSkillFavoriteRequest 收藏或取消收藏一个技能。
@@ -196,6 +200,7 @@ type AppConfigDTO struct {
 	BackupDir            string   `json:"backupDir,omitempty"`
 	BackupKeep           int      `json:"backupKeep,omitempty"`
 	LogRetentionDays     int      `json:"logRetentionDays"`
+	TrashRetentionDays   int      `json:"trashRetentionDays"`
 	AgentImportMode      string   `json:"agentImportMode,omitempty"`
 	DialogMode           string   `json:"dialogMode"` // modal / backdrop
 	RecommendURL         string   `json:"recommendUrl,omitempty"`

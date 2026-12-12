@@ -12,6 +12,10 @@ import { promptAction } from "@/lib/prompt";
 import { renderMarkdown } from "@/lib/markdown";
 
 import sampleData, { type PromptCategory, type PromptRecord, type PromptVersion } from "@/lib/sample-data";
+import { withBatchProgress } from "@/lib/batch-progress";
+import { promptMatches } from "@/lib/prompt-search";
+import { extractTemplateVars, fillTemplate } from "@/lib/template-vars";
+import { fillTemplateAction } from "@/lib/template-fill";
 import { sortPrompts, type PromptSortBy, type SortDir } from "@/lib/prompt-sort";
 import { localTime } from "@/lib/time";
 import { tagOf } from "@/lib/tags";
@@ -37,6 +41,9 @@ import {
   pinPromptVersion,
   pinPrompt,
   updatePrompt,
+  exportPrompts,
+  importPrompts,
+  pickDirectory,
   serviceErrorText,
   openExternalURL,
   type PromptCategoryDTO,
@@ -253,15 +260,10 @@ const counts = computed<Record<string, number>>(() => {
 });
 
 const visiblePrompts = computed(() => {
-  const q = query.value.trim().toLowerCase();
+  const q = query.value;
   const filtered = list.value.filter((p) => {
     if (category.value !== "all" && categoryOf(p) !== category.value) return false;
-    if (!q) return true;
-    return (
-      p.title.toLowerCase().includes(q) ||
-      bodyOf(p).toLowerCase().includes(q) ||
-      p.tags.some((t) => t.toLowerCase().includes(q))
-    );
+    return promptMatches(p, q);
   });
 
   return sortPrompts(filtered, sortBy.value, sortDir.value, categoryOf);
@@ -606,20 +608,88 @@ const copyText = async (text: string): Promise<boolean> => {
   return ok;
 };
 
-const copyDraft = async () => {
-  if (await copyText(draft.value.body)) {
-    ui.toast(t("prompts.the_current_version_text_has_been_copied"), "ok");
-    return;
+/* ---------- 导入 / 导出 ---------- */
+const exporting = ref(false);
+const importing = ref(false);
+
+/** 导出当前分类（或全部）的全部版本文件。 */
+const exportPromptsRun = async () => {
+  if (exporting.value) return;
+  exporting.value = true;
+  try {
+    const dir = await pickDirectory("prompt-export");
+    if (!dir) return;
+    const res = await exportPrompts({
+      dir,
+      category: category.value === "all" ? "" : category.value,
+    });
+    if (!res) {
+      ui.toast(t("prompts.export_failed"), "warn");
+      return;
+    }
+    ui.toast(t("prompts.exported_prompts", { count: res.count, path: res.path || dir }), "ok");
+  } finally {
+    exporting.value = false;
   }
-  ui.toast(t("prompts.copy_failed"), "warn");
+};
+
+/** 从一个目录导入提示词；ID 冲突会换新 ID，内容相同则跳过。 */
+const importPromptsRun = async () => {
+  if (importing.value) return;
+  importing.value = true;
+  try {
+    const dir = await pickDirectory("prompt-import");
+    if (!dir) return;
+    const res = await withBatchProgress(t("prompts.import_prompts"), () => importPrompts(dir));
+    if (!res) {
+      ui.toast(t("prompts.import_failed"), "warn");
+      return;
+    }
+    await refreshPrompts();
+    const failed = res.failed?.length ?? 0;
+    ui.toast(
+      t("prompts.imported_prompts", { imported: res.imported, skipped: res.skipped, failed }),
+      failed ? "warn" : "ok",
+    );
+  } finally {
+    importing.value = false;
+  }
+};
+
+/**
+ * 复制正文；含 {{变量}} 时先弹窗填值。
+ *
+ * 填完仍为空的变量保留原样，方便下次继续填。
+ */
+const copyBody = async (body: string): Promise<"copied" | "canceled" | "failed"> => {
+  let text = body;
+  const vars = extractTemplateVars(body);
+  if (vars.length) {
+    const values = await fillTemplateAction(t("prompts.fill_template"), vars, t("prompts.fill_template_hint"));
+    if (!values) return "canceled"; // 取消不复制，也不提示失败
+    text = fillTemplate(body, values);
+  }
+  return (await copyText(text)) ? "copied" : "failed";
+};
+
+const copyDraft = async () => {
+  const result = await copyBody(draft.value.body);
+  if (result === "canceled") return;
+  ui.toast(
+    result === "copied" ? t("prompts.the_current_version_text_has_been_copied") : t("prompts.copy_failed"),
+    result === "copied" ? "ok" : "warn",
+  );
 };
 
 const copyCurrent = async (p: PromptRecord) => {
-  if (await copyText(bodyOf(p))) {
-    ui.toast(t("prompts.copied", { title: p.title, tag: versionTagOf(p) }), "ok");
-    return;
-  }
-  ui.toast(t("prompts.copy_failed"), "warn");
+  const result = await copyBody(bodyOf(p));
+  if (result === "canceled") return;
+  ui.toast(
+    result === "copied"
+      ? t("prompts.copied", { title: p.title, tag: versionTagOf(p) })
+      : t("prompts.copy_failed"),
+    result === "copied" ? "ok" : "warn",
+  );
 };
 
 /** Markdown 工具栏：直接改 textarea 的选区，再同步回 draft */
@@ -882,6 +952,27 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
             </div>
             <span class="muted prompt-count">{{ $t("prompts.item_count", { count: visiblePrompts.length }) }}</span>
             <div class="grow"></div>
+
+            <button
+              class="icon-btn sm"
+              type="button"
+              :disabled="exporting"
+              :data-tip="$t('prompts.export_prompts_tip')"
+              :aria-label="$t('prompts.export_prompts')"
+              @click="exportPromptsRun"
+            >
+              <AppIcon name="download" :size="14" />
+            </button>
+            <button
+              class="icon-btn sm"
+              type="button"
+              :disabled="importing"
+              :data-tip="$t('prompts.import_prompts_tip')"
+              :aria-label="$t('prompts.import_prompts')"
+              @click="importPromptsRun"
+            >
+              <AppIcon name="upload" :size="14" />
+            </button>
 
             <select v-model="sortBy" class="input prompt-sort" :data-tip="$t('prompts.sort_field')">
               <option value="updated">{{ $t("prompts.update_time") }}</option>

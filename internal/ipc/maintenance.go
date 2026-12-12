@@ -51,6 +51,9 @@ type AgentDirEntry struct {
 	SizeBytes  int64  `json:"sizeBytes,omitempty"`
 	LinkTarget string `json:"linkTarget,omitempty"`
 	Detail     string `json:"detail,omitempty"`
+	// Mode / InstalledAt 来自分发关系表：这条技能当初是链接还是复制进来的、什么时候分的。
+	Mode        string `json:"mode,omitempty"`        // link / copy
+	InstalledAt string `json:"installedAt,omitempty"` // UTC RFC3339
 }
 
 // ScanAgentDirsResult 汇总一次 Agent 目录扫描。

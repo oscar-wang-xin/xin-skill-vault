@@ -7,6 +7,7 @@ import { t } from "@/i18n";
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
+import { beginBatchProgress, finishBatchProgress, updateBatchProgress } from "@/lib/batch-progress";
 import { confirmAction } from "@/lib/confirm";
 import { promptAction } from "@/lib/prompt";
 import { choiceAction } from "@/lib/choice";
@@ -605,15 +606,23 @@ const onSourcesChange = async (next: MarketSource[]) => {
 };
 
 /* ---------- 安装 / 更新 / 卸载 ---------- */
-const updateItem = async (m: MarketItem) => {
+/**
+ * 更新单个市场技能；返回是否成功。
+ *
+ * quiet 用于批量更新：逐条弹 toast 会刷屏，改成全部结束后汇总一条。
+ */
+const updateItem = async (m: MarketItem, quiet = false): Promise<boolean> => {
+  const say = (msg: string, tone: "ok" | "warn") => {
+    if (!quiet) ui.toast(msg, tone);
+  };
   if (m.site) {
     const result = await vault.installSiteSkill({ url: m.homepage || `https://skills.sh/site/${m.id}`, update: true });
     if (result) {
-      ui.toast(t("market.site_updated", { name: m.name, version: result.version }), "ok");
-      return;
+      say(t("market.site_updated", { name: m.name, version: result.version }), "ok");
+      return true;
     }
-    ui.toast(t("market.site_update_failed", { error: serviceErrorText(m.name) }), "warn");
-    return;
+    say(t("market.site_update_failed", { error: serviceErrorText(m.name) }), "warn");
+    return false;
   }
   if (m.repo) {
     const result = await vault.installSkillsSh({
@@ -624,11 +633,11 @@ const updateItem = async (m: MarketItem) => {
       update: true,
     });
     if (result) {
-      ui.toast(t("market.updated_market", { name: m.name, version: result.version }), "ok");
-      return;
+      say(t("market.updated_market", { name: m.name, version: result.version }), "ok");
+      return true;
     }
-    ui.toast(t("market.skillssh_update_failed", { error: serviceErrorText(t("market.repo_missing", { name: m.slug || m.name })) }), "warn");
-    return;
+    say(t("market.skillssh_update_failed", { error: serviceErrorText(t("market.repo_missing", { name: m.slug || m.name })) }), "warn");
+    return false;
   }
   if (m.downloadUrl) {
     const result = await vault.installMarket({
@@ -640,11 +649,12 @@ const updateItem = async (m: MarketItem) => {
       update: true,
     });
     if (result) {
-      ui.toast(t("market.updated_market", { name: m.name, version: result.version }), "ok");
-      return;
+      say(t("market.updated_market", { name: m.name, version: result.version }), "ok");
+      return true;
     }
   }
-  ui.toast(t("market.no_update_url", { name: m.name }), "warn");
+  say(t("market.no_update_url", { name: m.name }), "warn");
+  return false;
 };
 
 const update = async (m: MarketItem) => {
@@ -667,13 +677,22 @@ const updateAll = async () => {
     title: t("market.update_installed_skills"),
     confirmText: t("market.update"),
   }))) return;
+  // 批量更新耗时长，必须有进度条：既防误以为卡死，也不允许重复点。
   let failed = 0;
-  for (const item of list) {
-    try {
-      await update(item);
-    } catch {
-      failed++;
+  let done = 0;
+  beginBatchProgress(t("market.update_all", { count: list.length }), list.length, t("batch.processing"));
+  try {
+    for (const item of list) {
+      try {
+        if (!(await updateItem(item, true))) failed++;
+      } catch {
+        failed++;
+      }
+      done++;
+      updateBatchProgress(done, item.name);
     }
+  } finally {
+    finishBatchProgress();
   }
   ui.toast(failed ? t("market.update_partial", { count: failed }) : t("market.updated_count", { count: list.length }), failed ? "warn" : "ok");
 };

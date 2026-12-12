@@ -14,11 +14,9 @@ import { t } from "@/i18n";
 import sampleData from "@/lib/sample-data";
 import { PRESET_AGENT_DIRS } from "@/lib/agent-scan";
 import { mergeAgentDirs, type AgentDirOverride } from "@/lib/agent-dirs";
-import { applyTagColors } from "@/lib/tags";
 import { notifyVaultChanged, type VaultChangeScope } from "@/lib/vault-events";
 import type { Agent, AgentDir, MarketItem, Skill, SkillGroup } from "@/lib/types";
 import {
-  detectAgents,
   distributeSkills,
   getAgentCatalog,
   getAgentDirState,
@@ -29,11 +27,7 @@ import {
   setSkillEnabled as setSkillEnabledBackend,
   setSkillTags as setSkillTagsBackend,
   setSkillFavorite as setSkillFavoriteBackend,
-  setTagColor as setTagColorBackend,
   getLinkMode,
-  listAudit,
-  listPrompts,
-  listTagColors,
   listSkillsStrict,
   pingBackend,
   scanSkills,
@@ -49,7 +43,6 @@ import {
   type AgentSkillResult,
   type SetSkillEnabledRequest,
   type SetSkillTagsRequest,
-  type SetTagColorRequest,
   type AgentDirEntry,
   type SkillDTO,
 } from "@/services/vault";
@@ -59,11 +52,11 @@ import { installActions } from "@/stores/vault-install";
 import { trashActions } from "@/stores/vault-trash";
 import { groupActions } from "@/stores/vault-groups";
 import { agentActions, directoryActions } from "@/stores/vault-agents";
+import { metaActions } from "@/stores/vault-meta";
 import { projectActions } from "@/stores/vault-projects";
 import {
   EXTRA_AGENTS_KEY,
   INSTALLED_KEY,
-  KNOWN_AGENTS_KEY,
   LINK_MODE_KEY,
   fromBackend,
   initialAgentDirs,
@@ -214,11 +207,6 @@ export const useVault = defineStore("vault", {
       }
     },
 
-    async refreshAudit() {
-      const data = await listAudit(20);
-      if (data !== null) this.audit = data;
-    },
-
     /** 只刷新事件对应的可见数据，不扫描文件系统。 */
     async refreshViewData(scope: VaultChangeScope = "all") {
       if (!this.backendLoaded) return;
@@ -236,83 +224,7 @@ export const useVault = defineStore("vault", {
       }
     },
 
-    async refreshTagColors() {
-      const data = await listTagColors();
-      if (data === null) return;
-      applyTagColors(Object.fromEntries(data.map((item) => [item.tag, item.color])));
-    },
-
-    async saveTagColor(tag: string, color: string): Promise<boolean> {
-      const req: SetTagColorRequest = { tag, color };
-      const ok = await setTagColorBackend(req);
-      if (ok) {
-        await this.refreshTagColors();
-        notifyVaultChanged("skills");
-      }
-      return ok;
-    },
-
-    
-
-    /** 侧栏提示词角标；后端不可用时保持 0。 */
-    async refreshPromptCount() {
-      const list = await listPrompts();
-      if (list !== null) this.promptsCount = list.length;
-    },
-
-    /** 用后端 os.Stat 刷新 Agent 目录的「本机已安装」状态。 */
-    async refreshAgentDetection() {
-      if (this.agentDetectLoading) return;
-      this.agentDetectLoading = true;
-      try {
-        const statuses = await detectAgents(this.agentDirs.map((d) => d.path));
-        if (!statuses.length) return;
-        const byPath = new Map(statuses.map((s) => [s.path, s]));
-        for (const dir of this.agentDirs) {
-          const status = byPath.get(dir.path);
-          if (!status) continue;
-          dir.detected = status.exists && status.isDir;
-          // 系统项按真实探测结果给默认值；用户的显式改动（含自定义项）保留。
-          if (dir.kind === "system" && !this.agentDirEdited.includes(dir.id)) {
-            dir.enabled = dir.detected;
-          }
-        }
-        // 用真实探测结果重建 Agent 列表，避免示例 Agent 或已移除目录残留。
-        // 只在拿到后端探测结果后执行；浏览器预览仍保留示例数据。
-        const existingById = new Map(this.agents.map((agent) => [agent.id, agent]));
-        // 停用的 Agent 不进列表：设置里关掉之后，Agent 页不应该还列着它。
-        this.agents = this.agentDirs
-          .filter((dir) => dir.enabled && dir.detected)
-          .map((dir) => {
-            const existing = existingById.get(dir.id);
-            return {
-              id: dir.id,
-              name: dir.name,
-              short: dir.short || dir.name.slice(0, 2),
-              color: dir.color || "#475569",
-              icon: dir.icon,
-              path: dir.path,
-              detected: true,
-              writable: true,
-              count: this.skills.filter((skill) => (skill.agents || []).includes(dir.id)).length,
-              mode: existing?.mode ?? "symlink",
-            } as Agent;
-          });
-        this.persistKnownAgents();
-      } finally {
-        this.agentDetectLoading = false;
-      }
-    },
-
-    /** 把已探测的 Agent 缓存到本地，供下次总览首屏立即渲染。 */
-    persistKnownAgents() {
-      if (!this.agents.length) return;
-      try {
-        localStorage.setItem(KNOWN_AGENTS_KEY, JSON.stringify({ at: Date.now(), agents: this.agents }));
-      } catch {
-        /* 存不下不影响当前会话 */
-      }
-    },
+    ...metaActions,
 
     /** 分发到 Agent；返回 null 表示后端不可用（浏览器预览）。 */
     async distributeToAgents(

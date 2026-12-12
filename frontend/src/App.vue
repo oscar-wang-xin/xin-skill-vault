@@ -24,6 +24,7 @@ import CommandPalette from "@/components/CommandPalette.vue";
 import DistributeModal from "@/components/DistributeModal.vue";
 import ToastStack from "@/components/ToastStack.vue";
 import ConfirmDialog from "@/components/ConfirmDialog.vue"
+import TemplateFillDialog from "@/components/TemplateFillDialog.vue"
 import ChoiceDialog from "@/components/ChoiceDialog.vue";
 import BatchProgressModal from "@/components/BatchProgressModal.vue";
 import PromptDialog from "@/components/PromptDialog.vue";
@@ -428,7 +429,9 @@ onMounted(() => {
     const cfg = await getAppConfig();
     if (!cfg) return;
     features.apply(cfg);
-    if (cfg.theme) ui.applyTheme(cfg.theme);
+    // 只同步后端记录的主题：跟随系统时主题由系统决定，
+    // 这里若按「手动选择」处理，会在每次启动把用户的跟随开关关掉。
+    if (cfg.theme && ui.themeMode === "manual") ui.applyTheme(cfg.theme, { manual: false });
     setLocale(cfg.language || "zh");
     vault.setDistributeMode(cfg.distributeMode === "copy" ? "copy" : "link");
     vault.setAgentImportMode(cfg.agentImportMode === "keep" || cfg.agentImportMode === "link" ? cfg.agentImportMode : "ask");
@@ -594,6 +597,7 @@ onBeforeUnmount(() => {
     <ChoiceDialog />
     <BatchProgressModal />
     <PromptDialog />
+    <TemplateFillDialog />
 
     <Teleport to="body">
       <div v-if="eggRocketFlying" ref="eggRocketEl" class="egg-rocket" aria-hidden="true" v-html="rocket"></div>

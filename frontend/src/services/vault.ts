@@ -90,6 +90,9 @@ import type {
   TrashListRequest,
   TrashListResult,
   TrashStats,
+  ExportPromptsResult,
+  ImportPromptsResult,
+  StorageUsageDTO,
 } from "../../bindings/xinskillvault/internal/ipc/models.js";
 import * as VaultService from "../../bindings/xinskillvault/internal/vault/service.js";
 
@@ -126,7 +129,7 @@ export function serviceErrorText(fallback: string): string {
 
 export type { AgentDirEntry, MarketDetailDTO, MarketUpdateDTO, AgentSkillRequest, AgentSkillResult, AgentSkillToggleRequest, AgentSkillDeleteRequest, AgentSkillDeleteResult, AgentSkillRepairLinkRequest, AgentSkillLinkRequest, AgentSkillUnlinkRequest, CompareSkillRequest, CompareSkillResult, ExportResult, ExportSkillsRequest, ImportProjectSkillRequest, ProjectSkillDiffDTO, ProjectSkillDiffRequest, PurgeTrashResult, RestoreResult, RestoreSkillVersionRequest, SaveSkillContentRequest, SaveSkillNoteRequest, ScanAgentDirsRequest, ScanAgentDirsResult, SkillContent, SkillNote, SkillVersion, TrashItemDTO, TrashStats } from "../../bindings/xinskillvault/internal/ipc/models.js";
 
-export type { AgentCatalogDTO, AgentDirDTO, DiscoveredAgentDirDTO, AgentDirStateDTO, AgentFinding, AuditDTO, TagColorDTO, SetTagColorRequest, SetSkillEnabledRequest, SetSkillTagsRequest, SetSkillFavoriteRequest, SiteSkillInstallRequest, SkillsShInstallRequest, SkillGroupDTO, SkillGroupRequest } from "../../bindings/xinskillvault/internal/ipc/models.js";
+export type { AgentCatalogDTO, AgentDirDTO, DiscoveredAgentDirDTO, AgentDirStateDTO, AgentFinding, AuditDTO, TagColorDTO, SetTagColorRequest, SetSkillEnabledRequest, SetSkillTagsRequest, SetSkillFavoriteRequest, SiteSkillInstallRequest, SkillsShInstallRequest, SkillGroupDTO, SkillGroupRequest, ExportPromptsResult, ImportPromptsResult, StorageUsageDTO } from "../../bindings/xinskillvault/internal/ipc/models.js";
 export type { RecommendFeedDTO, RecommendSkillDTO } from "../../bindings/xinskillvault/internal/ipc/models.js";
 export type { DownloadUpdateRequest, DownloadedUpdate, AppConfigDTO, DeleteSkillsRequest, DistributeRequest, DistributeResult, DistributionModeDTO, SetSkillsEnabledRequest, SetDistributionModeRequest, InstallArchiveRequest, InstallResult, InstallURLRequest, ListSkillsRequest, MarketItemDTO, MarketListRequest, MarketListResult, MarketSourceDTO, ProjectDistributeRequest, ProjectDTO, ProjectRemoveRequest, ProjectSkillDTO, PromptCategoryDTO, PromptCategoryRequest, PromptDTO, PromptTipDTO, PromptTipFeedDTO, AddPromptTipRequest, PathStatus, PingResponse, CreateProjectRequest, CreatePromptRequest, DeletePromptVersionRequest, RemoveDistributionRequest, RemoveDistributionResult, ScanResult, SkillDTO, UninstallResult, UpdateInfo, UpdateProjectRequest, UpdatePromptRequest, PinPromptVersionRequest, PinPromptRequest };
 
@@ -859,8 +862,40 @@ export async function listAudit(limit = 50): Promise<AuditDTO[] | null> {
  * 选择系统目录；取消返回空字符串，浏览器预览返回 null。
  * purpose 只影响选择器标题，默认按分发目录处理。
  */
-export async function pickDirectory(purpose: "distribute" | "backup" | "import" | "prompt" = "distribute"): Promise<string | null> {
+export async function pickDirectory(
+  purpose: "distribute" | "backup" | "import" | "prompt" | "prompt-export" | "prompt-import" = "distribute",
+): Promise<string | null> {
   try { return await VaultService.PickDirectory({ purpose }); } catch (error) { capture(error); return null; }
+}
+
+/** 导出提示词到目录；返回导出的版本文件数，失败/取消返回 null。 */
+export async function exportPrompts(req: { dir: string; id?: string; category?: string }): Promise<ExportPromptsResult | null> {
+  try {
+    return await VaultService.ExportPrompts(req);
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 从目录导入提示词。 */
+export async function importPrompts(dir: string): Promise<ImportPromptsResult | null> {
+  try {
+    return await VaultService.ImportPrompts({ dir });
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 各目录的存储占用；后端不可用返回 null。 */
+export async function getStorageUsage(): Promise<StorageUsageDTO | null> {
+  try {
+    return await VaultService.GetStorageUsage();
+  } catch (error) {
+    capture(error);
+    return null;
+  }
 }
 
 /** 默认提示词目录的绝对路径；后端不可用时返回空串。 */

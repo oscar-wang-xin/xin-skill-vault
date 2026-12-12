@@ -26,7 +26,7 @@ import {
   type ScanFilter,
 } from "@/lib/library-filters";
 import { useLibraryToolbar } from "@/lib/library-toolbar";
-import { loadMarketUpdates, type MarketUpdate } from "@/lib/market-updates";
+import { useMarketUpdates } from "@/composables/useMarketUpdates";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
 import AppIcon from "@/components/AppIcon.vue";
@@ -157,10 +157,13 @@ const {
 
 const libChecked = ref<Set<string>>(new Set());
 const refreshing = ref(false);
-const marketUpdates = ref<MarketUpdate[]>([]);
-const updatingSkillId = ref("");
-const checkingUpdates = ref(false);
-let updateCheckSeq = 0;
+// 市场可更新状态：检查与单个更新都交给 composable，页面只管布局。
+const { updatingSkillId, checkingUpdates, checkSkillUpdates, applySkillUpdate } =
+  useMarketUpdates({
+    skills: computed(() => skills),
+    toast: (text, tone) => ui.toast(text, tone),
+    updateItem: (item) => vault.updateMarketItem(item),
+  });
 
 const urlInstallOpen = ref(false);
 const urlInput = ref("");
@@ -173,9 +176,6 @@ const urlInstallTitle = computed(() =>
       ? t("library.the_last_installation_failed_click_to_view_the_reason")
       : t("library.install_from_the_skill_website"),
 );
-
-const updateFor = (skill: Skill) =>
-  marketUpdates.value.find((item) => item.skill.id === skill.id || item.skill.slug === skill.slug);
 
 /** 从市场安装成功后的链接进入时，用 slug 预填搜索。 */
 const applyRouteQuery = () => {
@@ -354,46 +354,6 @@ const refresh = async () => {
     );
   } finally {
     refreshing.value = false;
-  }
-};
-
-/** 首次打开和手动刷新时，检查技能库中可在市场找到的新版本。 */
-const checkSkillUpdates = async (refreshMarket = false) => {
-  if (!skills.length) return;
-  const seq = ++updateCheckSeq;
-  checkingUpdates.value = true;
-  try {
-    const updates = await loadMarketUpdates(skills, refreshMarket);
-    if (seq !== updateCheckSeq) return;
-    marketUpdates.value = updates;
-    const bySlug = new Map(updates.map((entry) => [entry.skill.slug, entry.item.version]));
-    for (const skill of skills) {
-      const latest = bySlug.get(skill.slug);
-      if (latest) skill.latest = latest;
-      else if (skill.latest) delete skill.latest;
-    }
-  } finally {
-    if (seq === updateCheckSeq) checkingUpdates.value = false;
-  }
-};
-
-const applySkillUpdate = async (skill: Skill) => {
-  if (updatingSkillId.value) return;
-  const entry = updateFor(skill);
-  if (!entry) return;
-  updatingSkillId.value = skill.id;
-  try {
-    const ok = await vault.updateMarketItem(entry.item);
-    if (!ok) {
-      ui.toast(t("library.update_failed_named", { name: skill.name }), "warn");
-      return;
-    }
-    marketUpdates.value = marketUpdates.value.filter((item) => item.skill.slug !== skill.slug);
-    const current = skills.find((item) => item.slug === skill.slug);
-    if (current) delete current.latest;
-    ui.toast(t("library.updated_named", { name: skill.name }), "ok");
-  } finally {
-    updatingSkillId.value = "";
   }
 };
 

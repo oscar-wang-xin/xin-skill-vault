@@ -77,6 +77,17 @@ export interface AgentDirEntry {
     "sizeBytes"?: number;
     "linkTarget"?: string;
     "detail"?: string;
+
+    /**
+     * Mode / InstalledAt 来自分发关系表：这条技能当初是链接还是复制进来的、什么时候分的。
+     * link / copy
+     */
+    "mode"?: string;
+
+    /**
+     * UTC RFC3339
+     */
+    "installedAt"?: string;
 }
 
 /**
@@ -233,6 +244,7 @@ export interface AppConfigDTO {
     "backupDir"?: string;
     "backupKeep"?: number;
     "logRetentionDays": number;
+    "trashRetentionDays": number;
     "agentImportMode"?: string;
 
     /**
@@ -485,6 +497,25 @@ export interface DownloadedUpdate {
 }
 
 /**
+ * ExportPromptsRequest 导出一批提示词到目录。
+ * 
+ * ID 与 Category 二选一：都给时以 ID 为准，只导那一条的全部版本。
+ */
+export interface ExportPromptsRequest {
+    "dir": string;
+    "id"?: string;
+    "category"?: string;
+}
+
+/**
+ * ExportPromptsResult 汇总一次导出。
+ */
+export interface ExportPromptsResult {
+    "path"?: string;
+    "count": number;
+}
+
+/**
  * ExportResult 是保存对话框的结果；Path 为空且 Canceled 为 true 表示用户取消。
  */
 export interface ExportResult {
@@ -507,6 +538,25 @@ export interface ImportProjectSkillRequest {
     "agentId": string;
     "slug": string;
     "update": boolean;
+}
+
+/**
+ * ImportPromptsRequest 从目录导入提示词；空目录表示取消。
+ */
+export interface ImportPromptsRequest {
+    "dir": string;
+}
+
+/**
+ * ImportPromptsResult 汇总一次导入。
+ * 
+ * Skipped 是「已在库里、按内容相同跳过」，Renamed 是「ID 冲突、换了新 ID」。
+ */
+export interface ImportPromptsResult {
+    "imported": number;
+    "skipped": number;
+    "renamed": number;
+    "failed": string[] | null;
 }
 
 /**
@@ -1244,6 +1294,16 @@ export interface SkillDTO {
     "tags": string[] | null;
     "createdAt"?: string;
     "updatedAt"?: string;
+
+    /**
+     * Requires 是 frontmatter 里声明的依赖技能 slug。
+     */
+    "requires"?: string[] | null;
+
+    /**
+     * MissingRequires 是 Requires 里当前不在技能库中的那些，供界面提示。
+     */
+    "missingRequires"?: string[] | null;
 }
 
 /**
@@ -1310,6 +1370,29 @@ export interface SkillsShInstallRequest {
      * Resolve 同名冲突的处理方式，含义同 InstallArchiveRequest.Resolve。
      */
     "resolve"?: string;
+}
+
+/**
+ * StorageUsageDTO 是设置页「存储占用」的统计结果，单位字节。
+ * 
+ * Skills 不含 Trash：回收站目录在技能库下面，两者分开算才不重复。
+ */
+export interface StorageUsageDTO {
+    "skills": number;
+    "prompts": number;
+    "trash": number;
+    "cache": number;
+    "logs": number;
+    "backups": number;
+    "database": number;
+    "total": number;
+
+    /**
+     * Paths 给「打开目录」按钮用；前端不自己拼路径。
+     */
+    "skillsPath": string;
+    "promptsPath": string;
+    "appPath": string;
 }
 
 /**

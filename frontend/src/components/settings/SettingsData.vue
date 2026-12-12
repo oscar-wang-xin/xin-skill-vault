@@ -1,11 +1,20 @@
 <script setup lang="ts">
 import { t } from "@/i18n";
 
-import { computed, inject, ref } from "vue";
+import { computed, inject, onMounted, ref } from "vue";
 import type { SettingsContext } from "./context";
 import AppIcon from "@/components/AppIcon.vue";
 import { useFocusTrap } from "@/composables/useFocusTrap";
-import { cleanupBackups, clearLogs, defaultPromptRoot, exportBackupToFolder, pickDirectory, serviceErrorText } from "@/services/vault";
+import {
+  cleanupBackups,
+  clearLogs,
+  defaultPromptRoot,
+  exportBackupToFolder,
+  getStorageUsage,
+  pickDirectory,
+  serviceErrorText,
+  type StorageUsageDTO,
+} from "@/services/vault";
 const { ui, settings, repoPath, appDir, dbFile, trashStats, formatBytes, openDir, importBackup, exportBackup, exportDiagnostics, rebuildIndex, openTrash, emptyTrash, save } = inject<SettingsContext>("settingsCtx")!;
 
 const clearLogsOpen = ref(false);
@@ -19,6 +28,27 @@ const saveLogRetention = () => {
   settings.logRetentionDays = days;
   void save(t("settings.saved_log_retention_days"));
 };
+
+/** 回收站保留天数：0 表示永久保留，上限一年。 */
+const saveTrashRetention = () => {
+  const days = Math.min(365, Math.max(0, Math.round(Number(settings.trashRetentionDays) || 0)));
+  settings.trashRetentionDays = days;
+  void save(t("settings.saved_trash_retention_days"));
+};
+
+/* ---------- 存储占用 ---------- */
+const storage = ref<StorageUsageDTO | null>(null);
+const storageLoading = ref(false);
+const loadStorage = async () => {
+  if (storageLoading.value) return;
+  storageLoading.value = true;
+  try {
+    storage.value = await getStorageUsage();
+  } finally {
+    storageLoading.value = false;
+  }
+};
+onMounted(loadStorage);
 
 /** 目录与份数都走同一次保存；份数先夹回 1-100，避免留空写出 0。 */
 const saveBackup = () => {
@@ -214,6 +244,29 @@ const confirmClearLogs = async () => {
             </div>
 
             <div class="set-row">
+              <div class="sr-text">
+                <b>{{ $t("settings.storage_usage") }}</b>
+                <span>{{ $t("settings.storage_usage_hint") }}</span>
+              </div>
+              <div class="sr-ctl">
+                <button class="btn sm" type="button" :disabled="storageLoading" @click="loadStorage">
+                  <AppIcon name="refresh" :size="13" /> {{ $t("settings.refresh") }}
+                </button>
+              </div>
+            </div>
+
+            <div v-if="storage" class="storage-grid">
+              <div class="storage-item"><span>{{ $t("settings.skill_catalog") }}</span><b>{{ formatBytes(storage.skills) }}</b></div>
+              <div class="storage-item"><span>{{ $t("settings.prompt_directory") }}</span><b>{{ formatBytes(storage.prompts) }}</b></div>
+              <div class="storage-item"><span>{{ $t("settings.trash") }}</span><b>{{ formatBytes(storage.trash) }}</b></div>
+              <div class="storage-item"><span>{{ $t("settings.storage_cache") }}</span><b>{{ formatBytes(storage.cache) }}</b></div>
+              <div class="storage-item"><span>{{ $t("settings.logs") }}</span><b>{{ formatBytes(storage.logs) }}</b></div>
+              <div class="storage-item"><span>{{ $t("settings.storage_backups") }}</span><b>{{ formatBytes(storage.backups) }}</b></div>
+              <div class="storage-item"><span>{{ $t("settings.database") }}</span><b>{{ formatBytes(storage.database) }}</b></div>
+              <div class="storage-item total"><span>{{ $t("settings.storage_total") }}</span><b>{{ formatBytes(storage.total) }}</b></div>
+            </div>
+
+            <div class="set-row">
               <div class="sr-text"><b>{{ $t("settings.prompt_directory") }}</b><span>{{ $t("settings.create_a_new_category_in_this_directory_according_to_the_categor") }}</span></div>
               <div class="sr-ctl">
                 <input
@@ -232,6 +285,25 @@ const confirmClearLogs = async () => {
               <div class="sr-ctl">
                 <button class="btn sm" type="button" :data-tip="$t('settings.view_and_restore_recycle_bin_entries')" @click="openTrash">{{ $t("settings.administration") }}</button>
                 <button class="btn sm" type="button" @click="emptyTrash">{{ $t("settings.clear") }}</button>
+              </div>
+            </div>
+
+            <div class="set-row">
+              <div class="sr-text">
+                <b>{{ $t("settings.trash_retention") }}</b>
+                <span>{{ $t("settings.trash_retention_hint") }}</span>
+              </div>
+              <div class="sr-ctl">
+                <input
+                  v-model.number="settings.trashRetentionDays"
+                  class="input log-days"
+                  type="number"
+                  min="0"
+                  max="365"
+                  :aria-label="$t('settings.trash_retention_days')"
+                  @change="saveTrashRetention"
+                />
+                <span class="muted">{{ $t("settings.days") }}</span>
               </div>
             </div>
 
@@ -402,5 +474,40 @@ const confirmClearLogs = async () => {
 .log-clear-check code {
   font-family: var(--mono);
   font-size: 11px;
+}
+
+/* 存储占用：两列紧凑网格，合计一行加粗。 */
+.storage-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 6px 18px;
+  padding: 10px 14px 12px;
+  border-top: 1px dashed var(--border-soft);
+}
+
+.storage-item {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.storage-item b {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text);
+  font-weight: 650;
+}
+
+.storage-item.total {
+  border-top: 1px solid var(--border-soft);
+  padding-top: 6px;
+  color: var(--text);
+}
+
+.storage-item.total b {
+  color: var(--accent);
 }
 </style>

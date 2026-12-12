@@ -36,6 +36,22 @@ Xin Skill Vault 是一个 Wails 3 桌面应用。Go 侧负责文件系统、SQLi
 - `~/.xin/prompts/`：提示词文件，支持分类层级。
 - `~/.xin-skill-vault/`：应用私有数据，不属于用户技能资产。
 
+### 技能依赖
+
+技能之间需要配合时，在 `SKILL.md` 的 frontmatter 里显式声明：
+
+```yaml
+---
+name: xin-example
+description: 示例技能
+requires: [xin-helper, xin-formatter]
+---
+```
+
+扫描时只读这个字段，不在正文里按名字匹配 —— 正文提到别的技能名通常只是举例（例如构建器在文档里列出 17 个技能作示例），按名字匹配会大面积误报。
+
+依赖只用于提示：详情页把不在技能库里的依赖标成待安装，分发不会被阻断。
+
 ### 应用私有数据
 
 | 路径 | 内容 |

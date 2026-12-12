@@ -9,6 +9,7 @@ package vault
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"log/slog"
 	"path/filepath"
 	"strings"
@@ -315,6 +316,7 @@ SELECT s.id, s.slug, s.name, COALESCE(s.description,''), COALESCE(s.version,''),
        COALESCE(s.source_repo,''), COALESCE(s.source_path,''), COALESCE(s.source_commit,''),
        EXISTS(SELECT 1 FROM skill_notes sn WHERE sn.skill_id = s.id AND TRIM(sn.body) <> '') AS has_note,
        EXISTS(SELECT 1 FROM skill_favorites sf WHERE sf.skill_id = s.id) AS favorite,
+       COALESCE(s.requires, '') AS requires_json,
        COALESCE(GROUP_CONCAT(DISTINCT st.tag), '') AS tags,
        COALESCE(GROUP_CONCAT(DISTINCT sa.agent_id), '') AS agents,
        COUNT(DISTINCT sa.agent_id) AS agent_count
@@ -340,6 +342,7 @@ LEFT JOIN skill_agents sa ON sa.skill_id = s.id`
 		var hasNote int
 		var favorite int
 		var tags string
+		var requiresJSON string
 		var agents string
 		var agentCount int
 		if err := rows.Scan(
@@ -347,9 +350,12 @@ LEFT JOIN skill_agents sa ON sa.skill_id = s.id`
 			&item.Source, &item.SourceURL, &enabled, &item.Path, &item.SizeBytes, &item.FileCount,
 			&item.ContentHash, &item.CreatedAt, &item.UpdatedAt,
 			&item.SourceRepo, &item.SourcePath, &item.SourceCommit,
-			&hasNote, &favorite, &tags, &agents, &agentCount,
+			&hasNote, &favorite, &requiresJSON, &tags, &agents, &agentCount,
 		); err != nil {
 			return nil, ipc.Wrap(ipc.CodeDB, "解析技能行失败", err)
+		}
+		if requiresJSON != "" && requiresJSON != "null" {
+			_ = json.Unmarshal([]byte(requiresJSON), &item.Requires)
 		}
 		item.Enabled = enabled == 1
 		item.Note = hasNote == 1
@@ -369,5 +375,40 @@ LEFT JOIN skill_agents sa ON sa.skill_id = s.id`
 	if err := rows.Err(); err != nil {
 		return nil, ipc.Wrap(ipc.CodeDB, "遍历技能列表失败", err)
 	}
+	s.markMissingRequires(out)
 	return out, nil
+}
+
+// markMissingRequires 标出依赖里当前不在技能库中的 slug。
+//
+// 单独查一次全量 slug：当前页可能不含被依赖的技能，按页判断会误报。
+func (s *Service) markMissingRequires(items []ipc.SkillDTO) {
+	needed := map[string]bool{}
+	for _, item := range items {
+		for _, slug := range item.Requires {
+			needed[slug] = true
+		}
+	}
+	if len(needed) == 0 {
+		return
+	}
+	known := map[string]bool{}
+	rows, err := s.conn.Query("SELECT slug FROM skills")
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var slug string
+		if err := rows.Scan(&slug); err == nil {
+			known[slug] = true
+		}
+	}
+	for i := range items {
+		for _, slug := range items[i].Requires {
+			if !known[slug] {
+				items[i].MissingRequires = append(items[i].MissingRequires, slug)
+			}
+		}
+	}
 }

@@ -21,6 +21,8 @@ const props = defineProps<{
   statusOf: (skill: Skill) => { label: string; cls: string };
   modeOf: (id: string) => string;
   modeLabel: (id: string) => string;
+  /** 这条技能分发到当前 Agent 的时间；没有记录时返回空串。 */
+  installedAtOf: (skill: Skill) => string;
 }>();
 
 const emit = defineEmits<{
@@ -45,6 +47,7 @@ const hasSkills = () => props.skills.length > 0 || props.hasDirectoryEntries;
         <span>{{ $t("agents.mode") }}</span>
         <span>{{ $t("agents.related") }}</span>
         <span>{{ $t("agents.last_sync") }}</span>
+        <span>{{ $t("agents.distributed_at") }}</span>
         <span>{{ $t("agents.actions") }}</span>
       </div>
       <div
@@ -89,6 +92,7 @@ const hasSkills = () => props.skills.length > 0 || props.hasDirectoryEntries;
         </button>
         <span class="badge dot ag-status" :class="statusOf(s).cls">{{ statusOf(s).label }}</span>
         <span class="ag-time">{{ updatedLabel(s) }}</span>
+        <span class="ag-time">{{ installedAtOf(s) || "—" }}</span>
         <div class="ag-row-actions">
           <button
             class="icon-btn sm"
@@ -149,7 +153,8 @@ const hasSkills = () => props.skills.length > 0 || props.hasDirectoryEntries;
           {{ modeLabel(s.id) }}
         </button>
         <span class="badge dot" :class="statusOf(s).cls">{{ statusOf(s).label }}</span>
-        <span class="ag-time">{{ updatedLabel(s) }}</span>
+        <span class="ag-time" :data-tip="$t('agents.last_sync')">{{ updatedLabel(s) }}</span>
+        <span v-if="installedAtOf(s)" class="ag-time" :data-tip="$t('agents.distributed_at')">{{ installedAtOf(s) }}</span>
         <button
           class="icon-btn sm"
           type="button"

@@ -300,6 +300,7 @@ export const D = (() => {
     { id: 'china-red', name: '中国红', colors: ['#c8102e', '#fbf7f7', '#f0d3d7'] },
     { id: 'ink-black', name: '水墨黑', colors: ['#2b2f36', '#f7f7f6', '#dcdee1'] },
     { id: 'porcelain-blue', name: '青花瓷', colors: ['#1f5fa8', '#f6f9fc', '#d2e0f0'] },
+    { id: 'night', name: '深色', colors: ['#2f7bf0', '#14161a', '#2c323b'] },
   ];
 
   /* 数据字面量本身不改，导出处在这里统一断言成 types.ts 的形状 */
