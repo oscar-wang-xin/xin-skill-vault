@@ -71,9 +71,14 @@ Screenshots come from the running desktop app; the data shown is illustrative.
 - Distribute with links or copies. Removing an agent copy never modifies the vault source.
 - Repair invalid links while preserving the actual state of each agent directory.
 
-#### Auto-detected agents (81)
+#### Auto-detected agents (85)
 
-These are the built-in directories checked on first launch and by **Scan this machine**, defined in `internal/agents/entries.go`. On Windows, `~` expands to `%USERPROFILE%`. If Cherry Studio has a custom userData path, the actual directory is resolved from `~/.cherrystudio/boot-config.json`. Enable, disable, or edit a path in **Settings → Agents**, or add a custom agent.
+These are the built-in directories checked on first launch and by **Scan this machine**, defined in `internal/agents/entries.go`. On Windows, `~` expands to `%USERPROFILE%`. Two agents resolve their skill directory from their own config; the table lists the fallback:
+
+- Cherry Studio: with a custom userData path, resolved from `~/.cherrystudio/boot-config.json`.
+- OpenWrite: reads the unified directory from `%APPDATA%/com.openwrite/OpenWrite/`; skills live under `skills/` inside it.
+
+Enable, disable, or edit a path in **Settings → Agents**, or add a custom agent.
 
 | Agent | Default skill directory |
 | --- | --- |
@@ -157,6 +162,8 @@ These are the built-in directories checked on first launch and by **Scan this ma
 | DeepSeek Harness (`dsh`) | `~/.dsh/skills` |
 | CodeBuddy (`codebuddy`) | `~/.codebuddy/skills` |
 | Cherry Studio (`cherry`) | `%APPDATA%/CherryStudio/Data/Skills` |
+| OpenWrite (`openwrite`) | `~/Documents/skills` (resolved from OpenWrite config) |
+| WriterX Hermes (`writerx-hermes`) | `%APPDATA%/WriterX Hermes/dsh-home/skills` |
 | Universal (`agents`) | `~/.agents/skills` |
 
 

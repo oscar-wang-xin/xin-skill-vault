@@ -144,8 +144,12 @@ const save = () => {
     });
     ui.toast(t("settings.agent_dirs.added", { name }), "ok");
   } else if (target.value) {
+    // 不带 detected：改过路径后旧的探测结果不再成立，
+    // 让下一次扫描重新判断，否则新路径永远显示「未检测到」。
+    const { detected: _detected, ...rest } = target.value;
+    void _detected;
     vault.upsertAgentDir({
-      ...target.value,
+      ...rest,
       name,
       path,
       short: draftShort.value.trim().toUpperCase() || shortOf(name),

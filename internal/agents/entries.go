@@ -96,5 +96,11 @@ var Entries = []CatalogEntry{
 	{ID: "dsh", Name: "DeepSeek Harness", Path: "~/.dsh/skills", Icon: "deepseek", Short: "DH", Bins: []string{"dsh"}},
 	{ID: "codebuddy", Name: "CodeBuddy", Path: "~/.codebuddy/skills", Icon: "🤝", Short: "CB", Bins: []string{"codebuddy"}},
 	{ID: "cherry", Name: "Cherry Studio", Path: "%APPDATA%/CherryStudio/Data/Skills", Icon: "🍒", Short: "CH"},
+	// OpenWrite 的技能目录由它自己的配置决定，这里的路径只是回退值；
+	// 实际解析见 agents.OpenWriteSkillsPath。
+	{ID: "openwrite", Name: "OpenWrite", Path: "~/Documents/skills", Icon: "✍️", Short: "OW"},
+	// WriterX Hermes 是 dsh 的桌面封装，DSH_HOME 固定在自己的 userData 下：
+	// %APPDATA%/WriterX Hermes/dsh-home，技能目录在其下 skills/。
+	{ID: "writerx-hermes", Name: "WriterX Hermes", Path: "%APPDATA%/WriterX Hermes/dsh-home/skills", Icon: "📖", Short: "WX"},
 	{ID: "agents", Name: "Universal", Path: "~/.agents/skills", Icon: "🌐", Short: "UN"},
 }

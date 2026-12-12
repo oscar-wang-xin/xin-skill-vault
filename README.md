@@ -71,9 +71,14 @@
 - 分发使用链接或复制，删除时只处理 Agent 侧内容，不改技能库源文件。
 - 支持修复失效链接，并保留 Agent 目录的实际状态。
 
-#### 可自动扫描的 Agent（共 81 个）
+#### 可自动扫描的 Agent（共 85 个）
 
-下列目录是首次启动和「扫描本机」时检查的内置清单，定义在 `internal/agents/entries.go`。`~` 在 Windows 下展开为 `%USERPROFILE%`；Cherry Studio 如果修改过 userData，会从 `~/.cherrystudio/boot-config.json` 解析实际路径。可以在「设置 → Agent」中启用、停用或修改路径，也可以添加自定义 Agent。
+下列目录是首次启动和「扫描本机」时检查的内置清单，定义在 `internal/agents/entries.go`。`~` 在 Windows 下展开为 `%USERPROFILE%`；下面两个 Agent 的技能目录由它们自己的配置决定，表中是回退值：
+
+- Cherry Studio：改过 userData 时从 `~/.cherrystudio/boot-config.json` 解析；
+- OpenWrite：从 `%APPDATA%/com.openwrite/OpenWrite/` 的偏好读取「统一目录」，技能在其下 `skills/`。
+
+可以在「设置 → Agent」中启用、停用或修改路径，也可以添加自定义 Agent。
 
 | Agent | 默认技能目录 |
 | --- | --- |
@@ -157,6 +162,8 @@
 | DeepSeek Harness (`dsh`) | `~/.dsh/skills` |
 | CodeBuddy (`codebuddy`) | `~/.codebuddy/skills` |
 | Cherry Studio (`cherry`) | `%APPDATA%/CherryStudio/Data/Skills` |
+| OpenWrite (`openwrite`) | `~/Documents/skills`（实际路径读自 OpenWrite 配置） |
+| WriterX Hermes (`writerx-hermes`) | `%APPDATA%/WriterX Hermes/dsh-home/skills` |
 | Universal (`agents`) | `~/.agents/skills` |
 
 

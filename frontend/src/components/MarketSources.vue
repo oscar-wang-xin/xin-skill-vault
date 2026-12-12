@@ -121,7 +121,7 @@ const add = () => {
                   <span class="badge outline">{{ isBuiltinMarketSource(source) ? $t("market.builtin") : source.kind === "skills.sh" ? "skills.sh" : $t("market.static_json") }}</span>
                 </div>
                 <div class="src-url mono">{{ source.url }}</div>
-                <div v-if="source.note || source.lastSync !== NOT_SYNCED" class="src-note">{{ source.note || (source.lastSync === NOT_SYNCED ? $t("market.not_synced") : $t("market.last_sync", { time: source.lastSync })) }}</div>
+                <div v-if="source.note || source.lastSync" class="src-note">{{ source.note || (source.lastSync === NOT_SYNCED ? $t("market.not_synced") : $t("market.last_sync", { time: source.lastSync })) }}</div>
               </div>
 
               <button

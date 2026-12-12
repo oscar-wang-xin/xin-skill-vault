@@ -37,7 +37,12 @@ const tabs = computed(() => {
   if (list.length <= 1) return [];
   return [
     { name: ALL_TAB, label: t("ui.all"), count: props.categories.length },
-    ...list.map((c) => ({ name: c.name, label: c.name, count: c.count })),
+    // 内置的「未分类」是规范值，显示时按当前语言翻译。
+    ...list.map((c) => ({
+      name: c.name,
+      label: c.name === UNCATEGORIZED ? t("prompts.uncategorized") : c.name,
+      count: c.count,
+    })),
   ];
 });
 </script>

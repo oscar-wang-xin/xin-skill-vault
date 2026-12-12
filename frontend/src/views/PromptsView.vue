@@ -13,6 +13,7 @@ import { renderMarkdown } from "@/lib/markdown";
 
 import sampleData, { type PromptCategory, type PromptRecord, type PromptVersion } from "@/lib/sample-data";
 import { sortPrompts, type PromptSortBy, type SortDir } from "@/lib/prompt-sort";
+import { localTime } from "@/lib/time";
 import { tagOf } from "@/lib/tags";
 import { useFeatureStore } from "@/stores/features";
 import { useUiStore } from "@/stores/ui";
@@ -65,7 +66,8 @@ const categoryList = ref<PromptCategory[]>(seedCategories());
 const list = ref<PromptRecord[]>(seedPrompts());
 
 const toPromptRecord = (dto: PromptDTO): PromptRecord => {
-  const at = (iso: string) => (iso ? iso.slice(0, 16).replace("T", " ") : "");
+  // 后端时间都是 UTC，统一转成本地时区显示。
+  const at = localTime;
   return {
     id: dto.id,
     title: dto.title,
@@ -118,15 +120,18 @@ watch(
 /** 首屏是否还在读提示词；读之前显示占位，避免先闪「这个分类还没有提示词」。 */
 const booting = ref(true);
 
+// 连续保存 / 置顶会并发刷新；没有序号时，先发出的旧结果可能后到并覆盖新结果。
+let refreshSeq = 0;
 const refreshPrompts = async () => {
+  const seq = ++refreshSeq;
   try {
     const data = await listPrompts();
-    if (data === null) return;
+    if (data === null || seq !== refreshSeq) return;
     list.value = data.map(toPromptRecord);
     vault.promptsCount = data.length;
     await loadCategories();
   } finally {
-    booting.value = false;
+    if (seq === refreshSeq) booting.value = false;
   }
 };
 
@@ -187,8 +192,9 @@ const parseTags = (raw: string) =>
     .filter(Boolean);
 
 /** 分类名是用户数据；只有内置的「未分类」在界面显示时翻译。 */
-const categoryLabel = (name: string) => (name === UNCATEGORIZED ? t("prompts.uncategorized") : name);
-const categoryOf = (p: PromptRecord) => categoryLabel(p.category || UNCATEGORIZED);
+const categoryLabel = (name: string) => (name === UNCATEGORIZED ? t("prompts.uncategorized") : name || "");
+/** 计算、过滤、写回一律用规范值，显示时才翻译 —— 否则英文界面会写进 "Uncategorized"。 */
+const categoryOf = (p: PromptRecord) => p.category || UNCATEGORIZED;
 const bodyOf = (p: PromptRecord) => p.versions[0]?.body || "";
 const versionTagOf = (p: PromptRecord) => p.versions[0]?.tag || "—";
 const snippetOf = (text: string) => {
@@ -348,7 +354,8 @@ const persist = (asNew: boolean): string | null => {
       title,
       category: cat,
       tags,
-      updated: t("prompts.just"),
+      // updated 同时是排序字段，必须是时间而不是「刚刚」这类文案。
+      updated: at,
       created: at,
       versions: [],
     };
@@ -359,7 +366,7 @@ const persist = (asNew: boolean): string | null => {
   p.title = title;
   p.category = cat;
   p.tags = tags;
-  p.updated = t("prompts.just");
+  p.updated = at;
 
   let tag: string;
   if (asNew || !p.versions.length) {
@@ -397,7 +404,20 @@ const syncDraftAfterSave = (savedId: string, preferTag?: string) => {
   draftFromVersion(rec, idx);
 };
 
-const saveDraft = async () => {
+const saveBusy = ref(false);
+
+/** 保存期间忽略重复触发：双击会把同一个版本写两遍，甚至堆出重复版本。 */
+const guardSave = (fn: () => Promise<void>) => async () => {
+  if (saveBusy.value) return;
+  saveBusy.value = true;
+  try {
+    await fn();
+  } finally {
+    saveBusy.value = false;
+  }
+};
+
+const saveDraftBody = async () => {
   const wasNew = !editId.value;
   // 覆盖保存：目标是当前选中的版本；新建时由 createPrompt 落成 v1。
   const targetTag = currentVersions.value[versionIdx.value]?.tag || "";
@@ -432,7 +452,7 @@ const saveDraft = async () => {
   ui.toast(t("prompts.saved_with_tag", { tag }), "ok");
 };
 
-const saveAsNew = async () => {
+const saveAsNewBody = async () => {
   const wasNew = !editId.value;
   const tag = persist(true);
   if (!tag) return;
@@ -465,6 +485,22 @@ const saveAsNew = async () => {
   ui.toast(t("prompts.saved_new_version", { tag }), "ok");
 };
 
+const saveDraft = guardSave(saveDraftBody);
+const saveAsNew = guardSave(saveAsNewBody);
+
+/**
+ * 刷新后把选中版本重新对齐到某个 tag。
+ *
+ * 置顶只改动顺序，不动草稿内容：直接 rebuild 草稿会把编辑器里
+ * 未保存的修改静默冲掉。
+ */
+const realignVersion = (id: string, tag: string) => {
+  const rec = list.value.find((p) => p.id === id);
+  if (!rec) return;
+  const idx = rec.versions.findIndex((v) => v.tag === tag);
+  if (idx >= 0) versionIdx.value = idx;
+};
+
 /**
  * 置顶/取消置顶某个版本。
  *
@@ -474,6 +510,8 @@ const saveAsNew = async () => {
 const pinVersion = async (v: PromptVersion) => {
   const p = current.value;
   if (!p) return;
+  // 记住当前正在编辑的版本；置顶只改顺序，草稿保持原样。
+  const editingTag = currentVersions.value[versionIdx.value]?.tag || "";
   const next = !v.pinned;
   const saved = await pinPromptVersion({ promptId: p.id, tag: v.tag, pinned: next });
   if (!saved) {
@@ -481,8 +519,7 @@ const pinVersion = async (v: PromptVersion) => {
     return;
   }
   await refreshPrompts();
-  // 置顶后该版本排到最前，直接停在这个版本上；取消置顶则按版本号重新定位。
-  syncDraftAfterSave(saved.id, v.tag);
+  if (editingTag) realignVersion(saved.id, editingTag);
   ui.toast(next ? t("prompts.pinned_version", { tag: v.tag }) : t("prompts.unpinned_version", { tag: v.tag }), "ok");
 };
 
@@ -500,7 +537,7 @@ const pinCard = async (p: PromptRecord) => {
     return;
   }
   await refreshPrompts();
-  if (editId.value === saved.id) syncDraftAfterSave(saved.id, saved.versions?.[0]?.tag);
+  // 卡片置顶只影响列表顺序，不重建草稿 —— 编辑器里可能有未保存的修改。
   ui.toast(next ? t("prompts.pinned_card", { title: p.title }) : t("prompts.unpinned_card", { title: p.title }), "ok");
 };
 
@@ -545,31 +582,44 @@ const deleteVersion = async () => {
   ui.toast(t("prompts.version_deleted", { tag: removed.tag }), "ok");
 };
 
-const copyText = (text: string) => {
+/** 写剪贴板；返回是否成功 —— 失败时界面不能再提示「已复制」。 */
+const copyText = async (text: string): Promise<boolean> => {
   if (navigator.clipboard?.writeText) {
-    navigator.clipboard.writeText(text).catch(() => {});
-    return;
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
   }
   const ta = document.createElement("textarea");
   ta.value = text;
   document.body.appendChild(ta);
   ta.select();
+  let ok = false;
   try {
-    document.execCommand("copy");
+    ok = document.execCommand("copy");
   } catch {
-    /* 剪贴板不可用时静默跳过 */
+    // 抛错时按失败处理，ok 保持 false。
   }
   ta.remove();
+  return ok;
 };
 
-const copyDraft = () => {
-  copyText(draft.value.body);
-  ui.toast(t("prompts.the_current_version_text_has_been_copied"), "ok");
+const copyDraft = async () => {
+  if (await copyText(draft.value.body)) {
+    ui.toast(t("prompts.the_current_version_text_has_been_copied"), "ok");
+    return;
+  }
+  ui.toast(t("prompts.copy_failed"), "warn");
 };
 
-const copyCurrent = (p: PromptRecord) => {
-  copyText(bodyOf(p));
-  ui.toast(t("prompts.copied", { title: p.title, tag: versionTagOf(p) }), "ok");
+const copyCurrent = async (p: PromptRecord) => {
+  if (await copyText(bodyOf(p))) {
+    ui.toast(t("prompts.copied", { title: p.title, tag: versionTagOf(p) }), "ok");
+    return;
+  }
+  ui.toast(t("prompts.copy_failed"), "warn");
 };
 
 /** Markdown 工具栏：直接改 textarea 的选区，再同步回 draft */
@@ -617,6 +667,8 @@ const editCategory = async (c: CatNode) => {
   }
   categoryList.value = data.map(toCategory);
   if (category.value === c.name) category.value = next.trim();
+  // 分类名是写进每个版本文件的，改完要让提示词列表跟上，否则卡片还显示旧名。
+  await refreshPrompts();
   ui.toast(t("prompts.renamed", { name: next.trim() }), "ok");
 };
 
@@ -660,12 +712,15 @@ const deleteCategory = async (c: CatNode) => {
 const dragX = (e: PointerEvent, onMove: (ev: PointerEvent) => void) => {
   e.preventDefault();
   const move = (ev: PointerEvent) => onMove(ev);
+  // pointercancel 也要解绑：拖动中被系统打断（切窗口、触控中断）不会发 pointerup。
   const up = () => {
     window.removeEventListener("pointermove", move);
     window.removeEventListener("pointerup", up);
+    window.removeEventListener("pointercancel", up);
   };
   window.addEventListener("pointermove", move);
   window.addEventListener("pointerup", up);
+  window.addEventListener("pointercancel", up);
 };
 
 const startSideDrag = (e: PointerEvent) => {
@@ -863,7 +918,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
             >
               <div class="pc-head">
                 <div class="pc-title">{{ p.title }}</div>
-                <span class="badge outline">{{ categoryOf(p) }}</span>
+                <span class="badge outline">{{ categoryLabel(categoryOf(p)) }}</span>
                 <button
                   class="pc-pin"
                   :class="{ on: p.pinned }"
@@ -1032,11 +1087,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
               >
                 <AppIcon name="trash" :size="12" /> <span>{{ $t("prompts.delete_current_version") }}</span>
               </button>
-              <button class="btn" type="button" :data-tip="$t('prompts.generate_a_new_version_retain_history')" @click="saveAsNew">
+              <button class="btn" type="button" :disabled="saveBusy" :data-tip="$t('prompts.generate_a_new_version_retain_history')" @click="saveAsNew">
                 <AppIcon name="plus" :size="12" /> <span>{{ $t("prompts.save_as_new_version") }}</span>
               </button>
               <div class="grow"></div>
-              <button class="btn primary" type="button" :data-tip="$t('prompts.overwrite_the_currently_selected_version')" @click="saveDraft">
+              <button class="btn primary" type="button" :disabled="saveBusy" :data-tip="$t('prompts.overwrite_the_currently_selected_version')" @click="saveDraft">
                 {{ $t("prompts.save") }}
               </button>
             </div>
@@ -1062,7 +1117,7 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                   <div class="pv-top">
                     <b>{{ v.tag }}</b>
                     <span>{{ v.title || draft.title || $t("prompts.untitled") }}</span>
-                    <em>{{ categoryLabel(v.category || "未分类") }}</em>
+                    <em>{{ categoryLabel(v.category || UNCATEGORIZED) }}</em>
                   </div>
                   <div class="pv-snippet">{{ snippetOf(v.body) }}</div>
                   <div class="pv-meta">

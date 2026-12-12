@@ -153,7 +153,10 @@ export function DeleteProject(id: string): $CancellablePromise<void> {
 }
 
 /**
- * DeletePrompt 删除提示词及其全部版本文件。
+ * DeletePrompt 删除一条提示词：先删文件，全部成功后再清索引。
+ * 
+ * 文件是唯一数据源。反过来做（先删索引再删文件）会出现「界面里没了、
+ * 文件还在」，下次扫描又复活，而且置顶记录已经丢了。
  */
 export function DeletePrompt(id: string): $CancellablePromise<void> {
     return $Call.ByID(518754246, id);

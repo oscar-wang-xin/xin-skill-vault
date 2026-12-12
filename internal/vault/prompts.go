@@ -265,6 +265,27 @@ func (s *Service) syncPromptIndex(files map[string][]promptFile) error {
 	}
 	defer tx.Rollback()
 
+	// 索引是磁盘的镜像：手工删掉或改名文件后，对应记录要一起清掉。
+	// 残留行会污染「至少留一个版本」的判断，也会让删除用到不存在的路径。
+	present := make(map[string]bool, len(known))
+	for id, versions := range files {
+		for _, v := range versions {
+			present[fmt.Sprintf("%s-v%d", id, v.Version)] = true
+		}
+	}
+	for versionID := range known {
+		if present[versionID] {
+			continue
+		}
+		if _, err := tx.Exec("DELETE FROM prompt_versions WHERE id = ?", versionID); err != nil {
+			return ipc.Wrap(ipc.CodeDB, "清理提示词版本索引失败", err)
+		}
+	}
+	// 版本已经全没了的提示词行也清掉，避免列表里出现空壳。
+	if _, err := tx.Exec("DELETE FROM prompts WHERE id NOT IN (SELECT DISTINCT prompt_id FROM prompt_versions)"); err != nil {
+		return ipc.Wrap(ipc.CodeDB, "清理提示词索引失败", err)
+	}
+
 	for id, versions := range files {
 		if len(versions) == 0 {
 			continue
@@ -499,12 +520,28 @@ func (s *Service) writePromptVersionPinned(id string, version int, title, catego
 	return path, hashBytes(content), nil
 }
 
-// removePromptVersionFile 删掉旧版本文件，用于回退当前版本。
+// removePromptVersionFile 删掉旧版本文件，用于失败回滚等清理场景。
+//
+// 清理路径不关心结果，删不掉下次扫描也能发现；需要向用户确认结果的
+// 删除动作统一走 removePromptVersionFileStrict。
 func removePromptVersionFile(path string) {
-	if strings.TrimSpace(path) == "" {
-		return
+	_ = removePromptVersionFileStrict(path)
+}
+
+// removePromptVersionFileStrict 删除一个版本文件，并返回失败原因。
+//
+// 文件是唯一数据源，删除失败必须让调用方知道：否则索引已清、文件还在，
+// 下次扫描会让这条提示词「复活」。
+func removePromptVersionFileStrict(path string) error {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return nil
 	}
-	_ = os.Remove(path)
+	err := os.Remove(path)
+	if err == nil || errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	return fmt.Errorf("%s: %w", path, err)
 }
 
 func promptCategoryDir(root, category string) (string, error) {
@@ -612,6 +649,9 @@ func (s *Service) UpdatePrompt(req ipc.UpdatePromptRequest) (ipc.PromptDTO, erro
 	// 默认原地保存：覆盖 Tag 指向的版本，标题/分类/正文/标签都写进同一个文件。
 	// 只有显式要求新版本时才递增版本号，避免每次保存都堆出一个新版本。
 	if !req.NewVersion {
+		// 未指定版本时，覆盖界面上正在显示的那个版本（置顶优先），
+		// 而不是版本号最大的那个 —— 置顶旧版本后两者不同，
+		// 写错会把旧内容写进最新版本的文件。
 		version := currentVersion
 		if tag := strings.TrimSpace(req.Tag); tag != "" {
 			parsed, err := parsePromptTag(tag)
@@ -619,6 +659,10 @@ func (s *Service) UpdatePrompt(req ipc.UpdatePromptRequest) (ipc.PromptDTO, erro
 				return out, err
 			}
 			version = parsed
+		} else if files, scanErr := s.scanPromptFiles(); scanErr == nil {
+			if versions := files[req.ID]; len(versions) > 0 {
+				version = versions[0].Version
+			}
 		}
 		return s.overwritePromptVersion(req.ID, version, title, category, tags, body, createdAt, string(tagJSON), now)
 	}
@@ -816,8 +860,14 @@ func (s *Service) PinPromptVersion(req ipc.PinPromptVersionRequest) (ipc.PromptD
 		if updatedAt == "" {
 			updatedAt = promptVersionTime(*v)
 		}
-		if _, _, err := s.writePromptVersionPinned(req.PromptID, v.Version, v.Title, v.Category, v.Tags, v.Body, v.CreatedAt, updatedAt, want); err != nil {
+		path, _, err := s.writePromptVersionPinned(req.PromptID, v.Version, v.Title, v.Category, v.Tags, v.Body, v.CreatedAt, updatedAt, want)
+		if err != nil {
 			return out, ipc.Wrap(ipc.CodeIO, "写入提示词文件失败", err)
+		}
+		// 文件实际位置与 frontmatter 里的分类不一致时（手工移动过），
+		// 写入会落到新路径；旧文件不删就会留两个同 ID 的版本。
+		if v.FilePath != "" && filepath.Clean(v.FilePath) != filepath.Clean(path) {
+			removePromptVersionFile(v.FilePath)
 		}
 	}
 	return s.promptByID(req.PromptID)
@@ -834,7 +884,8 @@ func (s *Service) promptByID(id string) (ipc.PromptDTO, error) {
 			return p, nil
 		}
 	}
-	return ipc.PromptDTO{}, nil
+	// 返回零值会让前端以为保存成功、却拿不到 ID 与内容。
+	return ipc.PromptDTO{}, ipc.NewError(ipc.CodeNotFound, "提示词不存在")
 }
 
 // parsePromptTag 把 "v3" 解析成 3。
@@ -867,17 +918,31 @@ WHERE pv.prompt_id = ? AND pv.tag = ?`, req.PromptID, req.Tag).Scan(&promptID, &
 		return out, ipc.Wrap(ipc.CodeDB, "读取提示词版本失败", err)
 	}
 	// 至少留一个版本：文件是唯一数据源，删光了提示词就没有内容了。
-	var remaining int
-	if err := s.conn.QueryRow("SELECT COUNT(*) FROM prompt_versions WHERE prompt_id = ?", promptID).Scan(&remaining); err != nil {
-		return out, ipc.Wrap(ipc.CodeDB, "读取版本数量失败", err)
+	// 数量按磁盘上的文件算 —— 索引可能残留已删除文件的记录，
+	// 用它数会把「最后一个真实版本」误判成还能删。
+	var diskVersions []promptFile
+	if files, scanErr := s.scanPromptFiles(); scanErr == nil {
+		diskVersions = files[promptID]
 	}
-	if remaining <= 1 {
-		return out, ipc.NewError(ipc.CodeInvalidArg, "不能删除最后一个版本")
+	if len(diskVersions) > 0 {
+		if len(diskVersions) <= 1 {
+			return out, ipc.NewError(ipc.CodeInvalidArg, "不能删除最后一个版本")
+		}
+		// 索引里的路径可能已失效，以磁盘上的实际位置为准。
+		for _, v := range diskVersions {
+			if fmt.Sprintf("v%d", v.Version) == tag {
+				filePath = v.FilePath
+				break
+			}
+		}
+	}
+	// 先删文件再删索引：删文件失败时报错，索引保持原样可重试。
+	if err := removePromptVersionFileStrict(filePath); err != nil {
+		return out, ipc.Wrap(ipc.CodeIO, "删除提示词文件失败（文件可能被其他程序占用）", err)
 	}
 	if _, err := s.conn.Exec("DELETE FROM prompt_versions WHERE prompt_id = ? AND tag = ?", promptID, tag); err != nil {
 		return out, ipc.Wrap(ipc.CodeDB, "删除提示词版本失败", err)
 	}
-	removePromptVersionFile(filePath)
 	list, err := s.ListPrompts()
 	if err != nil {
 		return out, err
@@ -890,7 +955,10 @@ WHERE pv.prompt_id = ? AND pv.tag = ?`, req.PromptID, req.Tag).Scan(&promptID, &
 	return out, nil
 }
 
-// DeletePrompt 删除提示词及其全部版本文件。
+// DeletePrompt 删除一条提示词：先删文件，全部成功后再清索引。
+//
+// 文件是唯一数据源。反过来做（先删索引再删文件）会出现「界面里没了、
+// 文件还在」，下次扫描又复活，而且置顶记录已经丢了。
 func (s *Service) DeletePrompt(id string) error {
 	s.beginOp()
 	defer s.endOp()
@@ -920,15 +988,20 @@ func (s *Service) DeletePrompt(id string) error {
 		}
 	}
 	rows.Close()
+
+	// 先删文件；任何一个删不掉就整体报错，索引保持原样，用户可以直接重试。
+	for _, path := range paths {
+		if err := removePromptVersionFileStrict(path); err != nil {
+			return ipc.Wrap(ipc.CodeIO, "删除提示词文件失败（文件可能被其他程序占用）", err)
+		}
+	}
+
 	// 置顶记录是独立表，没有外键级联，随提示词一起清掉。
 	if _, err := s.conn.Exec("DELETE FROM prompt_pins WHERE prompt_id = ?", id); err != nil {
 		return ipc.Wrap(ipc.CodeDB, "清理提示词置顶失败", err)
 	}
 	if _, err := s.conn.Exec("DELETE FROM prompts WHERE id = ?", id); err != nil {
 		return ipc.Wrap(ipc.CodeDB, "删除提示词失败", err)
-	}
-	for _, path := range paths {
-		removePromptVersionFile(path)
 	}
 	return nil
 }

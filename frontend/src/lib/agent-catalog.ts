@@ -101,6 +101,9 @@ const ROWS: Row[] = [
   ["dsh", "DeepSeek Harness", "~/.dsh/skills", "deepseek", "DH"],
   ["codebuddy", "CodeBuddy", "~/.codebuddy/skills", "🤝", "CB"],
   ["cherry", "Cherry Studio", "%APPDATA%/CherryStudio/Data/Skills", "🍒", "CH"],
+  // 真实路径由 OpenWrite 自己的配置决定，后端解析后回填；这里是回退值。
+  ["openwrite", "OpenWrite", "~/Documents/skills", "✍️", "OW"],
+  ["writerx-hermes", "WriterX Hermes", "%APPDATA%/WriterX Hermes/dsh-home/skills", "📖", "WX"],
   ["agents", "Universal", "~/.agents/skills", "🌐", "UN"],
 ];
 

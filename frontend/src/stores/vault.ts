@@ -280,8 +280,9 @@ export const useVault = defineStore("vault", {
         // 用真实探测结果重建 Agent 列表，避免示例 Agent 或已移除目录残留。
         // 只在拿到后端探测结果后执行；浏览器预览仍保留示例数据。
         const existingById = new Map(this.agents.map((agent) => [agent.id, agent]));
+        // 停用的 Agent 不进列表：设置里关掉之后，Agent 页不应该还列着它。
         this.agents = this.agentDirs
-          .filter((dir) => dir.detected)
+          .filter((dir) => dir.enabled && dir.detected)
           .map((dir) => {
             const existing = existingById.get(dir.id);
             return {

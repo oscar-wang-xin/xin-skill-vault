@@ -12,13 +12,13 @@ import (
 func (s *Service) GetAgentCatalog() []ipc.AgentCatalogDTO {
 	out := make([]ipc.AgentCatalogDTO, 0, len(agents.Entries))
 	for _, entry := range agents.Entries {
-		path := s.paths.ExpandPath(entry.Path)
+		defaultPath := s.paths.ExpandPath(entry.Path)
+		path := agents.SkillsPath(entry, s.paths.Home, defaultPath)
 		displayPath := entry.Path
-		if entry.ID == "cherry" {
-			defaultPath := path
-			path = agents.CherrySkillsPath(s.paths.Home, path)
+		// 配置解析出的路径与默认值不同时，展示真实路径，并把库里存的旧默认值纠正过来。
+		if path != defaultPath {
 			displayPath = path
-			if s.conn != nil && path != defaultPath {
+			if s.conn != nil {
 				_, _ = s.conn.Exec("UPDATE agents SET path = ? WHERE id = ? AND path = ?", path, entry.ID, defaultPath)
 			}
 		}

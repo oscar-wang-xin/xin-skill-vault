@@ -19,12 +19,7 @@ func (s *Service) DiscoverAgentDirs() []ipc.DiscoveredAgentDirDTO {
 	// 内置清单：按绝对路径索引，命中时带回 id 与规范名字。
 	presetByPath := make(map[string]agents.CatalogEntry, len(agents.Entries))
 	for _, entry := range agents.Entries {
-		path := entry.Path
-		if entry.ID == "cherry" {
-			path = agents.CherrySkillsPath(s.paths.Home, s.paths.ExpandPath(entry.Path))
-		} else {
-			path = s.paths.ExpandPath(entry.Path)
-		}
+		path := agents.SkillsPath(entry, s.paths.Home, s.paths.ExpandPath(entry.Path))
 		presetByPath[filepath.Clean(path)] = entry
 	}
 

@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 )
 
 // CopyDir 递归复制目录，保留文件权限；不跟随符号链接。
@@ -65,6 +67,11 @@ func IsLinkTo(path, source string) bool {
 	dstAbs, err := filepath.Abs(target)
 	if err != nil {
 		return false
+	}
+	// Windows 路径大小写不敏感：D:\Foo 与 d:\foo 是同一个目录，
+	// 按字符串比较会把正确链接判成指向别处。
+	if runtime.GOOS == "windows" {
+		return strings.EqualFold(filepath.Clean(srcAbs), filepath.Clean(dstAbs))
 	}
 	return filepath.Clean(srcAbs) == filepath.Clean(dstAbs)
 }

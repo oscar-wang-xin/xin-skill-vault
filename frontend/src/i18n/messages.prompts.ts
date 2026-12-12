@@ -138,6 +138,7 @@ export const promptsMessages = {
   "prompts.deleted_prompt": { zh: "已删除提示词：{title}", en: "Deleted prompt: {title}" },
   "prompts.version_deleted": { zh: "已删除版本 {tag}", en: "Deleted version {tag}" },
   "prompts.copied": { zh: "已复制：{title}（{tag}）", en: "Copied: {title} ({tag})" },
+  "prompts.copy_failed": { zh: "复制失败，剪贴板不可用", en: "Copy failed: clipboard unavailable" },
   "prompts.rename_category_message": { zh: "修改「{name}」的名称", en: "Rename {name}" },
   "prompts.renamed": { zh: "已重命名为「{name}」", en: "Renamed to {name}" },
   "prompts.category_created": { zh: "已创建分类「{name}」", en: "Created category {name}" },

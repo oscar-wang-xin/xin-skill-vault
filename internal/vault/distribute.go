@@ -81,6 +81,17 @@ func (s *Service) Distribute(req ipc.DistributeRequest) (ipc.DistributeResult, e
 	if linkMode != "symlink" {
 		linkMode = "junction"
 	}
+	// 目标必须是绝对路径：相对路径会按进程工作目录解析，
+	// 往安装目录里写出一批没人能找到的副本。
+	// ~ 与 %APPDATA% 这类写法先展开，与扫描用的是同一套规则。
+	for i := range req.Targets {
+		trimmed := strings.TrimSpace(req.Targets[i].Path)
+		expanded := s.paths.ExpandPath(trimmed)
+		if expanded == "" || !filepath.IsAbs(expanded) {
+			return result, ipc.NewError(ipc.CodeInvalidArg, "分发目标必须是绝对路径："+req.Targets[i].Path)
+		}
+		req.Targets[i].Path = filepath.Clean(expanded)
+	}
 
 outer:
 	for _, skillID := range req.SkillIDs {

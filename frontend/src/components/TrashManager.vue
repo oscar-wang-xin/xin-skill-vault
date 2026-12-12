@@ -4,6 +4,7 @@ import { computed, ref } from "vue";
 import type { TrashItemDTO } from "@/services/vault";
 import AppIcon from "@/components/AppIcon.vue";
 import { useFocusTrap } from "@/composables/useFocusTrap";
+import { localTime } from "@/lib/time";
 
 const props = defineProps<{
   open: boolean;
@@ -46,7 +47,7 @@ const sizeText = (bytes: number) => {
         <div v-for="item in items" :key="item.name" class="trash-row">
           <div class="trash-main">
             <b>{{ item.displayName || item.slug || item.name }}</b>
-            <span class="mono">{{ item.slug || item.name }} · {{ sizeText(item.sizeBytes) }} · {{ item.modifiedAt.slice(0, 16).replace("T", " ") }}</span>
+            <span class="mono">{{ item.slug || item.name }} · {{ sizeText(item.sizeBytes) }} · {{ localTime(item.modifiedAt) }}</span>
           </div>
           <button v-if="item.isSkill" class="btn sm" type="button" @click="emit('restore', item)">{{ $t("ui.recovery") }}</button>
           <span v-else class="badge outline">{{ $t("ui.non_recoverable_2") }}</span>
