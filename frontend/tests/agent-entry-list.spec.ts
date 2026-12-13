@@ -1,7 +1,13 @@
 import { computed, ref } from "vue";
 import { describe, expect, it } from "vitest";
 
-import { entryAgent, importNeedsUpdate, useAgentEntryList } from "@/lib/agent-entry-list";
+import {
+  entryAgent,
+  entryLinkClass,
+  entryLinkLabel,
+  importNeedsUpdate,
+  useAgentEntryList,
+} from "@/lib/agent-entry-list";
 import type { AgentDirEntry } from "@/services/vault";
 
 const makeEntry = (patch: Partial<AgentDirEntry> & { id: string; name: string }): AgentDirEntry =>
@@ -129,5 +135,19 @@ describe("agent skill import", () => {
 
   it("updates when the vault already holds the same slug", () => {
     expect(importNeedsUpdate("demo", ["demo", "other"])).toBe(true);
+  });
+});
+
+describe("副本状态", () => {
+  it("把与技能库不一致的副本标成版本不一致", () => {
+    const entry = makeEntry({ id: "a", name: "demo", status: "changed", managed: true });
+    expect(entryLinkLabel(entry)).toBe("版本不一致");
+    expect(entryLinkClass(entry)).toBe("warn");
+  });
+
+  it("副本与技能库一致时不给警告", () => {
+    const entry = makeEntry({ id: "b", name: "demo2", status: "copy", managed: true });
+    expect(entryLinkLabel(entry)).not.toBe("版本不一致");
+    expect(entryLinkClass(entry)).toBe("outline");
   });
 });

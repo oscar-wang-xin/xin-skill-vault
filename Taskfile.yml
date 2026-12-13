@@ -19,6 +19,14 @@ includes:
   android: ./build/android/Taskfile.yml
 
 tasks:
+  # 一条命令走完本地发版：版本号、编译、三种产物、校验、提交、tag。
+  # 加 --publish 才会推远端，加 --dry-run 只看步骤。
+  # 用法：wails3 task release VERSION=0.5.7 ["ARGS=--dry-run|--publish"]
+  release:
+    summary: Cuts a release locally (ARGS=--publish to push)
+    cmds:
+      - python dev/tools/release.py {{.VERSION}} {{.ARGS}}
+
   build:
     summary: Builds the application
     cmds:

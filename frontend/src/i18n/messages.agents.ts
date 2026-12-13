@@ -189,6 +189,7 @@ export const agentsMessages = {
   "agents.delete_failed": { zh: "删除失败：{error}", en: "Delete failed: {error}" },
   "agents.scan_errors": { zh: "{count} 个技能目录无法读取", en: "{count} skill directories could not be read" },
   "agents.scan_errors_hint": { zh: "常见原因是 SKILL.md 缺少 frontmatter 或格式有误", en: "Usually a missing or malformed frontmatter in SKILL.md" },
+  "agents.scan_errors_close": { zh: "关闭提示：这批目录不再重复提醒", en: "Dismiss: these folders stay silent" },
   "agents.deleted_preview": { zh: "已从 {agent} 删除 {name}（预览模式）", en: "Deleted {name} from {agent} (preview mode)" },
   "agents.removed_named": { zh: "已从 {agent} 移除 {name}", en: "Removed {name} from {agent}" },
   "agents.no_distribution": { zh: "没有可移除的分发：{name}", en: "No distribution to remove: {name}" },
@@ -250,6 +251,9 @@ export const agentsMessages = {
   "agents.vault_unmanaged": { zh: "未入库", en: "Not in vault" },
   "agents.link_invalid": { zh: "无效链接", en: "Broken link" },
   "agents.link_foreign": { zh: "非技能库链接", en: "External link" },
+  "agents.version_mismatch": { zh: "版本不一致", en: "Version mismatch" },
+  "agents.overwrite_with_vault": { zh: "用技能库的最新版覆盖", en: "Overwrite with the vault version" },
+  "agents.synced_from_vault": { zh: "{name} 已用技能库的最新版覆盖", en: "{name} overwritten with the vault version" },
   "agents.link_linked": { zh: "已链接", en: "Linked" },
   "agents.link_unlinked": { zh: "未连接", en: "Not linked" },
 } as const satisfies Record<string, Message>;

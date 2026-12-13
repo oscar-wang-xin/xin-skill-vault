@@ -1,0 +1,96 @@
+/* 占位与真实布局同宽同边距：左侧 280px、内容区 20px 内边距 */
+.project-boot {
+  --vs-side-w: 280px;
+  flex: 1;
+  min-height: 0;
+  padding: 0 20px 18px;
+}
+
+/* 与 .project-layout 的收窄断点一致，避免加载完成时从上下布局跳成左右分栏 */
+@media (max-width: 900px) {
+  .project-boot {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.grow {
+  flex: 1;
+}
+
+.pick-list {
+  max-height: 300px;
+}
+
+.pick-two .pick-list {
+  max-height: 240px;
+}
+
+.form-row .input.mono {
+  font-family: var(--mono);
+}
+
+/* ── 侧栏项目条目：图标框压到 28px ───────────────────── */
+.pjc-ico-sm {
+  width: 28px;
+  height: 28px;
+}
+
+/* ── 工具条 / 表格里的灰色小字 ───────────────────────── */
+.pj-empty-note {
+  font-size: 10.5px;
+}
+
+/* ── 弹层：正文上间距两档、加宽弹层 ──────────────────── */
+.modal-body-tight {
+  padding-top: 14px;
+}
+
+.modal-body-snug {
+  padding-top: 12px;
+}
+
+.modal-wide {
+  width: 640px;
+}
+
+/* ── 移除确认弹层里的正文与路径 ──────────────────────── */
+.del-copy {
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.del-path {
+  font-size: 10.5px;
+}
+
+/* ── 选择列表：已选计数、版本号/路径、空列表提示 ─────── */
+.pick-count {
+  font-size: 11px;
+}
+
+.pick-meta {
+  font-size: 9.5px;
+  color: var(--text-4);
+}
+
+.pick-empty {
+  padding: 10px;
+  font-size: 11.5px;
+}
+
+/* 空状态的两档留白；按钮的 margin-top 要压过下面这条通用规则 */
+.empty-tall {
+  padding: 70px 20px;
+}
+
+.empty-mid {
+  padding: 50px 20px;
+}
+
+.empty .btn.empty-action {
+  margin-top: 12px;
+}
+
+.empty .btn {
+  margin-top: 10px;
+}

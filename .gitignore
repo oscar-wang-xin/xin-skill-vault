@@ -10,6 +10,8 @@ build/linux/xinskillvault.desktop
 .task/
 .wails/
 .tmp/
+# 探查用的临时脚本，别进仓库（此前两次被 git add -A 带进去）
+dev/tmp-*
 *.exe
 *.dll
 *.so

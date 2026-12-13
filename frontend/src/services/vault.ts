@@ -22,8 +22,15 @@ import type {
   AgentSkillLinkRequest,
   AgentSkillUnlinkRequest,
   AppConfigDTO,
+  CleanupDeleteRequest,
+  CleanupReportDTO,
+  CleanupResultDTO,
   ClearLogsRequest,
   ClearLogsResult,
+  RevealPathRequest,
+  SessionDeleteRequest,
+  SessionSearchResultDTO,
+  SessionsReportDTO,
   LogClientErrorRequest,
   CompareSkillRequest,
   CompareSkillResult,
@@ -129,7 +136,7 @@ export function serviceErrorText(fallback: string): string {
   return failure.detail ? `${failure.message}：${failure.detail}` : failure.message;
 }
 
-export type { AgentDirEntry, MarketDetailDTO, MarketUpdateDTO, AgentSkillRequest, AgentSkillResult, AgentSkillToggleRequest, AgentSkillDeleteRequest, AgentSkillDeleteResult, AgentSkillRepairLinkRequest, AgentSkillLinkRequest, AgentSkillUnlinkRequest, CompareSkillRequest, CompareSkillResult, ExportResult, ExportSkillsRequest, ImportProjectSkillRequest, ProjectSkillDiffDTO, ProjectSkillDiffRequest, PurgeTrashResult, RestoreResult, RestoreSkillVersionRequest, SaveSkillContentRequest, SaveSkillNoteRequest, ScanAgentDirsRequest, ScanAgentDirsResult, ScanError, SkillContent, SkillNote, SkillVersion, TrashItemDTO, TrashStats } from "../../bindings/xinskillvault/internal/ipc/models.js";
+export type { AgentDirEntry, MarketDetailDTO, MarketUpdateDTO, AgentSkillRequest, AgentSkillResult, AgentSkillToggleRequest, AgentSkillDeleteRequest, AgentSkillDeleteResult, AgentSkillRepairLinkRequest, AgentSkillLinkRequest, AgentSkillUnlinkRequest, CleanupInfoDTO, CleanupItemDTO, CleanupReportDTO, CleanupResultDTO, CompareSkillRequest, CompareSkillResult, ExportResult, ExportSkillsRequest, ImportProjectSkillRequest, ProjectSkillDiffDTO, ProjectSkillDiffRequest, PurgeTrashResult, RestoreResult, RestoreSkillVersionRequest, SaveSkillContentRequest, SaveSkillNoteRequest, ScanAgentDirsRequest, ScanAgentDirsResult, ScanError, SessionDTO, SessionHitDTO, SessionPartialDTO, SessionSearchResultDTO, SessionsReportDTO, SessionUnsupportedDTO, SkillContent, SkillNote, SkillVersion, TrashItemDTO, TrashStats } from "../../bindings/xinskillvault/internal/ipc/models.js";
 
 export type { AgentCatalogDTO, AgentDirDTO, DiscoveredAgentDirDTO, AgentDirStateDTO, AgentFinding, AuditDTO, TagColorDTO, SetTagColorRequest, SetSkillEnabledRequest, SetSkillTagsRequest, SetSkillFavoriteRequest, SiteSkillInstallRequest, SkillsShInstallRequest, SkillGroupDTO, SkillGroupRequest, ExportPromptsResult, ImportPromptsResult, StorageUsageDTO } from "../../bindings/xinskillvault/internal/ipc/models.js";
 export type { RecommendFeedDTO, RecommendSkillDTO } from "../../bindings/xinskillvault/internal/ipc/models.js";
@@ -1025,5 +1032,68 @@ export async function getRecommendations(refresh = false): Promise<RecommendFeed
   } catch (error) {
     capture(error);
     return null;
+  }
+}
+
+/* ---------- 会话模块 ---------- */
+
+/** 会话列表：本机所有已支持的 Agent 的会话记录。 */
+export async function listSessions(): Promise<SessionsReportDTO | null> {
+  try {
+    return await VaultService.ListSessions();
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 在全部会话文件里做字面量搜索。 */
+export async function searchSessions(query: string, limit = 200): Promise<SessionSearchResultDTO | null> {
+  try {
+    return await VaultService.SearchSessions({ query, limit });
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 删除会话记录：进系统回收站，不是永久删除。 */
+export async function deleteSessions(paths: string[]): Promise<CleanupResultDTO | null> {
+  try {
+    return await VaultService.DeleteSessions({ paths } satisfies SessionDeleteRequest);
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 清理扫描：返回全部可清理项。 */
+export async function scanCleanup(): Promise<CleanupReportDTO | null> {
+  try {
+    return await VaultService.ScanCleanup();
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 清理：把选中的项移进系统回收站。 */
+export async function runCleanup(paths: string[]): Promise<CleanupResultDTO | null> {
+  try {
+    return await VaultService.RunCleanup({ paths } satisfies CleanupDeleteRequest);
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 在文件管理器中显示一个已扫描到的路径。 */
+export async function revealSessionPath(path: string): Promise<boolean> {
+  try {
+    await VaultService.RevealSessionPath({ path } satisfies RevealPathRequest);
+    return true;
+  } catch (error) {
+    capture(error);
+    return false;
   }
 }

@@ -1,0 +1,277 @@
+/* 顶级页签：与资源页完全一致的胶囊轨道，切换「我的 / 技巧」 */
+.prompt-tabbar {
+  flex: none;
+  padding: 10px 20px 0;
+}
+
+.prompt-tabs {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--panel-3);
+  box-shadow: inset 0 1px 2px rgb(16 18 22 / 5%);
+}
+
+.prompt-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background var(--dur) var(--ease), color var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
+}
+
+.prompt-tab :deep(svg) {
+  opacity: 0.62;
+  flex: none;
+}
+
+.prompt-tab:hover:not(.active) {
+  color: var(--text-2);
+  background: color-mix(in oklab, var(--panel) 58%, transparent);
+}
+
+.prompt-tab.active {
+  color: var(--text);
+  border-color: var(--border-soft);
+  background: linear-gradient(180deg, color-mix(in oklab, var(--panel) 88%, #fff), var(--panel));
+  box-shadow:
+    0 2px 5px -3px rgb(16 18 22 / 35%),
+    inset 0 1px 0 rgb(255 255 255 / 95%);
+}
+
+.prompt-tab.active :deep(svg) {
+  opacity: 1;
+  color: var(--accent);
+}
+
+/* .input-wrap 里的搜索图标：AppIcon 外面还有一层 span，需重新定位 */
+.input-wrap > .ico {
+  position: absolute;
+  left: 9px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+.empty {
+  padding: 40px 20px;
+}
+
+/* 卡片：标签行与时间；标签行要换行且贴紧上一行 */
+.pc-tags {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.pc-time {
+  font-size: 10px;
+}
+
+/* 工具条：搜索框、结果计数、排序下拉 */
+.prompt-search {
+  width: 240px;
+}
+
+.prompt-count {
+  font-size: 10.5px;
+}
+
+.prompt-sort {
+  width: 110px;
+  height: 28px;
+}
+
+/* 编辑器版本条上的时间戳 */
+.pd-stamp {
+  font-size: 9.5px;
+}
+
+/* 空状态：网格里横向铺满 / 版本历史里更紧凑 */
+.empty-span {
+  grid-column: 1/-1;
+}
+
+/* 分类侧栏的占位：与 .pcat-item 同高，加载完成后不跳动 */
+.pcat-boot {
+  padding: 2px 4px;
+}
+
+.pcat-boot :deep(.vs-row) {
+  padding: 8px 6px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.empty.empty-tight {
+  padding: 24px;
+}
+
+.empty-action {
+  margin-top: 10px;
+}
+
+.pd-cat-picker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.pd-cat-picker select {
+  flex: 1;
+  min-width: 0;
+}
+
+.pd-cat-picker .icon-btn {
+  flex: none;
+}
+
+/* 编辑 / 预览切换与 Markdown 预览 */
+.pd-content-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.md-view-switch {
+  display: flex;
+  align-items: center;
+  gap: 1px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+}
+
+.md-view-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 4px;
+  color: var(--text-3);
+  font-size: 10px;
+}
+
+.md-view-switch button:hover {
+  color: var(--text);
+  background: var(--panel-2);
+}
+
+.md-view-switch button.active {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.pd-preview {
+  flex: 1;
+  min-height: 240px;
+  overflow: auto;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--panel);
+}
+
+.pd-preview-body {
+  color: var(--text);
+  font-size: 12.5px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.pd-preview-body :deep(h1),
+.pd-preview-body :deep(h2),
+.pd-preview-body :deep(h3) {
+  margin: 16px 0 8px;
+  color: var(--text);
+  line-height: 1.35;
+}
+
+.pd-preview-body :deep(h1) { font-size: 18px; }
+.pd-preview-body :deep(h2) { font-size: 15px; }
+.pd-preview-body :deep(h3) { font-size: 13px; }
+.pd-preview-body :deep(h1:first-child),
+.pd-preview-body :deep(h2:first-child),
+.pd-preview-body :deep(h3:first-child) { margin-top: 0; }
+
+.pd-preview-body :deep(p) { margin: 0 0 10px; }
+.pd-preview-body :deep(ul),
+.pd-preview-body :deep(ol) { margin: 0 0 10px; padding-left: 20px; }
+.pd-preview-body :deep(li) { margin: 3px 0; }
+.pd-preview-body :deep(blockquote) {
+  margin: 0 0 10px;
+  padding: 4px 10px;
+  border-left: 2px solid var(--border-strong);
+  color: var(--text-2);
+}
+
+.pd-preview-body :deep(a) {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.pd-preview-body :deep(code) {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--panel-3);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.pd-preview-body :deep(pre) {
+  margin: 0 0 10px;
+  overflow: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--panel-2);
+}
+
+.pd-preview-body :deep(pre code) {
+  padding: 0;
+  background: transparent;
+  font-size: 11px;
+  line-height: 1.65;
+}
+
+.pd-preview-body :deep(table) {
+  width: 100%;
+  margin: 0 0 10px;
+  border-collapse: collapse;
+  font-size: 11.5px;
+}
+
+.pd-preview-body :deep(th),
+.pd-preview-body :deep(td) {
+  padding: 5px 7px;
+  border: 1px solid var(--border);
+  text-align: left;
+}
+
+.pd-preview-body :deep(th) { background: var(--panel-2); }
+
+.pd-preview-body :deep(hr) {
+  margin: 14px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.pd-preview-empty {
+  padding: 16px 2px;
+  color: var(--text-4);
+  font-size: 11.5px;
+}

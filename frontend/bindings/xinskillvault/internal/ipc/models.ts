@@ -286,6 +286,79 @@ export interface BackfillUpstreamResult {
 }
 
 /**
+ * CleanupDeleteRequest 是一批待移入回收站的路径。
+ */
+export interface CleanupDeleteRequest {
+    "paths": string[] | null;
+}
+
+/**
+ * CleanupFailureDTO 记录一个没能移动的路径。
+ */
+export interface CleanupFailureDTO {
+    "path": string;
+    "err": string;
+}
+
+/**
+ * CleanupInfoDTO 是「看得到但不能在本模块删除」的对象。
+ * Size 为 0 表示未统计（大目录递归统计会让扫描卡住），前端显示「—」。
+ */
+export interface CleanupInfoDTO {
+    "label": string;
+    "path": string;
+    "size": number;
+    "kind": string;
+    "reason": string;
+}
+
+/**
+ * CleanupItemDTO 是一个可清理项。
+ */
+export interface CleanupItemDTO {
+    "ruleId": string;
+    "label": string;
+    "category": string;
+    "path": string;
+    "version"?: string;
+    "size": number;
+    "files": number;
+    "modified": string;
+
+    /**
+     * Keep 为 true 表示按保留策略留下，删除接口会拒绝。
+     */
+    "keep": boolean;
+    "risk": string;
+    "evidence": string;
+
+    /**
+     * Blocked 是占用该项的进程名；非空时前端禁用勾选，删除接口也会拒绝。
+     */
+    "blocked"?: string;
+}
+
+/**
+ * CleanupReportDTO 是一次清理扫描的结果。
+ */
+export interface CleanupReportDTO {
+    "items": CleanupItemDTO[] | null;
+    "infos": CleanupInfoDTO[] | null;
+    "reclaim": number;
+    "total": number;
+    "missing": string[] | null;
+}
+
+/**
+ * CleanupResultDTO 是移入回收站的结果。文案要写「已移到回收站」，
+ * 不能写「已删除」。
+ */
+export interface CleanupResultDTO {
+    "moved": string[] | null;
+    "failed": CleanupFailureDTO[] | null;
+}
+
+/**
  * ClearLogsRequest 清除应用日志；IncludeErrors 为 true 时同时删除 error.log。
  */
 export interface ClearLogsRequest {
@@ -1197,6 +1270,13 @@ export interface RestoreTrashRequest {
 }
 
 /**
+ * RevealPathRequest 在系统文件管理器中显示一个已扫描到的路径。
+ */
+export interface RevealPathRequest {
+    "path": string;
+}
+
+/**
  * SaveSkillContentRequest 保存 SKILL.md；旧内容会进入 snapshots。
  */
 export interface SaveSkillContentRequest {
@@ -1256,6 +1336,94 @@ export interface ScanTarget {
     "id": string;
     "name": string;
     "path": string;
+}
+
+/**
+ * SessionDTO 是会话列表的一行。
+ */
+export interface SessionDTO {
+    "id": string;
+    "sourceId": string;
+    "source": string;
+
+    /**
+     * Project 来自会话文件里的 cwd，读不到时退回目录名。
+     */
+    "project": string;
+    "title": string;
+    "path": string;
+    "size": number;
+    "updated": string;
+}
+
+/**
+ * SessionDeleteRequest 删除单条会话记录（同样进回收站）。
+ */
+export interface SessionDeleteRequest {
+    "paths": string[] | null;
+}
+
+/**
+ * SessionHitDTO 是命中片段。
+ */
+export interface SessionHitDTO {
+    "sourceId": string;
+    "source": string;
+    "project": string;
+    "path": string;
+    "line": number;
+    "excerpt": string;
+    "updated": string;
+}
+
+/**
+ * SessionPartialDTO 是「能读，但只覆盖一部分」的来源。
+ */
+export interface SessionPartialDTO {
+    "id": string;
+    "label": string;
+    "note": string;
+}
+
+/**
+ * SessionSearchRequest 是全文搜索的入参。Limit 为 0 时后端取 200。
+ */
+export interface SessionSearchRequest {
+    "query": string;
+    "limit": number;
+}
+
+/**
+ * SessionSearchResultDTO 汇总一次搜索。
+ */
+export interface SessionSearchResultDTO {
+    "hits": SessionHitDTO[] | null;
+    "files": number;
+    "scanned": number;
+    "truncated": boolean;
+    "tookMs": number;
+}
+
+/**
+ * SessionUnsupportedDTO 是「知道存在但读不了」的来源。
+ */
+export interface SessionUnsupportedDTO {
+    "id": string;
+    "label": string;
+    "reason": string;
+}
+
+/**
+ * SessionsReportDTO 是一次扫描的结果。
+ * Missing 是本机没装的来源；Unsupported 是有本地数据但本模块读不了的；
+ * Partial 是能读但列不全的。
+ */
+export interface SessionsReportDTO {
+    "sessions": SessionDTO[] | null;
+    "missing": string[] | null;
+    "unsupported": SessionUnsupportedDTO[] | null;
+    "partial": SessionPartialDTO[] | null;
+    "totalSize": number;
 }
 
 /**

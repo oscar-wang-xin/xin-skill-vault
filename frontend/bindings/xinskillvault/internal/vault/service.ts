@@ -187,6 +187,13 @@ export function DeletePromptVersion(req: ipc$0.DeletePromptVersionRequest): $Can
 }
 
 /**
+ * DeleteSessions 把选中的会话文件移入系统回收站。
+ */
+export function DeleteSessions(req: ipc$0.SessionDeleteRequest): $CancellablePromise<ipc$0.CleanupResultDTO> {
+    return $Call.ByID(71605661, req);
+}
+
+/**
  * DeleteSkill 从技能库删除任意技能；技能库副本进入回收站，分发关系一并解除。
  */
 export function DeleteSkill(skillID: string): $CancellablePromise<ipc$0.UninstallResult> {
@@ -507,6 +514,13 @@ export function ListPrompts(): $CancellablePromise<ipc$0.PromptDTO[] | null> {
 }
 
 /**
+ * ListSessions 扫描本机所有已支持的会话来源。
+ */
+export function ListSessions(): $CancellablePromise<ipc$0.SessionsReportDTO> {
+    return $Call.ByID(261907426);
+}
+
+/**
  * ListSkillGroups 返回全部组合及其技能/Agent 关系。
  */
 export function ListSkillGroups(): $CancellablePromise<ipc$0.SkillGroupDTO[] | null> {
@@ -708,6 +722,22 @@ export function RestoreTrash(req: ipc$0.RestoreTrashRequest): $CancellablePromis
 }
 
 /**
+ * RevealSessionPath 在文件管理器中显示一个会话文件或清理目录。
+ * 只接受落在会话来源或清理规则根之下的路径。
+ */
+export function RevealSessionPath(req: ipc$0.RevealPathRequest): $CancellablePromise<void> {
+    return $Call.ByID(3285828489, req);
+}
+
+/**
+ * RunCleanup 把选中的清理项移入系统回收站。清理包已经校验过路径
+ * 归属与保留策略，这里只负责转发。
+ */
+export function RunCleanup(req: ipc$0.CleanupDeleteRequest): $CancellablePromise<ipc$0.CleanupResultDTO> {
+    return $Call.ByID(1577622328, req);
+}
+
+/**
  * RunUpdate 运行已下载的安装包；只接受应用更新目录内的 exe/msi。
  */
 export function RunUpdate(path: string): $CancellablePromise<void> {
@@ -751,11 +781,25 @@ export function ScanAgentDirs(req: ipc$0.ScanAgentDirsRequest): $CancellableProm
 }
 
 /**
+ * ScanCleanup 扫描全部清理规则。
+ */
+export function ScanCleanup(): $CancellablePromise<ipc$0.CleanupReportDTO> {
+    return $Call.ByID(3469729194);
+}
+
+/**
  * ScanSkills 扫描技能根目录并把结果写入索引。
  * 只读取技能目录，不会创建、删除或改写其中的文件。
  */
 export function ScanSkills(): $CancellablePromise<ipc$0.ScanResult> {
     return $Call.ByID(2877616384);
+}
+
+/**
+ * SearchSessions 在全部会话文件里做字面量搜索。
+ */
+export function SearchSessions(req: ipc$0.SessionSearchRequest): $CancellablePromise<ipc$0.SessionSearchResultDTO> {
+    return $Call.ByID(3302295890, req);
 }
 
 /**

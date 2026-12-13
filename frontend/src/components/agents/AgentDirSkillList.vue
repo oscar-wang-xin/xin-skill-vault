@@ -31,6 +31,7 @@ const emit = defineEmits<{
   toggle: [entry: AgentDirEntry];
   link: [entry: AgentDirEntry];
   unlink: [entry: AgentDirEntry];
+  syncEntry: [entry: AgentDirEntry];
   importEntry: [entry: AgentDirEntry];
   remove: [entry: AgentDirEntry];
 }>();
@@ -93,6 +94,17 @@ const emit = defineEmits<{
             :data-tip="entryDisabled(entry) ? $t('agents.enable_hint') : $t('agents.disable_hint')"
             @click="emit('toggle', entry)"
           ><span></span></button>
+          <button
+            v-if="entry.status === 'changed'"
+            class="icon-btn sm"
+            type="button"
+            :data-tip="$t('agents.overwrite_with_vault')"
+            :aria-label="$t('agents.overwrite_with_vault')"
+            :disabled="isBusy(entry.id)"
+            @click="emit('syncEntry', entry)"
+          >
+            <AppIcon name="refresh" :size="12" />
+          </button>
           <button
             v-if="!entry.linked && entry.status !== 'invalid'"
             class="icon-btn sm"
@@ -175,6 +187,17 @@ const emit = defineEmits<{
               :data-tip="entryDisabled(entry) ? $t('agents.enable_hint') : $t('agents.disable_hint')"
               @click="emit('toggle', entry)"
             ><span></span></button>
+            <button
+              v-if="entry.status === 'changed'"
+              class="icon-btn sm"
+              type="button"
+              :data-tip="$t('agents.overwrite_with_vault')"
+              :aria-label="$t('agents.overwrite_with_vault')"
+              :disabled="isBusy(entry.id)"
+              @click="emit('syncEntry', entry)"
+            >
+              <AppIcon name="refresh" :size="12" />
+            </button>
             <button
               v-if="!entry.linked && entry.status !== 'invalid'"
               class="icon-btn sm"

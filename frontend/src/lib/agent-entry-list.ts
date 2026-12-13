@@ -38,12 +38,15 @@ export const entryVaultClass = (entry: AgentDirEntry) => (entry.managed ? "succe
 export const entryLinkLabel = (entry: AgentDirEntry) => {
   if (entry.status === "invalid") return t("agents.link_invalid");
   if (entry.status === "foreign-link") return t("agents.link_foreign");
+  // 副本与技能库对不上：Agent 里那份还是旧内容。
+  if (entry.status === "changed") return t("agents.version_mismatch");
   return entry.linked ? t("agents.link_linked") : t("agents.link_unlinked");
 };
 
 export const entryLinkClass = (entry: AgentDirEntry) => {
   if (entry.status === "invalid") return "danger";
   if (entry.status === "foreign-link") return "warn";
+  if (entry.status === "changed") return "warn";
   return entry.linked ? "success" : "outline";
 };
 

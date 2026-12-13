@@ -54,6 +54,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
         </div>
 
         <div class="confirm-message">{{ confirmState.message }}</div>
+        <div v-if="confirmState.details?.length" class="confirm-details">
+          <div v-for="(line, i) in confirmState.details" :key="i" class="confirm-detail" :title="line">
+            {{ line }}
+          </div>
+        </div>
 
         <div class="modal-foot confirm-foot">
           <button class="btn" type="button" @click="cancel">{{ confirmState.cancelText }}</button>
@@ -130,6 +135,32 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   line-height: 1.7;
   color: var(--text-2);
   white-space: pre-line;
+}
+
+/* 明细：要删哪些对象、合计多少，避免只凭一句话就点确定。 */
+.confirm-details {
+  margin: 6px 16px 10px 59px;
+  padding: 7px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel-2);
+  max-height: 128px;
+  overflow: auto;
+}
+
+.confirm-detail {
+  font-size: 11.5px;
+  line-height: 1.65;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.confirm-detail + .confirm-detail {
+  border-top: 1px solid var(--border-soft);
+  padding-top: 3px;
+  margin-top: 3px;
 }
 
 .confirm-foot {

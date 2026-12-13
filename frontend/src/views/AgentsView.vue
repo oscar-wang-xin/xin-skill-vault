@@ -192,7 +192,6 @@ const {
   vault,
 });
 
-
 const isChecked = (id: string) => checked.value.includes(id);
 const selectedCount = computed(() => skills.value.filter((s) => isChecked(s.id)).length);
 
@@ -445,6 +444,24 @@ const importSkill = (s: Skill) => requestImport([s]);
 
 const importDirectoryEntry = (entry: AgentDirEntry) =>
   requestImport([{ slug: entry.slug, name: entry.name }]);
+
+// 副本与技能库对不上时，用技能库的最新内容覆盖 Agent 目录里的副本。
+// 走的是现有分发链路：overwrite 会先把旧副本移进回收站，再写新的。
+const syncDirectoryEntry = async (entry: AgentDirEntry) => {
+  const skill = vault.skills.find((s) => s.slug === entry.slug);
+  if (!skill) {
+    ui.toast(t("agents.unable_to_write_to_the_agent_directory"), "warn");
+    return;
+  }
+  const result = await vault.distributeToAgents([skill.id], [entry.agentId], "copy", true);
+  const errors = result?.errors ?? [];
+  if (!result || errors.length) {
+    ui.toast(t("agents.unable_to_write_to_the_agent_directory"), "warn");
+    return;
+  }
+  ui.toast(t("agents.synced_from_vault", { name: entry.name }), "ok");
+  await vault.scanAgentDirs(true);
+};
 
 const removeSkill = async (s: Skill) => {
   const result = await vault.removeFromAgent([s.id], current.value.id);
@@ -762,6 +779,41 @@ const scanErrorPaths = computed(() => {
   const names = list.slice(0, 2).map((item) => item.path.split(/[\\/]/).filter(Boolean).pop() || item.path);
   return list.length > names.length ? `${names.join("、")} 等` : names.join("、");
 });
+
+/**
+ * 同一批读不了的目录只提醒一次：把路径排好拼成签名，关掉时记下来。
+ * 修好之后错误清空、或者又冒出新的目录，签名就会变，提示会重新出现。
+ */
+const SCAN_ERRORS_DISMISSED_KEY = "xsv2-scan-errors-dismissed";
+
+const scanErrorSignature = computed(() =>
+  vault.agentScanErrors.map((item) => item.path).sort().join("\n"),
+);
+
+const dismissedScanErrors = ref(readDismissedScanErrors());
+
+function readDismissedScanErrors(): string {
+  try {
+    return localStorage.getItem(SCAN_ERRORS_DISMISSED_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+const showScanErrors = computed(
+  () => scanErrorSignature.value !== "" && scanErrorSignature.value !== dismissedScanErrors.value,
+);
+
+const dismissScanErrors = () => {
+  const signature = scanErrorSignature.value;
+  if (!signature) return;
+  dismissedScanErrors.value = signature;
+  try {
+    localStorage.setItem(SCAN_ERRORS_DISMISSED_KEY, signature);
+  } catch {
+    // 存不进去只影响下次启动，不阻断本次关闭
+  }
+};
 /** 扫描发现、可一键添加的目录；为空时不弹窗。 */
 const discovered = ref<DiscoveredAgentDirDTO[]>([]);
 const scanHost = async () => {
@@ -1015,13 +1067,22 @@ onBeforeUnmount(() => {
         ></div>
 
         <section id="agent-skill-layer" ref="agentMainEl" class="agent-main">
-          <div v-if="vault.agentScanErrors.length" class="ag-scan-warn" role="status">
+          <div v-if="showScanErrors" class="ag-scan-warn" role="status">
             <AppIcon name="alert" :size="14" />
             <span class="ag-scan-warn-text">
               {{ $t("agents.scan_errors", { count: vault.agentScanErrors.length }) }}
               <span class="ag-scan-warn-hint">{{ $t("agents.scan_errors_hint") }}</span>
             </span>
             <span class="ag-scan-warn-paths">{{ scanErrorPaths }}</span>
+            <button
+              class="ag-scan-warn-close"
+              type="button"
+              :aria-label="$t('agents.scan_errors_close')"
+              :data-tip="$t('agents.scan_errors_close')"
+              @click="dismissScanErrors"
+            >
+              <AppIcon name="x" :size="13" />
+            </button>
           </div>
 
           <AgentHead
@@ -1088,6 +1149,7 @@ onBeforeUnmount(() => {
               @link="linkAgentEntry"
               @unlink="openUnlink"
               @import-entry="importDirectoryEntry"
+              @sync-entry="syncDirectoryEntry"
               @remove="deleteAgentEntry"
             />
           </section>
@@ -1338,430 +1400,4 @@ onBeforeUnmount(() => {
   </div>
 </template>
 
-<style scoped>
-.grow {
-  flex: 1;
-}
-
-.pick-list {
-  max-height: 320px;
-}
-
-.form-row .input.mono {
-  font-family: var(--mono);
-}
-
-/* ── 弹层：正文上间距两档、加宽弹层 ──────────────────── */
-.modal-body-tight {
-  padding-top: 14px;
-}
-
-.modal-body-snug {
-  padding-top: 12px;
-}
-
-.modal-mid {
-  width: 560px;
-}
-
-/* ── 批量删除进度弹窗 ───────────────────────────────── */
-.delete-progress-overlay {
-  align-items: center;
-  padding: 24px;
-}
-
-.delete-progress-modal {
-  width: min(420px, 100%);
-  padding: 20px;
-  cursor: default;
-}
-
-.delete-progress-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 11px;
-}
-
-.delete-progress-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  flex: none;
-  border-radius: 10px;
-  background: var(--danger-soft);
-  color: var(--danger);
-}
-
-.delete-progress-head h3 {
-  margin: 1px 0 3px;
-  font-size: 14px;
-}
-
-.delete-progress-head p {
-  margin: 0;
-  color: var(--text-3);
-  font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.delete-progress-track {
-  height: 7px;
-  margin-top: 18px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--panel-2);
-  box-shadow: inset 0 1px 2px rgba(16, 18, 22, 0.08);
-}
-
-.delete-progress-fill {
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--accent), var(--accent-hover));
-  transition: width 160ms ease;
-}
-
-.delete-progress-meta {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 8px;
-  color: var(--text-4);
-  font-family: var(--mono);
-  font-size: 9.5px;
-}
-
-/* ── 添加技能弹层里的选择列表 ────────────────────────── */
-.pick-hint {
-  font-weight: 400;
-}
-
-.pick-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-bottom: 5px;
-}
-
-.pick-head label {
-  margin-bottom: 0;
-}
-
-.pick-all {
-  flex: none;
-  height: 22px;
-  padding: 0 7px;
-  gap: 5px;
-  font-size: 10.5px;
-}
-
-.pick-all .checkbox {
-  pointer-events: none;
-}
-
-.pick-row.slim.skill-pick-row {
-  align-items: flex-start;
-  min-height: 48px;
-  padding: 7px 6px;
-  white-space: normal;
-  overflow: visible;
-}
-
-.skill-pick-row .skill-ico {
-  width: 22px;
-  height: 22px;
-  margin-top: 1px;
-}
-
-.skill-pick-row input {
-  margin-top: 3px;
-}
-
-.skill-pick-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.skill-pick-title {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  min-width: 0;
-}
-
-.skill-pick-title .pr-name {
-  min-width: 0;
-}
-
-.skill-pick-version {
-  flex: none;
-  font-size: 9.5px;
-  color: var(--text-4);
-}
-
-.skill-pick-desc {
-  overflow: hidden;
-  color: var(--text-3);
-  font-size: 10px;
-  line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.add-mode-bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: none;
-  padding: 9px 16px;
-  border-top: 1px solid var(--border);
-  background: var(--panel-2);
-  white-space: nowrap;
-}
-
-.add-mode-label {
-  flex: none;
-  font-size: 11px;
-  font-weight: 550;
-  color: var(--text-2);
-}
-
-.add-mode-seg {
-  flex: none;
-}
-
-.add-mode-hint {
-  min-width: 0;
-  overflow: hidden;
-  font-size: 10px;
-  color: var(--text-4);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pick-meta {
-  font-size: 9.5px;
-  color: var(--text-4);
-}
-
-.pick-empty {
-  padding: 10px;
-  font-size: 11.5px;
-}
-
-.pick-count {
-  font-size: 11px;
-}
-
-/* 空状态留白；按钮 margin-top 要压过下面这条通用规则 */
-.empty-tall {
-  padding: 60px 20px;
-}
-
-.empty .btn.empty-action {
-  margin-top: 12px;
-}
-
-.empty .btn {
-  margin-top: 10px;
-}
-
-.import-mode-list { display: flex; flex-direction: column; gap: 8px; }
-.import-mode-option {
-  display: flex; align-items: flex-start; gap: 9px; padding: 11px;
-  border: 1px solid var(--border); border-radius: var(--radius);
-  cursor: pointer; background: var(--panel);
-}
-.import-mode-option.active { border-color: var(--accent); background: var(--accent-soft); }
-.import-mode-option input { margin-top: 2px; }
-.import-mode-option span { display: flex; flex-direction: column; gap: 3px; }
-.import-mode-option small { font-size: 10.5px; color: var(--text-3); line-height: 1.5; }
-
-.unlink-options { display: flex; flex-direction: column; gap: 8px; }
-.unlink-option {
-  display: flex; align-items: flex-start; gap: 9px; padding: 11px;
-  border: 1px solid var(--border); border-radius: var(--radius);
-  cursor: pointer; background: var(--panel);
-}
-.unlink-option.active { border-color: var(--accent); background: var(--accent-soft); }
-.unlink-option.danger.active { border-color: var(--danger); background: color-mix(in oklab, var(--danger) 8%, var(--panel)); }
-.unlink-option input { margin-top: 2px; }
-.unlink-option span { display: flex; flex-direction: column; gap: 3px; }
-.unlink-option small { font-size: 10.5px; color: var(--text-3); line-height: 1.5; }
-
-/* 扫描到但尚未进入技能库关系的目录条目 */
-.ag-unmanaged {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: 0;
-  margin: 0;
-  overflow: hidden;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.ag-unmanaged-head {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--border);
-  background: var(--panel-2);
-}
-.ag-unmanaged-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.ag-unmanaged-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.ag-unmanaged-cols {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: grid;
-  grid-template-columns: 18px 26px minmax(260px, 1fr) auto auto;
-  align-items: center;
-  gap: 10px;
-  min-width: 870px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--border-soft);
-  color: var(--text-4);
-  font-size: 9.5px;
-  background: var(--panel);
-}
-.ag-unmanaged-head b { font-size: 12px; }
-.ag-unmanaged-head span { margin-left: 8px; font-size: 10.5px; color: var(--text-3); }
-/* 窄窗：把次要操作收进更多菜单，Agent 选择改为横向条，技能列表占满剩余高度。 */
-/* 占位与真实布局同宽同边距：侧栏 240px、内容区 20px 内边距 */
-.agent-boot {
-  --vs-side-w: 240px;
-  flex: 1;
-  min-height: 0;
-  padding: 0 20px 18px;
-}
-
-/* 与 .agent-layout 的 780px 断点一致：窄窗变上下布局 */
-@media (max-width: 780px) {
-  .agent-boot {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-    padding: 0 12px 12px;
-  }
-}
-
-@media (max-width: 780px) {
-  .agent-layout {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
-    gap: 10px;
-    padding: 0 12px 12px;
-    overflow: hidden;
-  }
-
-  .agent-side {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 6px;
-    max-height: 70px;
-    padding: 6px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-width: none;
-  }
-
-  .agent-side::-webkit-scrollbar {
-    display: none;
-  }
-
-  .agent-side-label {
-    display: none;
-  }
-
-  .agent-side .ag-item {
-    width: 188px;
-    flex: 0 0 188px;
-    margin-top: 0 !important;
-  }
-
-  .agent-side .ag-item + .ag-item {
-    margin-top: 0;
-  }
-
-  .agent-resizer {
-    display: none;
-  }
-
-  .agent-main {
-    min-width: 0;
-  }
-
-
-  .ag-list {
-    min-height: 0;
-    overscroll-behavior: contain;
-    scrollbar-gutter: stable;
-  }
-}
-
-.ag-scan-warn {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-bottom: 10px;
-  padding: 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--warning) 28%, transparent);
-  border-radius: 10px;
-  background: var(--warning-soft);
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--text-2);
-}
-
-.ag-scan-warn > :deep(svg) {
-  flex: none;
-  margin-top: 2px;
-  color: var(--warning);
-}
-
-.ag-scan-warn-text {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-  min-width: 0;
-}
-
-.ag-scan-warn-hint {
-  color: var(--text-3);
-}
-
-.ag-scan-warn-paths {
-  margin-left: auto;
-  flex: none;
-  max-width: 44%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-family: var(--mono);
-  font-size: 11.5px;
-  color: var(--text-3);
-}
-</style>
+<style scoped src="./AgentsView.css"></style>

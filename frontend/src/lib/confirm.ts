@@ -10,6 +10,8 @@ export interface ConfirmOptions {
   cancelText: string;
   tone: ConfirmTone;
   message: string;
+  /** 明细行：要删除的对象、合计释放的空间等。为空时不渲染。 */
+  details: string[];
 }
 
 export type ConfirmRequest = Partial<Omit<ConfirmOptions, "message">> & {
@@ -36,6 +38,7 @@ export function confirmAction(message: string, options: Partial<Omit<ConfirmOpti
       cancelText: options.cancelText ?? t("dialog.cancel"),
       tone: options.tone ?? "primary",
       message,
+      details: options.details ?? [],
     };
   });
 }

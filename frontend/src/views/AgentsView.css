@@ -1,0 +1,451 @@
+.grow {
+  flex: 1;
+}
+
+.pick-list {
+  max-height: 320px;
+}
+
+.form-row .input.mono {
+  font-family: var(--mono);
+}
+
+/* ── 弹层：正文上间距两档、加宽弹层 ──────────────────── */
+.modal-body-tight {
+  padding-top: 14px;
+}
+
+.modal-body-snug {
+  padding-top: 12px;
+}
+
+.modal-mid {
+  width: 560px;
+}
+
+/* ── 批量删除进度弹窗 ───────────────────────────────── */
+.delete-progress-overlay {
+  align-items: center;
+  padding: 24px;
+}
+
+.delete-progress-modal {
+  width: min(420px, 100%);
+  padding: 20px;
+  cursor: default;
+}
+
+.delete-progress-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.delete-progress-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.delete-progress-head h3 {
+  margin: 1px 0 3px;
+  font-size: 14px;
+}
+
+.delete-progress-head p {
+  margin: 0;
+  color: var(--text-3);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.delete-progress-track {
+  height: 7px;
+  margin-top: 18px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--panel-2);
+  box-shadow: inset 0 1px 2px rgba(16, 18, 22, 0.08);
+}
+
+.delete-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), var(--accent-hover));
+  transition: width 160ms ease;
+}
+
+.delete-progress-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 8px;
+  color: var(--text-4);
+  font-family: var(--mono);
+  font-size: 9.5px;
+}
+
+/* ── 添加技能弹层里的选择列表 ────────────────────────── */
+.pick-hint {
+  font-weight: 400;
+}
+
+.pick-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+
+.pick-head label {
+  margin-bottom: 0;
+}
+
+.pick-all {
+  flex: none;
+  height: 22px;
+  padding: 0 7px;
+  gap: 5px;
+  font-size: 10.5px;
+}
+
+.pick-all .checkbox {
+  pointer-events: none;
+}
+
+.pick-row.slim.skill-pick-row {
+  align-items: flex-start;
+  min-height: 48px;
+  padding: 7px 6px;
+  white-space: normal;
+  overflow: visible;
+}
+
+.skill-pick-row .skill-ico {
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+}
+
+.skill-pick-row input {
+  margin-top: 3px;
+}
+
+.skill-pick-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.skill-pick-title {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+
+.skill-pick-title .pr-name {
+  min-width: 0;
+}
+
+.skill-pick-version {
+  flex: none;
+  font-size: 9.5px;
+  color: var(--text-4);
+}
+
+.skill-pick-desc {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 10px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.add-mode-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  padding: 9px 16px;
+  border-top: 1px solid var(--border);
+  background: var(--panel-2);
+  white-space: nowrap;
+}
+
+.add-mode-label {
+  flex: none;
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--text-2);
+}
+
+.add-mode-seg {
+  flex: none;
+}
+
+.add-mode-hint {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 10px;
+  color: var(--text-4);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pick-meta {
+  font-size: 9.5px;
+  color: var(--text-4);
+}
+
+.pick-empty {
+  padding: 10px;
+  font-size: 11.5px;
+}
+
+.pick-count {
+  font-size: 11px;
+}
+
+/* 空状态留白；按钮 margin-top 要压过下面这条通用规则 */
+.empty-tall {
+  padding: 60px 20px;
+}
+
+.empty .btn.empty-action {
+  margin-top: 12px;
+}
+
+.empty .btn {
+  margin-top: 10px;
+}
+
+.import-mode-list { display: flex; flex-direction: column; gap: 8px; }
+.import-mode-option {
+  display: flex; align-items: flex-start; gap: 9px; padding: 11px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  cursor: pointer; background: var(--panel);
+}
+.import-mode-option.active { border-color: var(--accent); background: var(--accent-soft); }
+.import-mode-option input { margin-top: 2px; }
+.import-mode-option span { display: flex; flex-direction: column; gap: 3px; }
+.import-mode-option small { font-size: 10.5px; color: var(--text-3); line-height: 1.5; }
+
+.unlink-options { display: flex; flex-direction: column; gap: 8px; }
+.unlink-option {
+  display: flex; align-items: flex-start; gap: 9px; padding: 11px;
+  border: 1px solid var(--border); border-radius: var(--radius);
+  cursor: pointer; background: var(--panel);
+}
+.unlink-option.active { border-color: var(--accent); background: var(--accent-soft); }
+.unlink-option.danger.active { border-color: var(--danger); background: color-mix(in oklab, var(--danger) 8%, var(--panel)); }
+.unlink-option input { margin-top: 2px; }
+.unlink-option span { display: flex; flex-direction: column; gap: 3px; }
+.unlink-option small { font-size: 10.5px; color: var(--text-3); line-height: 1.5; }
+
+/* 扫描到但尚未进入技能库关系的目录条目 */
+.ag-unmanaged {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.ag-unmanaged-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel-2);
+}
+.ag-unmanaged-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ag-unmanaged-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ag-unmanaged-cols {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 18px 26px minmax(260px, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 870px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border-soft);
+  color: var(--text-4);
+  font-size: 9.5px;
+  background: var(--panel);
+}
+.ag-unmanaged-head b { font-size: 12px; }
+.ag-unmanaged-head span { margin-left: 8px; font-size: 10.5px; color: var(--text-3); }
+/* 窄窗：把次要操作收进更多菜单，Agent 选择改为横向条，技能列表占满剩余高度。 */
+/* 占位与真实布局同宽同边距：侧栏 240px、内容区 20px 内边距 */
+.agent-boot {
+  --vs-side-w: 240px;
+  flex: 1;
+  min-height: 0;
+  padding: 0 20px 18px;
+}
+
+/* 与 .agent-layout 的 780px 断点一致：窄窗变上下布局 */
+@media (max-width: 780px) {
+  .agent-boot {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 0 12px 12px;
+  }
+}
+
+@media (max-width: 780px) {
+  .agent-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 10px;
+    padding: 0 12px 12px;
+    overflow: hidden;
+  }
+
+  .agent-side {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+    max-height: 70px;
+    padding: 6px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+  }
+
+  .agent-side::-webkit-scrollbar {
+    display: none;
+  }
+
+  .agent-side-label {
+    display: none;
+  }
+
+  .agent-side .ag-item {
+    width: 188px;
+    flex: 0 0 188px;
+    margin-top: 0 !important;
+  }
+
+  .agent-side .ag-item + .ag-item {
+    margin-top: 0;
+  }
+
+  .agent-resizer {
+    display: none;
+  }
+
+  .agent-main {
+    min-width: 0;
+  }
+
+
+  .ag-list {
+    min-height: 0;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+}
+
+.ag-scan-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 10px;
+  padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--warning) 28%, transparent);
+  border-radius: 10px;
+  background: var(--warning-soft);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.ag-scan-warn > :deep(svg) {
+  flex: none;
+  margin-top: 2px;
+  color: var(--warning);
+}
+
+.ag-scan-warn-text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  min-width: 0;
+}
+
+.ag-scan-warn-hint {
+  color: var(--text-3);
+}
+
+.ag-scan-warn-paths {
+  margin-left: auto;
+  flex: none;
+  max-width: 44%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.ag-scan-warn-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: -3px -5px -3px 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: background 120ms, color 120ms;
+}
+
+.ag-scan-warn-close:hover {
+  background: color-mix(in srgb, var(--warning) 18%, transparent);
+  color: var(--text-1);
+}
+
+.ag-scan-warn-close:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}

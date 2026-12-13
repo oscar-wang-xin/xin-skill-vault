@@ -1,0 +1,337 @@
+/* 首屏读取中的占位：与空状态同样居中，避免布局跳动 */
+.lib-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 48px 16px;
+  font-size: 12px;
+  color: var(--text-4);
+}
+
+/* 网址安装按钮：后台安装中和失败状态都在工具栏上可见 */
+.url-install-btn {
+  position: relative;
+}
+.url-error-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--danger);
+}
+
+/* .bulkbar 是绝对定位，需要一个已定位的容器 */
+.view {
+  position: relative;
+}
+
+/* AppIcon 的根是 span.ico，覆盖基础样式里 .input-wrap > svg 的定位规则 */
+.input-wrap > .ico {
+  position: absolute;
+  left: 9px;
+  color: var(--text-3);
+  pointer-events: none;
+}
+
+
+
+/* ── 列表：单元格里的灰色小字与表头对齐方式 ─────────── */
+.grid-note,
+.cell-note {
+  font-size: 10.5px;
+}
+
+.th-time {
+  text-align: right;
+}
+
+/* ── 组合详情弹窗的技能列表 ─────────────────────────── */
+.group-pick-list {
+  max-height: 260px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 5px;
+  display: grid;
+  gap: 2px;
+}
+.group-pick {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 5px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.group-pick:hover { background: var(--panel-2); }
+.group-pick small { margin-left: auto; color: var(--text-4); font-size: 10px; }
+
+
+.load-more { grid-column: 1 / -1; margin: 12px auto 20px; }
+.rows-more { display: flex; margin: 12px auto 20px; }
+
+.th-actions { text-align: right; }
+.danger-hover:hover { color: var(--danger) !important; }
+
+/* ── tab 行：页签在左、仓库信息在右，共用一条底边 ───── */
+.lib-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 8px 20px 0;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 6px;
+  flex: none;
+}
+
+.lib-head .lib-tabs {
+  flex: 1;
+  padding: 0;
+  border-bottom: 0;
+  margin-bottom: 0;
+}
+
+.lib-head .repo-path {
+  margin-bottom: 7px;
+  flex: none;
+}
+
+/* ── 第一行：搜索占左，动作靠右，按钮大一号 ─────────── */
+.lib-row-1 .lib-search {
+  width: 340px;
+}
+
+/* ── 第二行：视图/排序/选择压小，右侧成组 ───────────── */
+.lib-sort {
+  width: 104px;
+  height: 26px;
+  font-size: 11.5px;
+}
+
+.lib-filter-select {
+  display: none;
+  width: 108px;
+  height: 26px;
+  flex: none;
+  font-size: 11.5px;
+}
+
+.lib-right {
+  margin-left: auto;
+}
+
+.lib-right .seg button {
+  width: 26px;
+  height: 26px;
+}
+
+/* 列表/卡片切换：紧挨主分发按钮，图标居中 */
+.lib-view-switch {
+  flex: none;
+  align-items: center;
+}
+.lib-view-switch button {
+  width: 27px;
+  height: 26px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+
+.lib-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: var(--border);
+}
+
+/* ── 窄窗口：工具条收进一个菜单 ─────────────────────── */
+.lib-rows.compact {
+  padding-bottom: 8px;
+}
+
+/* 窄窗保留筛选、排序、全选这一行；空间不足时横向滚动，不换行。 */
+.lib-rows.compact .lib-row-2 {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 2px;
+  scrollbar-width: thin;
+}
+
+.lib-rows.compact .lib-row-2 .lib-filters,
+.lib-rows.compact .lib-row-2 .lib-right {
+  flex: none;
+}
+
+.lib-rows.compact .lib-row-2 .grow {
+  display: none;
+}
+
+/* 紧凑工具栏顶部已经有已选计数，第二行不再重复占宽。 */
+.lib-rows.compact .lib-row-2 .sel-count {
+  display: none;
+}
+
+/* 窄窗把筛选标签折叠成下拉选择，工具栏只保留两行。 */
+@media (max-width: 780px) {
+  .lib-rows.compact .lib-row-2 {
+    overflow: visible;
+    flex-wrap: nowrap;
+  }
+
+  .lib-filter-select {
+    display: block;
+  }
+
+  .lib-rows.compact .lib-row-2 .lib-filters {
+    display: none;
+  }
+
+  .lib-rows.compact .lib-row-2 .lib-right {
+    width: auto;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+}
+
+.lib-compact {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.compact-trigger {
+  gap: 6px;
+  max-width: 60%;
+}
+
+.compact-trigger span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.compact-trigger.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.compact-badge {
+  font-size: 10px;
+  padding: 0 5px;
+  border-radius: 99px;
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+/* 菜单本体：贴着按钮下方，宽度不小于按钮，最宽 320 */
+.lib-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: 320px;
+  max-width: calc(100vw - 40px);
+  padding: 10px;
+  display: grid;
+  gap: 10px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-md);
+}
+
+.lib-pop-group {
+  display: grid;
+  gap: 6px;
+}
+
+.lib-pop-label {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-4);
+}
+
+.lib-tag-filter { gap: 8px; }
+.lib-tag-select { max-width: 160px; }
+
+.lib-pop-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lib-pop .input-wrap {
+  width: 100%;
+}
+
+.lib-pop .lib-filters {
+  flex-wrap: wrap;
+  row-gap: 5px;
+}
+
+/* ── 分档折叠：搜索 / 筛选菜单 / 操作组 ─────────────── */
+.pop-wrap {
+  position: relative;
+  flex: none;
+}
+
+.icon-only {
+  width: 28px;
+  padding: 0;
+  flex: none;
+}
+
+.btn.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.lib-search-sm {
+  width: 190px;
+  flex: none;
+}
+
+.lib-search-wide {
+  flex: 1;
+  min-width: 0;
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* 窄窗里的一行不允许换行 */
+.lib-compact {
+  flex-wrap: nowrap;
+}
+
+/* 窄窗那一行不是 .lib-row，基础样式的 .lib-row .grow 不生效，要单独给 */
+.lib-compact .grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* 弹层宽度收到可视范围内，避免贴边溢出 */
+.lib-pop {
+  max-width: min(320px, calc(100vw - 24px));
+}
+
+.lib-fav-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--text-3);
+}

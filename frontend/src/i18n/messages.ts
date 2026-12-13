@@ -20,6 +20,7 @@ import { overviewMessages } from "./messages.overview";
 import { paletteMessages } from "./messages.palette";
 import { projectsMessages } from "./messages.projects";
 import { promptsMessages } from "./messages.prompts";
+import { sessionsMessages } from "./messages.sessions";
 import { settingsMessages } from "./messages.settings";
 import { uiMessages } from "./messages.ui";
 import type { Message } from "./types";
@@ -39,6 +40,7 @@ export const messages = {
   ...promptsMessages,
   ...overviewMessages,
   ...appMessages,
+  ...sessionsMessages,
   ...settingsMessages,
   ...uiMessages,
 } as const satisfies Record<string, Message>;

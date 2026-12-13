@@ -55,6 +55,12 @@ export const routes: RouteRecordRaw[] = [
     meta: { titleKey: "app.nav_prompts", icon: "sparkles", groupKey: "app.group_workspace", shortcut: "G P" },
   },
   {
+    path: "/sessions",
+    name: "sessions",
+    component: () => import("@/views/SessionsView.vue"),
+    meta: { titleKey: "app.nav_sessions", icon: "sessions", groupKey: "app.group_lab", shortcut: "G C" },
+  },
+  {
     path: "/settings",
     name: "settings",
     component: () => import("@/views/SettingsView.vue"),
