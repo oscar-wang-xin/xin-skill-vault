@@ -32,7 +32,10 @@ wails3 task common:update:build-assets
 ## 2. 更新文档
 
 - 更新 `CHANGELOG.md`。
-- 更新 `docs/releases/<version>.md` 发布说明。
+- 更新 `docs/releases/<version>.md` 发布说明。这份说明**每次都要**包含以下三节，不能因为本版只改代码就省掉：
+  - 「安装」表：每个安装包对应的系统与架构。
+  - 「平台验证」表：Windows 写清在实机上验证了什么；macOS 与 Linux 明写**未在真机验证**。
+  - 一句提示：除 Windows 外的版本未在真机进行全面验证，发现问题欢迎提交 Issue。
 - 更新 README 中的版本和安装包名称。
 - **更新 `docs/help.md`**：改顶部的「适用版本」与「更新于」，并把本版新增/变更的操作写进对应章节。
   改完必须重跑 `node dev/tools/build-help-html.mjs` 重新生成 `docs/help.html`（`--check` 可校验是否同步），否则网页版会停在旧内容。

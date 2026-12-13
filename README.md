@@ -4,13 +4,13 @@
 
 <h1 align="center">Xin Skill Vault</h1>
 
-<p align="center"><strong>本地优先的 Agent Skills 管理器</strong></p>
+<p align="center"><strong>A local-first manager for Agent Skills</strong></p>
 
-<p align="center">把散落在不同 Agent 目录里的技能收进一个仓库，一处更新，按需分发。</p>
+<p align="center">Keep skills from different agents' directories in one vault, update once, and distribute on demand.</p>
 
 <p align="center">
-  <a href="README.md">简体中文</a> ·
-  <a href="README.en.md">English</a>
+  <a href="README.md">English</a> ·
+  <a href="README.zh-CN.md">简体中文</a>
 </p>
 
 <p align="center">
@@ -20,68 +20,68 @@
 </p>
 
 <p align="center">
-  <a href="#安装">下载安装</a> ·
-  <a href="#功能">功能</a> ·
-  <a href="#从源码构建">从源码构建</a> ·
-  <a href="#文档">文档</a>
+  <a href="#install">Download</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#build-from-source">Build from source</a> ·
+  <a href="#docs">Docs</a>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/overview.png" width="100%" alt="Xin Skill Vault 总览界面">
+  <img src="docs/screenshots/overview.png" width="100%" alt="Xin Skill Vault overview">
 </p>
 
-## 为什么用它
+## Why use it
 
-> **技能只存一份，Agent 各取所需。**
+> **One copy of every skill. Every agent gets what it needs.**
 
-- **一个仓库**：技能本体统一存放在 `~/.xin/skills/<slug>/SKILL.md`，不再到处复制。
-- **按需分发**：优先创建链接，不支持链接时复制；覆盖前先备份到回收站。
-- **本地优先**：不需要账号，不上传技能内容，不接入遥测。
-- **可审计**：技能来源、版本、分发关系、更新记录都保存在本地。
-- **市场安装只入库**：从市场安装的技能先进入技能库，是否分发由用户决定。
+- **One vault**: each skill lives at `~/.xin/skills/<slug>/SKILL.md` and is no longer copied between agents.
+- **On-demand distribution**: link first, copy when linking is unavailable, and back up the previous target before overwriting it.
+- **Local-first**: no account, no upload of skill content, and no telemetry.
+- **Auditable**: sources, versions, distribution relationships, and update history stay on the local machine.
+- **Market installs stay in the vault**: a market install enters the vault first; distribution remains an explicit user action.
 
-## 界面
+## Screenshots
 
-| 技能库 | Agent | 资源 |
+| Skill vault | Agents | Resources |
 |:---:|:---:|:---:|
-| ![技能库](docs/screenshots/library.png) | ![Agent](docs/screenshots/agent.png) | ![资源](docs/screenshots/market.png) |
+| ![Skill vault](docs/screenshots/library.png) | ![Agents](docs/screenshots/agent.png) | ![Resources](docs/screenshots/market.png) |
 
-截图来自本机实际运行，界面数据仅作示例。
+Screenshots come from the running desktop app; the data shown is illustrative.
 
-## 功能
+## Features
 
-| 模块 | 能做什么 |
+| Area | What it does |
 |:---|:---|
-| **技能库** | 扫描本地技能目录，读取 `SKILL.md`、版本、标签和文件指纹；支持启用、停用、搜索、筛选、排序、标签、组合与批量操作，并带只读健康检查。 |
-| **Agent 分发** | 管理内置与自定义 Agent 目录，区分已链接、复制、未入库、未连接和无效链接；支持导入、修复、启停和删除 Agent 副本；常用分发可存成场景复用。 |
-| **资源** | 分「市场」与「推荐」两个页签。市场内置 `skills.sh`，也支持自定义静态 `index.json`，展示简介、安装量、Stars 和版本，支持搜索、筛选、卡片/列表视图与真实安装；推荐读取远程精选清单。 |
-| **提示词** | 分「我的」与「技巧」两个页签。我的支持层级分类、标签、版本历史、Markdown 预览、正文搜索、导入导出与复制填值（取值可存成预设）；技巧从远程清单读取精选提示词，可复制正文或一键加入「我的」。 |
-| **项目** | 项目可关联 Agent 与技能，支持差异对比、批量同步、备份和回收站。 |
-| **设置** | 占用统计、回收站与日志保留、每日自动备份、模块显示开关、便携模式与使用帮助。 |
+| **Skill vault** | Scans local skill directories and reads `SKILL.md`, versions, tags, and content fingerprints; supports enable/disable, search, filtering, sorting, tags, groups, and batch actions, plus a read-only health check. |
+| **Agent distribution** | Manages built-in and custom agent directories, distinguishes linked, copied, unmanaged, disconnected, and invalid links; supports importing, repairing, enabling/disabling, and removing agent copies; recurring distributions can be saved as scenes. |
+| **Resources** | Two tabs: **Market** and **Recommended**. Market ships with `skills.sh` and supports custom static `index.json` sources, with descriptions, installs, stars, versions, search, filtering, card/list views, and real installs. Recommended reads a remote curated feed. |
+| **Prompts** | Two tabs: **Mine** and **Tips**. Mine supports hierarchical categories, tags, version history, Markdown preview, full-text search, import/export, and {{variables}} fill-in on copy with reusable value presets; Tips reads a remote feed of curated prompts you can copy or add to Mine in one click. |
+| **Projects** | Projects connect agents and skills with diffing, batch sync, backup, and trash. |
+| **Settings** | Storage usage, trash and log retention, daily auto backup, module visibility, portable mode, and the built-in guide. |
 
-### 技能库
+### Skill vault
 
-- 默认按更新时间倒序排列。
-- 已停用技能集中在 `.disabled/`，回收站可恢复或永久清除。
-- 支持查看 SKILL.md、历史版本、备注和来源地址。
-- 组合支持标签、图标和颜色；点击组合卡片可查看技能、打开技能详情、移出成员或多选添加技能。
-- 技能可加星标收藏；「收藏」页签只显示已收藏技能，再次点击星标即可取消。
+- Newest skills appear first by default.
+- Disabled skills move to `.disabled/`; the trash supports restore and permanent removal.
+- Inspect SKILL.md, version history, notes, and source URLs.
+- Groups support tags, icons, and colors. Open a group card to inspect its skills, open a skill drawer, remove members, or add multiple skills from a picker.
+- Star any skill to add it to **Favorites**; click the star again to remove it from the list.
 
-### Agent 分发
+### Agent distribution
 
-- 分发使用链接或复制，删除时只处理 Agent 侧内容，不改技能库源文件。
-- 支持修复失效链接，并保留 Agent 目录的实际状态。
+- Distribute with links or copies. Removing an agent copy never modifies the vault source.
+- Repair invalid links while preserving the actual state of each agent directory.
 
-#### 可自动扫描的 Agent（共 85 个）
+#### Auto-detected agents (85)
 
-下列目录是首次启动和「扫描本机」时检查的内置清单，定义在 `internal/agents/entries.go`。`~` 在 Windows 下展开为 `%USERPROFILE%`；下面两个 Agent 的技能目录由它们自己的配置决定，表中是回退值：
+These are the built-in directories checked on first launch and by **Scan this machine**, defined in `internal/agents/entries.go`. On Windows, `~` expands to `%USERPROFILE%`. Two agents resolve their skill directory from their own config; the table lists the fallback:
 
-- Cherry Studio：改过 userData 时从 `~/.cherrystudio/boot-config.json` 解析；
-- OpenWrite：从 `%APPDATA%/com.openwrite/OpenWrite/` 的偏好读取「统一目录」，技能在其下 `skills/`。
+- Cherry Studio: with a custom userData path, resolved from `~/.cherrystudio/boot-config.json`.
+- OpenWrite: reads the unified directory from `%APPDATA%/com.openwrite/OpenWrite/`; skills live under `skills/` inside it.
 
-可以在「设置 → Agent」中启用、停用或修改路径，也可以添加自定义 Agent。
+Enable, disable, or edit a path in **Settings → Agents**, or add a custom agent.
 
-| Agent | 默认技能目录 |
+| Agent | Default skill directory |
 | --- | --- |
 | Claude Code (`claude-code`) | `~/.claude/skills` |
 | Codex CLI (`codex`) | `~/.codex/skills` |
@@ -99,7 +99,7 @@
 | Goose (`goose`) | `~/.config/goose/skills` |
 | OpenHands (`openhands`) | `~/.openhands/skills` |
 | Qwen Code (`qwen`) | `~/.qwen/skills` |
-| Kimi CLI（月之暗面） (`kimi`) | `~/.kimi/skills` |
+| Kimi CLI (Moonshot AI) (`kimi`) | `~/.kimi/skills` |
 | iFlow CLI (`iflow`) | `~/.iflow/skills` |
 | Crush (`crush`) | `~/.config/crush/skills` |
 | Factory Droid (`droid`) | `~/.factory/skills` |
@@ -126,17 +126,17 @@
 | Magpie (`magpie`) | `~/.config/magpie/library` |
 | T3 Code (`t3code`) | `~/.t3code/skills` |
 | Orca (`orca`) | `~/.orca/skills` |
-| 通义灵码 Lingma (`lingma`) | `~/.lingma/skills` |
-| 文心快码 Comate (`comate`) | `~/.comate/skills` |
-| 讯飞星火 iFlyCode (`iflycode`) | `~/.iflycode/skills` |
-| 华为 CodeArts (`codearts`) | `~/.codearts/skills` |
+| Lingma (`lingma`) | `~/.lingma/skills` |
+| Comate (`comate`) | `~/.comate/skills` |
+| iFlyCode (`iflycode`) | `~/.iflycode/skills` |
+| CodeArts (`codearts`) | `~/.codearts/skills` |
 | Qoder (`qoder`) | `~/.qoder/skills` |
-| 豆包 MarsCode (`marscode`) | `~/.marscode/skills` |
-| 智谱 Z.ai GLM (`zai`) | `~/.zai/skills` |
+| MarsCode (`marscode`) | `~/.marscode/skills` |
+| Z.ai GLM (`zai`) | `~/.zai/skills` |
 | MiniMax Agent (`minimax`) | `~/.minimax/skills` |
-| 阶跃 StepFun (`stepfun`) | `~/.stepfun/skills` |
-| 商汤 SenseNova (`sensenova`) | `~/.sensenova/skills` |
-| 零一万物 Yi (`yi`) | `~/.yi/skills` |
+| StepFun (`stepfun`) | `~/.stepfun/skills` |
+| SenseNova (`sensenova`) | `~/.sensenova/skills` |
+| Yi (`yi`) | `~/.yi/skills` |
 | Grok Build (`grok`) | `~/.grok/skills` |
 | Warp (`warp`) | `~/.warp/skills` |
 | Kilo Code (`kilo`) | `~/.kilocode/skills` |
@@ -155,121 +155,123 @@
 | Wave Terminal (`wave`) | `~/.waveterm/skills` |
 | Zencoder (`zencoder`) | `~/.zencoder/skills` |
 | Qodo (`qodo`) | `~/.qodo/skills` |
-| 百川智能 Baichuan (`baichuan`) | `~/.baichuan/skills` |
-| 面壁 MiniCPM (`minicpm`) | `~/.minicpm/skills` |
-| 腾讯云 AI 代码助手 (`tencent-ai`) | `~/.tencentai/skills` |
+| Baichuan (`baichuan`) | `~/.baichuan/skills` |
+| MiniCPM (`minicpm`) | `~/.minicpm/skills` |
+| Tencent Cloud AI Code Assistant (`tencent-ai`) | `~/.tencentai/skills` |
 | Alma (`alma`) | `~/.config/alma/skills` |
 | WorkBuddy (`workbuddy`) | `~/.workbuddy/skills` |
 | DeepSeek Harness (`dsh`) | `~/.dsh/skills` |
 | CodeBuddy (`codebuddy`) | `~/.codebuddy/skills` |
 | Cherry Studio (`cherry`) | `%APPDATA%/CherryStudio/Data/Skills` |
-| OpenWrite (`openwrite`) | `~/Documents/skills`（实际路径读自 OpenWrite 配置） |
+| OpenWrite (`openwrite`) | `~/Documents/skills` (resolved from OpenWrite config) |
 | WriterX Hermes (`writerx-hermes`) | `%APPDATA%/WriterX Hermes/dsh-home/skills` |
 | Universal (`agents`) | `~/.agents/skills` |
 
 
-### 资源：市场与推荐
+### Resources: market and recommendations
 
-- 安装、更新、卸载全部走真实后端，不提供演示成功状态。
-- 支持 GitHub 仓库、技能目录、`SKILL.md` 或 ZIP 网址安装。
-- 技能库工具栏支持连续网址安装：安装中关闭窗口不会中断，失败会在按钮上保留红点。
-- 后台定时刷新市场列表和详情，默认 30 分钟，可在设置中调整。
-- 「推荐」页签读取远程推荐清单，以卡片展示标题、简介、推荐理由、标签、版本与更新日期；清单缓存在 `~/.xin-skill-vault/recommend.json`，格式见 [推荐清单](docs/recommend.md)。
-- 分类用顶部胶囊页签切换，市场与推荐各自独立成面板；市场工具栏分两行，窄窗时右侧动作自动收成图标。
-- 推荐与技巧的工具栏都支持搜索和排序（按添加日期或名称）；工具栏固定一行，窄窗时依次收起状态信息，排序与刷新最后收成图标。
-- 技能可加星标收藏，收藏条目集中显示在「收藏」筛选下；详情弹窗可写备注，保存后鼠标悬停卡片或列表行即显示备注内容。收藏与备注按条目保存在本地。
-- 已安装的市场技能会比对上游仓库中该技能目录的最后一次提交，不同即标为「可更新」，点击直接替换技能库副本，旧版进入回收站。
-- 安装时若技能库里已有同名但不同源的技能，会弹窗让用户选择「覆盖」或「并存」；并存会以「技能名_来源」命名，两者互不影响。
+- Install, update, and uninstall operations use the real backend; there is no simulated success state.
+- Install from GitHub repositories, skill directories, `SKILL.md` files, or ZIP URLs.
+- The skill vault toolbar supports repeated URL installs. Closing the dialog does not cancel an install, and a failed install leaves a red dot on the button.
+- Background refresh keeps market lists and details current; the default interval is 30 minutes and can be changed in Settings.
+- The **Recommended** tab loads a remote recommendation feed and shows cards with title, summary, reason, tags, version, and update date. The feed is cached at `~/.xin-skill-vault/recommend.json`; see [recommendation feed](docs/recommend.md) for the format.
+- Sections are switched with pill tabs at the top, with market and recommendations each in their own panel. The market toolbar uses two rows, and its right-hand actions collapse into icons on narrow windows.
+- Recommended and Tips both offer search and sorting (by date added or by name). The toolbar stays on one line; on narrow windows it drops the status text first, then collapses sort and refresh into icons.
+- Skills can be starred as favorites and collected under the **Favorites** filter. The detail dialog accepts a note, and hovering a card or list row shows that note. Favorites and notes are stored locally per item.
+- Installed market skills are compared against the last commit that touched that skill's folder upstream. A difference marks the skill as updatable, and updating replaces the vault copy while the previous version moves to the trash.
+- When a skill with the same name but a different origin already exists, the app asks whether to overwrite or keep both. Keeping both stores the new one as `<skill>_<source>` so neither is affected.
 
-### 提示词：我的与技巧
+### Prompts: Mine and Tips
 
-- 顶部页签切换「我的」与「技巧」，两者各自独立，互不干扰。
-- 我的：按分类整理，支持层级分类、标签、多版本回溯与 Markdown 预览；分类栏宽度可拖动，双击复位。工具栏可把当前分类（或全部）导出成文件，也能从导出的目录导入。
-- 搜索覆盖标题、标签与所有版本的正文；正文含 {{变量}} 时，复制前先弹窗填值，留空的变量保留原样。
-- 技巧：从远程清单读取精选提示词，卡片按分类分组，分类页签跟随清单顺序；同一分类只有一个时不显示页签。工具栏支持搜索与排序，规则与资源推荐页一致。
-- 技巧卡片可「复制提示词」到剪贴板，或「加入我的」写成一条正式提示词，目标分类不存在会自动创建。
-- 技巧明细弹窗展示完整正文、说明与预览图；预览图点击可放大，放大层只覆盖弹窗区域。
-- 清单地址由官方构建内置；从源码构建时，在 `~/.xin-skill-vault/config.json` 的 `recommendUrl` / `promptTipsUrl` 填写。每次打开都会询问源站是否更新，内容未变时只产生一次极小的条件请求，文件变化才会重新下载。
+- The top tabs switch between **Mine** and **Tips**; the two stay independent.
+- **Mine**: organised by category, with hierarchical categories, tags, version history, and Markdown preview. The category column is resizable and resets to its default width on double click. The toolbar exports the current category (or everything) to files and imports them back.
+- Search covers titles, tags, and the body of every version. When a body contains {{variables}}, copying asks for values first; variables left empty keep their placeholders.
+- **Tips**: a remote feed of curated prompts grouped by category; category tabs follow the feed order, and a single category hides the tab bar. Its toolbar offers the same search and sorting as Recommended.
+- Each tip can copy its prompt to the clipboard or be added to Mine as a regular prompt; the target category is created when missing.
+- The detail dialog shows the full prompt, description, and preview image; the image enlarges inside the dialog only.
+- Official builds ship with the feed URLs built in. For source builds, set `recommendUrl` / `promptTipsUrl` in `~/.xin-skill-vault/config.json`. Every open asks the source whether the file changed — an unchanged file costs one tiny conditional request, and only real changes are downloaded.
 
-### 更新提示
+### Update notices
 
-技能库首次打开和手动刷新时会检查已启用市场源中的新版本。有更新的技能显示可点击的「有更新」标签，点击即可安装新版本。
+The skill vault checks enabled market sources on first open and on manual refresh. Skills with a newer version show a clickable **Update** badge that installs the new version directly.
 
-应用启动时也会检查自身新版本；发现后右下角出现提示，总览页版本旁显示新版本徽标。Windows 可直接下载并在确认后退出安装，macOS / Linux 会跳转到对应 Release 下载页。
+The app also checks for its own updates on startup. When one is available, a notice appears in the lower-right corner and a new-version badge appears beside the version on Overview. Windows can download, quit, and install after confirmation; macOS and Linux open the matching Release download page.
 
-## 安装
+## Install
 
-每个版本都提供 Windows、macOS 与 Linux 构建。下面的文件名以 `x.x.x` 代表版本号，从 [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases) 下载对应版本：
+Every release ships Windows, macOS, and Linux builds. In the file names below, `x.x.x` stands for the version.
 
-| 平台 | 安装包 | 说明 |
+Download the installer from [Releases](https://github.com/oscar-wang-xin/xin-skill-vault/releases):
+
+| Platform | Package | Notes |
 |:---|:---|:---|
-| Windows x64 | `xinskillvault-x.x.x-setup.exe` | 当前用户安装，无需管理员权限，可自选目录 |
-| Windows x64 | `xinskillvault-x.x.x-windows-amd64-portable.zip` | 免安装，解压即用 |
-| macOS arm64 | `xinskillvault-x.x.x-macos-arm64.zip` | 未签名，首次启动可能需要 `xattr -dr com.apple.quarantine` |
-| macOS x64 | `xinskillvault-x.x.x-macos-amd64.zip` | 未签名 |
-| Linux x64 | `xinskillvault-x.x.x-linux-amd64.deb` / `.tar.gz` | 需要 GTK4 与 WebKitGTK 6.0 |
+| Windows x64 | `xinskillvault-x.x.x-setup.exe` | Per-user installation; no administrator rights, choose your own folder |
+| Windows x64 | `xinskillvault-x.x.x-windows-amd64-portable.zip` | No installation; unzip and run |
+| macOS arm64 | `xinskillvault-x.x.x-macos-arm64.zip` | Unsigned; first launch may need `xattr -dr com.apple.quarantine` |
+| macOS x64 | `xinskillvault-x.x.x-macos-amd64.zip` | Unsigned |
+| Linux x64 | `xinskillvault-x.x.x-linux-amd64.deb` / `.tar.gz` | Requires GTK4 and WebKitGTK 6.0 |
 
-系统要求：Windows 10/11 x64；macOS 12+；Linux 需 GTK4 与 WebKitGTK 6.0。首次启动会创建应用数据目录，但不会创建或改写 `~/.xin/skills` 里已有的技能。
+Requirements: Windows 10/11 x64; macOS 12+; Linux with GTK4 and WebKitGTK 6.0. On first launch the app creates its data directory, but it does not create or modify existing skills under `~/.xin/skills`.
 
-### 便携模式
+### Portable mode
 
-Release 里直接提供了 `xinskillvault-<版本>-windows-amd64-portable.zip`：解压到任意可写目录，双击即用，不用安装。也可以自己给已有安装目录加标记文件，方式如下。
+Each release ships `xinskillvault-<version>-windows-amd64-portable.zip`: unzip it into any writable folder and run the executable — no installation. To convert an existing install instead, add the marker file:
 
-在程序所在目录放一个空文件 `portable.txt`，启动后所有数据都写到同目录的 `data/` 下，不再写家目录：
+Drop an empty `portable.txt` next to the executable. On launch everything is written to a `data/` folder beside it instead of your home directory:
 
 ```text
 XinSkillVault/
 ├─ xinskillvault.exe
-├─ portable.txt        # 空文件，存在即启用
+├─ portable.txt        # empty file; its presence enables portable mode
 └─ data/
-   ├─ skills/          # 技能库
-   ├─ prompts/         # 提示词
+   ├─ skills/          # skill vault
+   ├─ prompts/         # prompts
    ├─ config.json
    ├─ vault.db
    ├─ logs/  cache/  trash/  snapshots/
 ```
 
-把技能目录放进 `data/skills` 即可；整个文件夹拷到别的电脑就能继续用，删掉文件夹等于彻底卸载。设置页的「存储占用」会标出当前处于便携模式。
+Put skills in `data/skills`. Copy the whole folder to another machine and keep working; deleting it uninstalls completely. Settings → Data marks when portable mode is active.
 
-## 快速开始
+## Quick start
 
-1. 打开「设置 → Agent」，确认需要管理的 Agent 目录。
-2. 进入「技能库」，扫描或添加本地技能。
-3. 进入「Agent」，把技能导入或分发到目标 Agent 目录。
-4. 在「资源 → 市场」搜索并安装新技能；安装后回到技能库查看。
-5. 需要迁移或备份时，使用「设置 → 数据与备份」。
+1. Open **Settings → Agents** and confirm the agent directories to manage.
+2. Open **Skill Vault** and scan or add local skills.
+3. Open **Agents** and import or distribute skills to the target agent directories.
+4. Open **Resources → Market** to search for and install new skills; return to the vault to inspect them.
+5. Use **Settings → Data & Backup** for migration or backups.
 
-完整的使用说明见 **[使用帮助](docs/help.md)**（约 12 章：安装、界面、技能库、市场、分发、提示词、设置、备份与常见问题），也可以看 **[HTML 版](docs/help.html)**。软件内「设置 → 关于 → 使用帮助」打开的是同一份内容。
+The full manual is **[docs/help.md](docs/help.md)** (Chinese only) — installation, interface, vault, market, distribution, prompts, settings, backup and FAQ, also available as **[HTML](docs/help.html)**. The in-app copy opens from **Settings → About → User guide**.
 
-界面语言可在「设置 → 通用 → 语言」中切换为简体中文或 English，切换后立即生效。
+The interface supports Simplified Chinese and English. Switch languages in **Settings → General → Language**; the change applies immediately.
 
-「设置 → 数据与备份 → 模块显示」提供两个独立开关：关闭 Skill 推荐、关闭提示词技巧；默认关闭。打开后分别隐藏「资源 → 推荐」和「提示词 → 技巧」。
+**Settings → Data & Backup → Module visibility** has two independent switches: disable Skill recommendations and disable prompt tips. Both are off by default; turning one on hides the corresponding **Resources → Recommended** or **Prompts → Tips** tab.
 
-## 数据目录
+## Data directories
 
-| 路径 | 内容 |
+| Path | Contents |
 |:---|:---|
-| `~/.xin/skills` | 技能本体；停用技能位于 `.disabled/` |
-| `~/.xin/prompts` | 提示词目录，可在设置中修改 |
-| `~/.xin-skill-vault/` | 配置、SQLite 索引、缓存、日志、回收站和快照 |
+| `~/.xin/skills` | Skill content; disabled skills live under `.disabled/` |
+| `~/.xin/prompts` | Prompt directory; configurable in Settings |
+| `~/.xin-skill-vault/` | Configuration, SQLite index, cache, logs, trash, and snapshots |
 
-`~/.xin/skills` 是用户的技能资产。启动和扫描只读；只有用户显式执行导入、更新、分发、停用时才会写入。
+`~/.xin/skills` belongs to the user. Startup and scanning are read-only; writes happen only when the user explicitly imports, updates, distributes, or disables a skill.
 
-## 安全与隐私
+## Security and privacy
 
-- 技能内容不会被自动执行。
-- 市场详情和提示词预览的 HTML 会经过清洗。
-- 外部链接通过系统浏览器打开，不在应用内直接执行。
-- 不收集使用数据，不上传技能内容或本地路径。
+- Skill content is never executed automatically.
+- HTML in market details and prompt previews is sanitized.
+- External links open in the system browser instead of running inside the app.
+- No usage data is collected, and skill content or local paths are never uploaded.
 
-## 从源码构建
+## Build from source
 
-前置：
+Requirements:
 
 - Go 1.26+
-- Node.js 20+（推荐 24）
+- Node.js 20+ (24 recommended)
 - Wails 3 CLI
-- NSIS（仅 Windows 打包）
+- NSIS (Windows packaging only)
 
 ```bash
 git clone https://github.com/oscar-wang-xin/xin-skill-vault.git
@@ -281,23 +283,23 @@ wails3 task build
 wails3 task package
 ```
 
-Windows 打包时如果找不到 `makensis`：
+If `makensis` is not on `PATH` during Windows packaging:
 
 ```bash
 PATH="/c/Program Files (x86)/NSIS:$PATH" wails3 task package
 ```
 
-macOS / Linux 的交叉编译命令见 [开发文档](docs/development.md#跨平台构建)。
+See the [development guide](docs/development.md) for macOS and Linux cross-build commands.
 
-修改 Go 导出给前端的方法后重新生成绑定：
+Regenerate bindings after changing Go methods exported to the frontend:
 
 ```bash
 wails3 generate bindings -ts -i -clean=true
 ```
 
-`frontend/bindings/` 是生成目录，不要手改。
+`frontend/bindings/` is generated; do not edit it by hand.
 
-## 质量门禁
+## Quality gates
 
 ```bash
 # Go
@@ -306,7 +308,7 @@ go test ./internal/...
 go test -race ./internal/vault
 gofmt -l ./internal .
 
-# 前端
+# Frontend
 cd frontend
 npm run typecheck
 npm run lint
@@ -314,48 +316,50 @@ npm test
 npm run build
 ```
 
-## 项目结构
+## Project layout
 
 ```text
-main.go                  Wails 应用入口
+main.go                  Wails application entry point
 internal/
-  appdir/                固定目录解析
+  appdir/                Fixed directory resolution
   config/                config.json
-  db/                    SQLite 打开与迁移
-  fsx/                   文件系统与 ZIP 原语
-  ipc/                   前后端 DTO、错误码与事件
-  market/                市场源解析与详情抓取
-  vault/                 技能库、分发、项目、备份等业务服务
+  db/                    SQLite setup and migrations
+  fsx/                   Filesystem and ZIP primitives
+  ipc/                   Frontend/backend DTOs, error codes, events
+  market/                Market source parsing and detail fetching
+  vault/                 Skill vault, distribution, projects, backup services
 frontend/
-  src/views/             页面
-  src/components/        组件
-  src/stores/            Pinia 状态
-  src/services/          后端适配层
-  bindings/              Wails 生成绑定
-build/                   构建配置与平台资源
-docs/                    架构、开发与发布文档
+  src/views/             Pages
+  src/components/        Components
+  src/stores/            Pinia state
+  src/services/          Backend adapter layer
+  bindings/              Generated Wails bindings
+build/                   Build configuration and platform assets
+docs/                    Architecture, development, and release docs
 ```
 
-## 文档
+## Docs
 
-- [使用帮助](docs/help.md)（[HTML 版](docs/help.html)）← 面向使用者
-- [架构](docs/architecture.md)
-- [开发](docs/development.md)
-- [发布流程](docs/release.md)
-- [静态市场格式](docs/market-index.md)
-- [推荐清单格式](docs/recommend.md)
-- [技巧清单格式](docs/prompt-tips.md)
-- [更新源格式](docs/update-sources.md)
-- [变更记录](CHANGELOG.md)
-- [v0.5.5 发布说明](docs/releases/v0.5.5.md)
-- [历史版本发布说明](docs/releases/v0.2.5.md)
-- [安全策略](SECURITY.md)
+Most project documentation is currently written in Simplified Chinese.
 
-## 参与贡献
+- [User guide](docs/help.md) ([HTML](docs/help.html)) — for end users
+- [Architecture](docs/architecture.md)
+- [Development](docs/development.md)
+- [Release process](docs/release.md)
+- [Static market format](docs/market-index.md)
+- [Recommendation feed format](docs/recommend.md)
+- [Prompt tips feed format](docs/prompt-tips.md)
+- [Update source format](docs/update-sources.md)
+- [Changelog](CHANGELOG.md)
+- [v0.5.5 release notes](docs/releases/v0.5.5.md)
+- [Older release notes](docs/releases/v0.2.5.md)
+- [Security policy](SECURITY.md)
 
-提交前请阅读 [CONTRIBUTING.md](CONTRIBUTING.md)。
+## Contributing
 
-## 许可
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting changes.
+
+## License
 
 [MIT](LICENSE)
 

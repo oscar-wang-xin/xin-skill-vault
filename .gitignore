@@ -41,3 +41,5 @@ secrets.*
 
 # 本机构建时生成的清单地址（官方包专用，绝不入库）
 internal/config/private_feeds.go
+__pycache__/
+*.pyc

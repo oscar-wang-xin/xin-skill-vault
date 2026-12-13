@@ -69,7 +69,7 @@ npm run build
 
 ## 文档
 
-- [README](README.md)
+- [README（中文）](README.zh-CN.md) · [English](README.md)
 - [架构](docs/architecture.md)
 - [开发](docs/development.md)
 - [发布](docs/release.md)
