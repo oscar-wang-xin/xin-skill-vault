@@ -83,8 +83,8 @@ ManifestDPIAware true
 
 ## Chinese Windows gets SimpChinese, everything else falls back to English.
 ## NSIS picks the language from the system locale, so no dialog is shown.
-!insertmacro MUI_LANGUAGE "SimpChinese"
 !insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "SimpChinese"
 
 
 ## The following two statements can be used to sign the installer and the uninstaller. The path to the binaries are provided in %1
