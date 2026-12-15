@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Xin Skill Vault 使用帮助 · v0.5.7</title>
+<title>Xin Skill Vault 使用帮助 · v0.5.8</title>
 <meta name="description" content="Xin Skill Vault 的完整使用说明：安装、技能库、市场、分发、提示词、设置与备份。">
 <style>
   :root {
@@ -230,7 +230,7 @@
       <path d="M5 3h9l5 5v13H5Z"/><path d="M14 3v5h5"/>
     </svg>
     <b>Xin Skill Vault 使用帮助</b>
-    <span class="ver">v0.5.7</span>
+    <span class="ver">v0.5.8</span>
   </div>
   <span class="spacer"></span>
   <label class="search">
@@ -262,7 +262,7 @@
   <main id="doc">
 <h1>Xin Skill Vault 使用帮助</h1>
 <blockquote>
-<p>适用版本 <strong>0.5.7</strong> ｜ 更新于 2026-12-13</p>
+<p>适用版本 <strong>0.5.8</strong> ｜ 更新于 2026-12-15</p>
 <p>这份文档随每个版本更新。软件内「设置 → 关于 → 使用帮助」打开的是同一份内容；
 HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.html</code>），在线版见 <a href="https://app.zhi-wo.com/app/xin-skill-vault-new/help.html">https://app.zhi-wo.com/app/xin-skill-vault-new/help.html</a>。</p>
 </blockquote>
@@ -382,6 +382,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <li>探测本机的 Agent 目录（Claude Code、Codex、Cherry Studio 等）</li>
 </ol>
 <p>首屏的扫描通常 100–300 ms。如果技能很多（几百个、几十 MB），会稍慢，界面有骨架占位。</p>
+<p>技能库为空时，总览页顶部会出现一张「第一次使用」卡，列出三步并给出直达入口。关掉之后不再出现；库里有技能后也不会出现。</p>
 <hr>
 <h2 id="sec-4">3. 界面与快捷键</h2>
 <h3>3.1 布局</h3>
@@ -667,12 +668,13 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <hr>
 <h2 id="sec-10">9. 会话与清理</h2>
 <p>「会话」在侧栏的<strong>实验</strong>分组下，两个页签共用一个模块。</p>
-<h3>会话页签</h3>
+<h3>9.1 会话页签</h3>
 <p>把本机各 AI 工具的对话记录汇总成一张表，用于找回以前聊过什么。</p>
 <ul>
 <li>左栏是来源，右栏是会话：时间、标题、项目路径、大小。</li>
 <li>搜索框输入关键词后回车，直接在会话原文里做字面匹配，不解析格式；命中会给出片段与行号。</li>
 <li>「目录」在文件管理器里定位；没有独立文件的来源（Alma、Cherry Studio、OpenCode、Cursor）标「无独立文件」，只列不搜。</li>
+<li>终端图标复制该会话的继续命令（<code>claude --resume &lt;id&gt;</code>），粘贴到命令行即可接着聊。目前只有 Claude Code 提供：其它来源的会话 id 与命令行参数没有实测，不生成命令。</li>
 <li>删除走系统回收站，确认框会列出具体删哪些、合计多少。</li>
 </ul>
 <p>支持的来源与各自的存储方式：</p>
@@ -731,7 +733,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 </tr>
 </tbody></table>
 <p>读不了的来源列在列表底部：「暂不支持的来源」说明原因，「覆盖不完整的来源」说明为什么条数比应用内少。本模块只读文件，不解析正文以外的内容，也不上传任何数据。</p>
-<h3>清理页签</h3>
+<h3>9.2 清理页签</h3>
 <p>列出 AI 工具留下的中间文件：旧版本安装包、包缓存、日志、临时目录。</p>
 <ul>
 <li>每条规则带「可重建 / 可恢复」的风险等级与一句删除依据，鼠标停在眼睛图标上可看。</li>
@@ -751,26 +753,27 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <hr>
 <h2 id="sec-12">11. 设置</h2>
 <p>设置分六个分区。</p>
-<h3>10.1 通用</h3>
+<h3>11.1 通用</h3>
 <p>语言（中文 / English）、启动行为、日志保留天数。</p>
-<h3>10.2 外观</h3>
+<p>界面语言首次启动时跟随系统：中文系统用中文，其余用英文。手动选过之后以选择为准，不再跟随。</p>
+<h3>11.2 外观</h3>
 <ul>
 <li><strong>主题</strong>：六套配色 + 深色板 <code>night</code></li>
 <li><strong>跟随系统</strong>：打开后随系统深浅色自动切；手动选主题会退出跟随</li>
 <li><strong>弹窗模式</strong>：模态（点外面不关，必须关掉才能操作）/ 点空白关闭</li>
 <li><strong>信息密度</strong>：紧凑 / 舒适</li>
 </ul>
-<h3>10.3 市场源</h3>
+<h3>11.3 市场源</h3>
 <p>市场源列表、自动刷新开关与间隔（默认 30 分钟）、推荐清单地址、提示词技巧清单地址、更新源镜像。</p>
-<h3>10.4 分发策略</h3>
+<h3>11.4 分发策略</h3>
 <ul>
 <li>默认分发方式：链接 / 复制</li>
 <li>导入未入库技能时的默认处理：保留原样 / 替换成链接 / 每次询问</li>
 </ul>
-<h3>10.5 Agent</h3>
+<h3>11.5 Agent</h3>
 <p>Agent 目录清单，可增删改、设默认。系统预置的 Agent 不能删除，只能停用。</p>
 <p>这里有「扫描到的技能目录」探测结果，可以把没识别出来的目录手动加进来。</p>
-<h3>10.6 数据与备份</h3>
+<h3>11.6 数据与备份</h3>
 <table>
 <thead>
 <tr>
@@ -808,11 +811,11 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 </tr>
 </tbody></table>
 <p><strong>日志</strong>：按天分文件，默认保留 3 天，可一键清空。</p>
-<h3>10.7 关于</h3>
+<h3>11.7 关于</h3>
 <p>版本、更新检查、源码地址、使用帮助、赞助。</p>
 <hr>
 <h2 id="sec-13">12. 数据、备份与迁移</h2>
-<h3>11.1 数据都在哪</h3>
+<h3>12.1 数据都在哪</h3>
 <p>普通模式：</p>
 <table>
 <thead>
@@ -843,11 +846,11 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 </tr>
 </tbody></table>
 <p>便携模式：全部在程序旁的 <code>data/</code>（见 2.3）。</p>
-<h3>11.2 备份</h3>
+<h3>12.2 备份</h3>
 <p><strong>手动</strong>：设置 → 数据与备份 → 导出备份，选目录，得到一个 zip。</p>
 <p><strong>自动</strong>：打开「每天首次启动自动备份」，并设好备份目录。</p>
 <p>备份里包含技能库、提示词、配置、备注、标签、项目与组合的元数据。<strong>不含</strong>你原来的 Agent 目录（那是别的软件的位置）。</p>
-<h3>11.3 迁移到新电脑</h3>
+<h3>12.3 迁移到新电脑</h3>
 <ol>
 <li>旧机器导出一份备份</li>
 <li>新机器装好程序，先启动一次让它建好目录</li>
@@ -857,7 +860,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <blockquote>
 <p>恢复会覆盖现有技能库与提示词。如果新机器上已经有用过的数据，先导出一份再恢复。</p>
 </blockquote>
-<h3>11.4 从旧版本升级</h3>
+<h3>12.4 从旧版本升级</h3>
 <p>安装包直接覆盖安装即可，配置与技能库都在原位，不会被清掉。数据库结构会在启动时自动迁移，旧版本数据向下兼容。</p>
 <hr>
 <h2 id="sec-14">13. 常见问题</h2>
@@ -889,7 +892,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 </div>
 
 <footer class="page-foot">
-  <span>与仓库里的 <code>docs/help.md</code> 是同一份内容，更新于 2026-12-13。</span>
+  <span>与仓库里的 <code>docs/help.md</code> 是同一份内容，更新于 2026-12-15。</span>
   <span class="spacer"></span>
   <a href="https://github.com/oscar-wang-xin/xin-skill-vault">GitHub 仓库</a>
   <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases">下载最新版本</a>

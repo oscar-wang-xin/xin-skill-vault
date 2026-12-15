@@ -263,9 +263,9 @@ func (s *Service) writeDiagnostics(dest string) error {
 		"createdAt": time.Now().Format(time.RFC3339),
 		"platform":  runtimeInfo(),
 		"paths": map[string]string{
-			"skills":  s.paths.Skills,
-			"data":    s.paths.AppDir,
-			"prompts": s.paths.ExpandPath(s.promptRoot()),
+			"skills":  s.redactPath(s.paths.Skills),
+			"data":    s.redactPath(s.paths.AppDir),
+			"prompts": s.redactPath(s.paths.ExpandPath(s.promptRoot())),
 		},
 		"counts": s.tableCounts(),
 	}
@@ -309,7 +309,32 @@ func (s *Service) redactedConfigJSON() ([]byte, error) {
 	for i := range cfg.MarketSources {
 		cfg.MarketSources[i].URL = redactURL(cfg.MarketSources[i].URL)
 	}
-	return json.MarshalIndent(cfg, "", "  ")
+	data, err := json.MarshalIndent(cfg, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	// 配置里存的是本机绝对路径，带用户名；诊断包要能发给别人看。
+	return []byte(s.redactText(string(data))), nil
+}
+
+// redactPath 把家目录前缀换成 ~，其余保持不变。
+func (s *Service) redactPath(p string) string {
+	home := s.paths.Home
+	if home == "" || p == "" {
+		return p
+	}
+	if strings.HasPrefix(p, home) {
+		return "~" + strings.TrimPrefix(p, home)
+	}
+	return p
+}
+
+// redactText 把一段文本里出现的家目录全部换成 ~。
+func (s *Service) redactText(text string) string {
+	if s.paths.Home == "" {
+		return text
+	}
+	return strings.ReplaceAll(text, s.paths.Home, "~")
 }
 
 func redactURL(raw string) string {
@@ -358,7 +383,12 @@ func (s *Service) addLogs(zw *zip.Writer) error {
 			break
 		}
 		total += file.size
-		if err := addFileToZip(zw, filepath.Join(logsDir, file.name), "logs/"+file.name); err != nil {
+		// 日志原样拷贝会把家目录带出去，读进来替换后再写。
+		body, err := os.ReadFile(filepath.Join(logsDir, file.name))
+		if err != nil {
+			return err
+		}
+		if err := writeBytesEntry(zw, "logs/"+file.name, []byte(s.redactText(string(body)))); err != nil {
 			return err
 		}
 	}

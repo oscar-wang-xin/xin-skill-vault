@@ -7,6 +7,7 @@ import { useRouter } from "vue-router";
 
 import AppIcon from "@/components/AppIcon.vue";
 import FlowStage from "@/components/FlowStage.vue";
+import OnboardingCard from "@/components/OnboardingCard.vue";
 import ViewSkeleton from "@/components/ViewSkeleton.vue";
 import { APP_META } from "@/lib/app-meta";
 import { loadMarketUpdates, type MarketUpdate } from "@/lib/market-updates";
@@ -123,6 +124,7 @@ const scanAgents = async () => {
 <template>
   <div class="view">
     <div class="ov-scroll">
+    <OnboardingCard />
     <section class="hero">
       <div class="hero-copy">
         <p class="eyebrow-line">LOCAL-FIRST SKILL VAULT</p>

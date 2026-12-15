@@ -1,6 +1,7 @@
 package trash
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -66,6 +67,50 @@ func TestMoveEmptyBatchIsNoop(t *testing.T) {
 	}
 	if !res.OK() || res.Count() != 0 {
 		t.Fatalf("expected an empty result, got %+v", res)
+	}
+}
+
+// 批量里有一条路径已经不存在时，前面合法的那条也不能被移走。
+func TestMoveRejectsWholeBatchWhenOnePathIsMissing(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "keep.txt")
+	if err := os.WriteFile(good, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Move([]string{good, filepath.Join(dir, "missing")}); err == nil {
+		t.Fatal("expected the batch to be rejected")
+	}
+	if _, err := os.Stat(good); err != nil {
+		t.Fatal("a rejected batch must leave every path in place")
+	}
+}
+
+// 批量里混进盘符根时同样整批拒绝。
+func TestMoveRejectsWholeBatchWhenOnePathIsRoot(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "keep.txt")
+	if err := os.WriteFile(good, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.VolumeName(os.TempDir()) + string(filepath.Separator)
+	if _, err := Move([]string{good, root}); err == nil {
+		t.Fatal("expected the batch to be rejected")
+	}
+	if _, err := os.Stat(good); err != nil {
+		t.Fatal("a rejected batch must leave every path in place")
+	}
+}
+
+func TestResultReportsFailures(t *testing.T) {
+	res := Result{
+		Moved:  []string{"/a"},
+		Failed: []Failure{{Path: "/b", Err: errors.New("locked")}},
+	}
+	if res.OK() {
+		t.Fatal("OK must be false when anything failed")
+	}
+	if res.Count() != 1 {
+		t.Fatalf("Count = %d, want 1", res.Count())
 	}
 }
 

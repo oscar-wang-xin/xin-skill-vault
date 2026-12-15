@@ -4,6 +4,9 @@
 import type { Message } from "./types";
 
 export const sessionsMessages = {
+  "sessions.copy_resume": { zh: "复制继续命令", en: "Copy resume command" },
+  "sessions.resume_copied": { zh: "已复制：{cmd}", en: "Copied: {cmd}" },
+  "sessions.copy_failed": { zh: "复制失败，请手动选择", en: "Copy failed, select it manually" },
   "sessions.tab_sessions": { zh: "会话", en: "Sessions" },
   "sessions.tab_cleanup": { zh: "清理", en: "Cleanup" },
 

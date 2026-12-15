@@ -15,6 +15,7 @@ import AgentGlyph from "@/components/AgentGlyph.vue";
 import AppIcon from "@/components/AppIcon.vue";
 import ViewHead from "@/components/ViewHead.vue";
 import { t } from "@/i18n";
+import { copyText } from "@/lib/clipboard";
 import { confirmAction } from "@/lib/confirm";
 import {
   deleteSessions,
@@ -96,6 +97,25 @@ async function loadSessions() {
   partial.value = rep.partial ?? [];
   totalSize.value = rep.totalSize ?? 0;
   selected.value = new Set();
+}
+
+// Claude 的会话文件名就是会话 id，可以直接拼出继续命令。
+// 其它来源的 id 与 CLI 参数没有实测过，不猜。
+function resumeCommand(s: SessionDTO): string {
+  if (s.sourceId !== "claude") return "";
+  const base = s.path.split(/[\\/]/).pop() ?? "";
+  if (!base.endsWith(".jsonl")) return "";
+  return `claude --resume ${base.slice(0, -".jsonl".length)}`;
+}
+
+async function copyResume(s: SessionDTO) {
+  const cmd = resumeCommand(s);
+  if (!cmd) return;
+  const ok = await copyText(cmd);
+  ui.toast(
+    ok ? t("sessions.resume_copied", { cmd }) : t("sessions.copy_failed"),
+    ok ? "ok" : "warn",
+  );
 }
 
 // 切换来源时清空勾选：否则批量删除会把看不见的其他来源会话一起删掉。
@@ -462,6 +482,15 @@ onMounted(loadSessions);
                 <span class="ss-time">{{ fmtDate(s.updated) }}</span>
                 <div class="ss-actions">
                   <template v-if="s.path">
+                    <button
+                      v-if="resumeCommand(s)"
+                      class="icon-btn sm"
+                      type="button"
+                      :data-tip="$t('sessions.copy_resume')"
+                      @click.stop="copyResume(s)"
+                    >
+                      <AppIcon name="terminal" :size="13" />
+                    </button>
                     <button class="icon-btn sm" type="button" :data-tip="$t('sessions.open_dir')" @click.stop="reveal(s.path)">
                       <AppIcon name="folder" :size="13" />
                     </button>

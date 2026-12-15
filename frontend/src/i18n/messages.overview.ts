@@ -5,6 +5,23 @@
 import type { Message } from "./types";
 
 export const overviewMessages = {
+  "onboarding.title": { zh: "第一次使用", en: "Getting started" },
+  "onboarding.dismiss": { zh: "不再显示", en: "Dismiss" },
+  "onboarding.step_library": {
+    zh: "把已有技能放进技能库，或从市场安装；也可以从 Agent 目录导入。",
+    en: "Put your skills into the vault, or install them from the market. Importing from an Agent directory works too.",
+  },
+  "onboarding.step_agents": {
+    zh: "在 Agent 页确认探测到的工具目录，需要时手动添加。",
+    en: "Check the detected tool directories on the Agent page, add more by hand if needed.",
+  },
+  "onboarding.step_scan": {
+    zh: "扫一遍确认技能数与分发关系；之后每次启动都会自动扫。",
+    en: "Run a scan to confirm the counts; later starts scan automatically.",
+  },
+  "onboarding.open_settings": { zh: "去设置", en: "Settings" },
+  "onboarding.open_agents": { zh: "看 Agent", en: "Agents" },
+  "onboarding.open_library": { zh: "去技能库", en: "Open the vault" },
   "overview.stat_library": { zh: "技能库", en: "Skill Vault" },
   "overview.stat_distributed": { zh: "已分发", en: "Distributed" },
   "overview.stat_updatable": { zh: "可更新", en: "Updatable" },
