@@ -138,8 +138,21 @@ func (s *Service) installGitHubURL(req ipc.InstallURLRequest, ref githubSkillRef
 	}
 
 	extractDir := filepath.Join(tmpRoot, "repo")
-	if _, err := fsx.ExtractZipSkipSymlinks(archivePath, extractDir, fsx.DefaultZipLimits); err != nil {
+	// 归档是整个仓库：大仓库轻松过万条目。已知子路径时只解压那一棵子树，
+	// 否则会触发 fsx 的条目上限。
+	limits := fsx.DefaultZipLimits
+	if sub := strings.Trim(ref.Subpath, "/"); sub != "" {
+		limits.Contains = "/" + filepath.ToSlash(sub) + "/"
+	}
+	res, err := fsx.ExtractZipSkipSymlinks(archivePath, extractDir, limits)
+	if err != nil {
 		return ipc.InstallResult{}, ipc.Wrap(ipc.CodeZipUnsafe, "解压 GitHub 仓库失败", err)
+	}
+	if res.Files == 0 && limits.Contains != "" {
+		// 子路径没命中任何条目：退回全量解压，让后面的查找自己报错。
+		if _, fullErr := fsx.ExtractZipSkipSymlinks(archivePath, extractDir, fsx.DefaultZipLimits); fullErr != nil {
+			return ipc.InstallResult{}, ipc.Wrap(ipc.CodeZipUnsafe, "解压 GitHub 仓库失败", fullErr)
+		}
 	}
 	repoRoot := extractDir
 	if entries, err := os.ReadDir(extractDir); err == nil && len(entries) == 1 && entries[0].IsDir() {

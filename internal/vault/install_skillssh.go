@@ -108,8 +108,21 @@ func (s *Service) InstallSkillsSh(req ipc.SkillsShInstallRequest) (ipc.InstallRe
 		return ipc.InstallResult{}, ipc.Wrap(ipc.CodeDownload, "下载 GitHub 归档失败", downloadErr)
 	}
 	extractDir := filepath.Join(tmpRoot, "repo")
-	if _, err := fsx.ExtractZipSkipSymlinks(archivePath, extractDir, fsx.DefaultZipLimits); err != nil {
+	// 归档是整个仓库。按技能目录名过滤，只解压名字对得上的条目：
+	// 大仓库（如带一堆示例与资源）动辄上万条，全解会撞上 fsx 的条目上限。
+	limits := fsx.DefaultZipLimits
+	if id := strings.TrimSpace(skillID); id != "" {
+		limits.Contains = "/" + id + "/"
+	}
+	res, err := fsx.ExtractZipSkipSymlinks(archivePath, extractDir, limits)
+	if err != nil {
 		return ipc.InstallResult{}, ipc.Wrap(ipc.CodeZipUnsafe, "解压 GitHub 归档失败", err)
+	}
+	if res.Files == 0 {
+		// 技能目录名和条目 id 对不上（仓库自带前缀之类）：退回全量解压。
+		if _, fullErr := fsx.ExtractZipSkipSymlinks(archivePath, extractDir, fsx.DefaultZipLimits); fullErr != nil {
+			return ipc.InstallResult{}, ipc.Wrap(ipc.CodeZipUnsafe, "解压 GitHub 归档失败", fullErr)
+		}
 	}
 	skillDir, err := findNamedSkillDir(extractDir, skillID)
 	if err != nil {

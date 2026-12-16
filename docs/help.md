@@ -1,6 +1,6 @@
 # Xin Skill Vault 使用帮助
 
-> 适用版本 **0.5.8** ｜ 更新于 2026-12-15
+> 适用版本 **0.5.9** ｜ 更新于 2026-12-17
 >
 > 这份文档随每个版本更新。软件内「设置 → 关于 → 使用帮助」打开的是同一份内容；
 > HTML 版由 `dev/tools/build-help-html.mjs` 生成（`docs/help.html`），在线版见 <https://app.zhi-wo.com/app/xin-skill-vault-new/help.html>。

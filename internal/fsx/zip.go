@@ -14,6 +14,9 @@ type ZipLimits struct {
 	MaxEntries int
 	MaxTotal   int64
 	MaxFile    int64
+	// Contains 非空时只解压路径里含有该片段（两侧补 /）的条目。
+	// 用于从整个仓库的归档里取一个技能目录：计数与体积都只算被解压的部分。
+	Contains string
 }
 
 // DefaultZipLimits：10k 条目、512 MB 总量、200 MB 单文件。
@@ -51,8 +54,19 @@ func extractZip(archivePath, destDir string, limits ZipLimits, skipSymlinks bool
 	if limits.MaxEntries <= 0 {
 		limits = DefaultZipLimits
 	}
-	if len(reader.File) > limits.MaxEntries {
-		return result, fmt.Errorf("zip has too many entries: %d", len(reader.File))
+	// 先按 Contains 选条目，再套上限：整个仓库可能上万条，
+	// 但真正要装的只有一个技能目录。
+	selected := reader.File
+	if limits.Contains != "" {
+		selected = make([]*zip.File, 0, len(reader.File))
+		for _, f := range reader.File {
+			if strings.Contains("/"+f.Name+"/", limits.Contains) {
+				selected = append(selected, f)
+			}
+		}
+	}
+	if len(selected) > limits.MaxEntries {
+		return result, fmt.Errorf("zip has too many entries: %d", len(selected))
 	}
 
 	root, err := filepath.Abs(destDir)
@@ -63,7 +77,7 @@ func extractZip(archivePath, destDir string, limits ZipLimits, skipSymlinks bool
 		return result, err
 	}
 
-	for _, entry := range reader.File {
+	for _, entry := range selected {
 		name := entry.Name
 		if name == "" || strings.ContainsRune(name, 0) {
 			return result, fmt.Errorf("invalid zip entry name")
