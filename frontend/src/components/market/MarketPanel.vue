@@ -6,17 +6,17 @@ import { t } from "@/i18n";
  * 示例数据来自 lib/sample-data；安装状态由仓库 store 统一维护。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { RouterLink } from "vue-router";
+
 import { beginBatchProgress, finishBatchProgress, updateBatchProgress } from "@/lib/batch-progress";
 import { confirmAction } from "@/lib/confirm";
-import { promptAction } from "@/lib/prompt";
+
 import { choiceAction } from "@/lib/choice";
 
 import type { MarketItem } from "@/lib/types";
 import { checkMarketUpdates, getMarketDetails, lastServiceError, listMarket, serviceErrorText } from "@/services/vault";
 import { setMarketSkillCount } from "@/lib/market-count";
 import { loadMarketSources, marketSources, persistMarketSources } from "@/lib/market-sources";
-import { isSecureRemoteURL } from "@/lib/url";
+import MarketURLInstallDialog from "@/components/market/MarketURLInstallDialog.vue";
 import { marketFavoriteIds, marketNote, setMarketFavorite } from "@/lib/market-favorites";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
@@ -393,12 +393,13 @@ watch(
 let repoSeq = 0;
 let searchTimer: number | undefined;
 let searchSeq = 0;
-let skillsShSearching = false;
+// 响应式：空状态要据此区分「搜索中」和「真的没有」。
+const skillsShSearching = ref(false);
 let searchApplied = false;
 const searchSkillsSh = async (q: string, seq: number) => {
   const sources = marketSources.value.filter((s) => s.enabled && s.kind === "skills.sh");
   if (!sources.length) {
-    if (seq === searchSeq) skillsShSearching = false;
+    if (seq === searchSeq) skillsShSearching.value = false;
     return;
   }
   const names = new Set(sources.map((s) => s.name));
@@ -410,7 +411,7 @@ const searchSkillsSh = async (q: string, seq: number) => {
   if (seq !== searchSeq || query.value.trim() !== q) return;
   const rest = items.value.filter((m) => !names.has(m.source));
   items.value = [...rest, ...results];
-  skillsShSearching = false;
+  skillsShSearching.value = false;
   searchApplied = true;
 };
 
@@ -421,13 +422,13 @@ watch(query, (value) => {
   const seq = searchSeq;
   repoSeq++;
   if (!q) {
-    const needsReset = skillsShSearching || searchApplied;
-    skillsShSearching = false;
+    const needsReset = skillsShSearching.value || searchApplied;
+    skillsShSearching.value = false;
     searchApplied = false;
     if (needsReset) void checkRepos();
     return;
   }
-  skillsShSearching = true;
+  skillsShSearching.value = true;
   searchTimer = window.setTimeout(() => void searchSkillsSh(q, seq), 320);
 });
 
@@ -560,42 +561,9 @@ const checkRepos = async (force = false) => {
 };
 const manageRepos = () => (sourcesOpen.value = true);
 
-/** 从 GitHub 仓库/目录或 ZIP 网址安装单个技能。 */
-type UrlInstallSuccess = { name: string; slug: string };
-const urlInstalling = ref(false);
-const urlInstallSuccess = ref<UrlInstallSuccess | null>(null);
-const installByURL = async () => {
-  if (urlInstalling.value) return;
-  const raw = await promptAction({
-    title: t("market.install_from_url"),
-    message: t("market.supports_github_repository_skill_catalog_skill_md_or_zip_downloa"),
-    label: t("market.skill_url"),
-    placeholder: "https://github.com/owner/repo/tree/main/skills/name",
-    confirmText: t("market.install"),
-    maxLength: 2048,
-  });
-  if (!raw) return;
-  const url = raw.trim();
-  if (!isSecureRemoteURL(url)) {
-    ui.toast(t("market.installation_failed_only_https_urls_are_supported"), "warn");
-    return;
-  }
-  urlInstallSuccess.value = null;
-  urlInstalling.value = true;
-  try {
-    const result = await vault.installMarket({ url, slug: "", name: "", version: "", sourceUrl: url, update: false });
-    if (!result) {
-      ui.toast(t("market.install_failed", { error: serviceErrorText(t("market.unable_to_install_the_url")) }), "warn");
-      return;
-    }
-    const name = result.name || result.slug;
-    const version = result.version ? ` v${result.version}` : "";
-    urlInstallSuccess.value = { name, slug: result.slug };
-    ui.toast(t("market.installed_named", { name, version }), "ok");
-  } finally {
-    urlInstalling.value = false;
-  }
-};
+/** 打开网址安装弹窗；输入、安装与结果都在弹窗里完成。 */
+const urlDialogOpen = ref(false);
+const installByURL = () => (urlDialogOpen.value = true);
 
 const onSourcesChange = async (next: MarketSource[]) => {
   await persistMarketSources(next);
@@ -873,15 +841,6 @@ const uninstallFromDetail = () => {
         </div>
       </div>
 
-      <div v-if="urlInstallSuccess" class="mk-install-ok" role="status">
-        <AppIcon name="check" :size="12" />
-        <span v-if="toolbarTier > 0">{{ $t("market.installation_successful") }}</span>
-        <RouterLink
-          class="mk-install-link"
-          :to="{ path: '/library', query: { q: urlInstallSuccess.slug } }"
-        >{{ toolbarTier > 0 ? $t("market.open_vault_view") : $t("market.view") }}</RouterLink>
-      </div>
-
       <div class="grow"></div>
 
       <button
@@ -901,10 +860,9 @@ const uninstallFromDetail = () => {
         :class="{ 'icon-only': toolbarTier === 0 }"
         :data-tip="$t('market.install_a_skill_from_a_github_repository_skills_directory_or_zip')"
         :aria-label="$t('market.install_from_url')"
-        :disabled="urlInstalling"
         @click="installByURL"
       >
-        <AppIcon name="link" :size="15" /><span v-if="toolbarTier > 0">{{ urlInstalling ? $t("market.installing") : $t("market.install_from_url") }}</span>
+        <AppIcon name="link" :size="15" /><span v-if="toolbarTier > 0">{{ $t("market.install_from_url") }}</span>
       </button>
       <button
         class="btn"
@@ -1047,6 +1005,13 @@ const uninstallFromDetail = () => {
     </div>
 
     <EmptyState
+      v-else-if="!visibleItems.length && skillsShSearching"
+      icon="search"
+      :title="$t('market.searching')"
+      :desc="$t('market.searching_desc')"
+    />
+
+    <EmptyState
       v-else-if="!visibleItems.length"
       icon="search"
       :title="$t('market.there_are_no_skills_that_meet_the_criteria')"
@@ -1137,6 +1102,8 @@ const uninstallFromDetail = () => {
       @close="sourcesOpen = false"
       @change="onSourcesChange"
     />
+
+    <MarketURLInstallDialog v-model:open="urlDialogOpen" />
   </div>
 </template>
 

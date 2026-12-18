@@ -87,6 +87,8 @@ export const marketMessages = {
   "market.the_existing_skill_moves_to_the_trash_first_and_can_be_restored_": { zh: "原技能会先进回收站，可随时还原", en: "The existing skill moves to the trash first and can be restored anytime" },
   "market.the_url_must_start_with_http_s": { zh: "地址要以 http(s):// 开头", en: "The URL must start with http(s)://" },
   "market.there_are_currently_no_skills_that_can_be_updated": { zh: "当前没有可更新的技能", en: "There are currently no skills that can be updated" },
+  "market.searching": { zh: "搜索中…", en: "Searching…" },
+  "market.searching_desc": { zh: "正在向市场来源查询，请稍候。", en: "Asking the market sources, one moment." },
   "market.there_are_no_skills_that_meet_the_criteria": { zh: "没有符合条件的技能", en: "There are no skills that meet the criteria" },
   "market.there_is_no_static_market_source_available_yet_please_add_the_in": { zh: "还没有可用的静态市场源，请先在「市场源」里添加 index.json 地址", en: "There is no static market source available yet, please add the index.json address in \"Market Source\" first" },
   "market.this_recommendation_has_no_download_url": { zh: "这条推荐没有提供下载地址", en: "This recommendation has no download URL" },
