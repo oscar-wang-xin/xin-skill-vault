@@ -59,7 +59,6 @@ export const drawerMessages = {
   "drawer.snapshot_before_saving": { zh: "保存前快照", en: "Snapshot before saving" },
   "drawer.source": { zh: "来源", en: "Source" },
   "drawer.requires": { zh: "依赖技能", en: "Requires" },
-  "drawer.requires_ok": { zh: "已在技能库", en: "In the vault" },
   "drawer.requires_missing": { zh: "不在技能库，需要先安装", en: "Not in the vault — install it first" },
   "drawer.restore_version": { zh: "回滚到该版本", en: "Roll back to this version" },
   "drawer.restore_confirm": {

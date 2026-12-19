@@ -9,6 +9,7 @@ import { useVault } from "@/stores/vault";
 import { getAppConfig, openPath, reportModal, resolveClose, saveAppConfig } from "@/services/vault";
 import { marketSkillCount } from "@/lib/market-count";
 import { buildNavGroups } from "@/lib/nav";
+import { applyNavOrder, navOrder, reorderNav, setNavOrder } from "@/lib/nav-order";
 import { t } from "@/i18n";
 import { setLocale } from "@/lib/i18n";
 import { themeKey } from "@/lib/theme-keys";
@@ -30,6 +31,7 @@ import BatchProgressModal from "@/components/BatchProgressModal.vue";
 import PromptDialog from "@/components/PromptDialog.vue";
 import AppTooltip from "@/components/AppTooltip.vue";
 import UpdateModal from "@/components/UpdateModal.vue";
+import HelpModal from "@/components/HelpModal.vue";
 import UpdateNotice from "@/components/UpdateNotice.vue";
 
 const route = useRoute();
@@ -263,10 +265,45 @@ const counts = computed<Record<string, string>>(() => ({
   prompts: String(vault.promptsCount),
 }));
 
-const navGroups = computed(() => buildNavGroups(routes));
+const rawNavGroups = computed(() => buildNavGroups(routes));
+const navGroups = computed(() => applyNavOrder(rawNavGroups.value, navOrder.value));
+
+// 侧栏菜单：同组内拖拽重排，顺序存 localStorage。
+const draggingNav = ref<{ group: string; path: string } | null>(null);
+
+function onNavDragStart(event: DragEvent, group: string, path: string) {
+  draggingNav.value = { group, path };
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", path);
+  }
+}
+
+function onNavDragOver(event: DragEvent, group: string, path: string) {
+  const d = draggingNav.value;
+  if (!d || d.group !== group || d.path === path) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
+}
+
+function onNavDrop(event: DragEvent, group: string, path: string) {
+  event.preventDefault();
+  const d = draggingNav.value;
+  draggingNav.value = null;
+  if (!d || d.group !== group || d.path === path) return;
+  const target = navGroups.value.find((g) => g.key === group);
+  if (!target) return;
+  const ids = reorderNav(target.items, d.path, path);
+  setNavOrder({ ...navOrder.value, [group]: ids });
+}
+
+function onNavDragEnd() {
+  draggingNav.value = null;
+}
 
 const repoOpen = ref(false);
 const themeOpen = ref(false);
+const helpOpen = ref(false);
 
 const title = computed(() => {
   if (route.path === "/overview") return t("app.nav_overview");
@@ -483,10 +520,15 @@ onBeforeUnmount(() => {
           v-for="item in group.items"
           :key="item.path"
           class="nav-item"
-          :class="{ active: route.path === item.path }"
+          :class="{ active: route.path === item.path, dragging: draggingNav?.path === item.path }"
           type="button"
+          draggable="true"
           :data-tip="item.shortcut ? $t('app.nav_tip', { title: $t(item.titleKey), shortcut: item.shortcut }) : $t(item.titleKey)"
           @click="go(item.path)"
+          @dragstart="onNavDragStart($event, group.key, item.path)"
+          @dragover="onNavDragOver($event, group.key, item.path)"
+          @drop="onNavDrop($event, group.key, item.path)"
+          @dragend="onNavDragEnd"
         >
           <AppIcon :name="item.icon" />
           <span>{{ $t(item.titleKey) }}</span>
@@ -518,7 +560,14 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="sb-version">
-        <span class="sv-app">v{{ APP_META.version }}</span>
+        <button
+          class="sv-app"
+          type="button"
+          :disabled="updates.busy"
+          :data-tip="$t('app.check_update_tip')"
+          :aria-label="$t('app.check_update_tip')"
+          @click="updates.openModal()"
+        >v{{ APP_META.version }}</button>
         <span class="sv-latest">{{ $t("app.local") }}</span>
       </div>
       <div
@@ -572,6 +621,9 @@ onBeforeUnmount(() => {
           <button class="icon-btn" type="button" :data-tip="$t('app.notifications')" @click="ui.toast($t('app.no_notifications'), 'info')" :aria-label="$t('app.notifications')">
             <AppIcon name="bell" :size="15" />
           </button>
+          <button class="icon-btn" type="button" :data-tip="$t('help.title')" @click="helpOpen = true" :aria-label="$t('help.title')">
+            <AppIcon name="help" :size="15" />
+          </button>
         </div>
       </header>
 
@@ -593,6 +645,7 @@ onBeforeUnmount(() => {
     <ToastStack />
     <UpdateNotice />
     <UpdateModal />
+    <HelpModal :open="helpOpen" @close="helpOpen = false" />
     <ConfirmDialog />
     <ChoiceDialog />
     <BatchProgressModal />

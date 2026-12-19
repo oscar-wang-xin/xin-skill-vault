@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Xin Skill Vault 使用帮助 · v0.5.10</title>
+<title>Xin Skill Vault 使用帮助 · v0.5.11</title>
 <meta name="description" content="Xin Skill Vault 的完整使用说明：安装、技能库、市场、分发、提示词、设置与备份。">
 <style>
   :root {
@@ -230,7 +230,7 @@
       <path d="M5 3h9l5 5v13H5Z"/><path d="M14 3v5h5"/>
     </svg>
     <b>Xin Skill Vault 使用帮助</b>
-    <span class="ver">v0.5.10</span>
+    <span class="ver">v0.5.11</span>
   </div>
   <span class="spacer"></span>
   <label class="search">
@@ -262,8 +262,8 @@
   <main id="doc">
 <h1>Xin Skill Vault 使用帮助</h1>
 <blockquote>
-<p>适用版本 <strong>0.5.10</strong> ｜ 更新于 2026-12-18</p>
-<p>这份文档随每个版本更新。软件内「设置 → 关于 → 使用帮助」打开的是同一份内容；
+<p>适用版本 <strong>0.5.11</strong> ｜ 更新于 2026-12-20</p>
+<p>这份文档随每个版本更新。软件内点击右上角的 ? 图标（或「设置 → 关于 → 使用帮助」）打开的是同一份内容；
 HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.html</code>），在线版见 <a href="https://app.zhi-wo.com/app/xin-skill-vault-new/help.html">https://app.zhi-wo.com/app/xin-skill-vault-new/help.html</a>。</p>
 </blockquote>
 <hr>
@@ -404,6 +404,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 └────────┴──────────────────────────────────────┘
 </code></pre>
 <p>侧栏可以拖动右边缘改宽度（60–420 px）。拖到 150 px 以下会折叠成图标列，双击边缘复位。</p>
+<p>菜单项可以在同一分组内拖拽调整顺序，顺序保存在本地；拖乱了可在 <strong>设置 → 外观 → 菜单顺序</strong> 里一键重置。分组之间不能互拖——工作区、实验、系统是三个语义分区。</p>
 <p>技能详情从右侧以抽屉形式滑出，不遮挡左侧导航。</p>
 <h3>3.2 快捷键</h3>
 <table>
@@ -440,6 +441,14 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <tr>
 <td align="left"><code>G</code> 然后 <code>P</code></td>
 <td align="left">去提示词</td>
+</tr>
+<tr>
+<td align="left"><code>G</code> 然后 <code>C</code></td>
+<td align="left">去会话</td>
+</tr>
+<tr>
+<td align="left"><code>G</code> 然后 <code>R</code></td>
+<td align="left">去提示词优化</td>
 </tr>
 <tr>
 <td align="left"><code>G</code> 然后 <code>S</code></td>
@@ -541,7 +550,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <hr>
 <h2 id="sec-6">5. 市场</h2>
 <h3>5.1 市场源</h3>
-<p>默认内置 <a href="https://www.skills.sh/">skills.sh</a>。可以在 <strong>设置 → 市场源</strong> 里增删，支持自定义地址。</p>
+<p>默认内置 <a href="https://www.skills.sh/">skills.sh</a>。在市场页工具栏的 <strong>管理市场</strong> 里增删市场源，支持自定义地址。</p>
 <p>市场清单会缓存到本地，启动时先读缓存，只有点「更新市场」才去拉远程。</p>
 <h3>5.2 浏览与安装</h3>
 <p>市场页签：<strong>全部 / 已安装 / 可更新 / 未安装</strong>。</p>
@@ -554,7 +563,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <p>库里装了市场来的技能，市场页会显示「可更新」。点单个更新，或者点「全部更新」批量处理，都有进度弹窗。</p>
 <p>更新判断依据是来源目录在仓库里的最后一次提交，比整个仓库的推送时间更准（一个仓库多个技能时不会大面积误报）。</p>
 <h3>5.4 推荐清单</h3>
-<p>「推荐」页签读一份公开清单，展示作者挑过的技能。清单地址在 <strong>设置 → 市场源</strong> 里配，留空则不显示。</p>
+<p>「推荐」页签读一份公开清单，展示作者挑过的技能。官方安装包已内置清单地址；从源码构建时，在 <code>config.json</code> 的 <code>recommendUrl</code> 填。</p>
 <hr>
 <h2 id="sec-7">6. Agent 与分发</h2>
 <h3>6.1 Agent 目录</h3>
@@ -662,7 +671,19 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <p><strong>导出</strong>：选目录，导出成 <code>xin-prompts-&lt;时间戳&gt;/&lt;分类&gt;/&lt;id&gt;-vN.md</code>，就是磁盘上的原始 Markdown，frontmatter 与置顶状态都在。</p>
 <p><strong>导入</strong>：选目录，递归读取所有 <code>.md</code>。同 ID 的多个版本会合并成一条，不会拆成好几条。</p>
 <h3>7.5 技巧</h3>
-<p>「技巧」页签读一份公开的提示词技巧清单，卡片式展示，支持搜索、排序、复制、加入我的。清单地址在设置里配。</p>
+<p>「技巧」页签读一份公开的提示词技巧清单，卡片式展示，支持搜索、排序、复制、加入我的。官方安装包已内置清单地址；从源码构建时，在 <code>config.json</code> 的 <code>promptTipsUrl</code> 填。</p>
+<h3>7.6 提示词优化</h3>
+<p>「提示词优化」在侧栏的<strong>实验</strong>分组下（快捷键 <code>G R</code>），给一段提示词做体检和改写。</p>
+<ul>
+<li><strong>体检</strong>：规则分为任务、输入、输出、约束、精度五组，逐条给出问题与修改建议；六维评分 0–100，问题列表占右栏的主要高度。</li>
+<li><strong>改写</strong>：每条问题可单独采纳，也可全部采纳；只按规则改，不改变原意。</li>
+<li><strong>按模板重排</strong>：按「角色 / 任务 / 输入 / 要求 / 输出格式 / 示例 / 补充说明」重排原有句子，不重写。</li>
+<li><strong>可借鉴</strong>：按体检出的问题，从提示词技巧与自己的提示词库里找 1–3 条参考范例；默认折叠成一行，点开才看列表。</li>
+<li><strong>本地小模型</strong>（可选）：在 <strong>设置 → 本地模型</strong> 探测本机的 Ollama、llama.cpp 或 LM Studio；只对单句改写，改完再体检，分数不涨就丢弃。</li>
+<li><strong>保存</strong>：底部的「存为提示词」/「保存新版本」打开弹窗，填标题、分类、标签（或版本说明）后确认入库；正文没变又没写版本说明时不允许另存，避免同内容版本。</li>
+<li><strong>草稿</strong>：切去别的页面再回来，之前的内容和状态（含视图模式、撤销记录）都还在；只有点「清空」才丢弃草稿。</li>
+<li>提示词卡片上的评分徽章来自同一次体检；提示词详情页的「体检优化」会带上当前内容（<code>#/prompt-lab?prompt=&lt;id&gt;</code>）。</li>
+</ul>
 <hr>
 <h2 id="sec-9">8. 项目</h2>
 <p>项目用来把一组技能分发到「某个代码项目的多个 Agent 目录」。</p>
@@ -755,7 +776,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <p><strong>保留天数</strong>可以在 <strong>设置 → 数据与备份</strong> 里设（0 表示永久保留）。超期的会在打开回收站时自动清理。</p>
 <hr>
 <h2 id="sec-12">11. 设置</h2>
-<p>设置分六个分区。</p>
+<p>设置分七个分区：通用、外观、分发策略、Agent、本地模型、数据与备份、关于。</p>
 <h3>11.1 通用</h3>
 <p>语言（中文 / English）、启动行为、日志保留天数。</p>
 <p>界面语言首次启动时跟随系统：中文系统用中文，其余用英文。手动选过之后以选择为准，不再跟随。</p>
@@ -765,17 +786,23 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <li><strong>跟随系统</strong>：打开后随系统深浅色自动切；手动选主题会退出跟随</li>
 <li><strong>弹窗模式</strong>：模态（点外面不关，必须关掉才能操作）/ 点空白关闭</li>
 <li><strong>信息密度</strong>：紧凑 / 舒适</li>
+<li><strong>菜单顺序</strong>：重置左侧菜单的拖拽顺序（恢复默认）</li>
 </ul>
-<h3>11.3 市场源</h3>
-<p>市场源列表、自动刷新开关与间隔（默认 30 分钟）、推荐清单地址、提示词技巧清单地址、更新源镜像。</p>
-<h3>11.4 分发策略</h3>
+<h3>11.3 分发策略</h3>
 <ul>
 <li>默认分发方式：链接 / 复制</li>
 <li>导入未入库技能时的默认处理：保留原样 / 替换成链接 / 每次询问</li>
 </ul>
-<h3>11.5 Agent</h3>
+<h3>11.4 Agent</h3>
 <p>Agent 目录清单，可增删改、设默认。系统预置的 Agent 不能删除，只能停用。</p>
 <p>这里有「扫描到的技能目录」探测结果，可以把没识别出来的目录手动加进来。</p>
+<h3>11.5 本地模型</h3>
+<p>探测本机运行的 Ollama、llama.cpp 或 LM Studio（只连 127.0.0.1），列出可用模型。</p>
+<ul>
+<li>选中的模型供「提示词优化」里的「模型改写」使用；与提示词优化页顶栏的模型下拉是同一份选择。</li>
+<li>「测试」发一句短对话验证能否连通。</li>
+<li>一个都没探到时只显示「未检测到」，不影响提示词优化的规则体检。</li>
+</ul>
 <h3>11.6 数据与备份</h3>
 <table>
 <thead>
@@ -816,6 +843,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <p><strong>日志</strong>：按天分文件，默认保留 3 天，可一键清空。</p>
 <h3>11.7 关于</h3>
 <p>版本、更新检查、源码地址、使用帮助、赞助。</p>
+<p>左下角的版本号也可以点：点一下立即检查更新，有新版就弹出更新窗口，已是最新给一条提示。</p>
 <hr>
 <h2 id="sec-13">12. 数据、备份与迁移</h2>
 <h3>12.1 数据都在哪</h3>
@@ -895,7 +923,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 </div>
 
 <footer class="page-foot">
-  <span>与仓库里的 <code>docs/help.md</code> 是同一份内容，更新于 2026-12-18。</span>
+  <span>与仓库里的 <code>docs/help.md</code> 是同一份内容，更新于 2026-12-20。</span>
   <span class="spacer"></span>
   <a href="https://github.com/oscar-wang-xin/xin-skill-vault">GitHub 仓库</a>
   <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases">下载最新版本</a>

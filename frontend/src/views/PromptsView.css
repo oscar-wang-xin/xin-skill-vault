@@ -66,6 +66,47 @@
   padding: 40px 20px;
 }
 
+/* 卡片头部的体检分数徽章（Prompt Lab 的 Review 结果）；分数档位与优化页的分数框同一套配色 */
+.pc-score {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  padding: 0 6px;
+  border: 1px solid var(--border-soft);
+  border-radius: 99px;
+  background: var(--panel-3);
+  color: var(--text-2);
+  font-size: 10px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex: none;
+}
+
+.pc-score.lv-a {
+  border-color: color-mix(in oklab, var(--success) 34%, var(--border-soft));
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.pc-score.lv-b {
+  border-color: color-mix(in oklab, var(--info) 34%, var(--border-soft));
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.pc-score.lv-c {
+  border-color: color-mix(in oklab, var(--warning) 34%, var(--border-soft));
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.pc-score.lv-d {
+  border-color: color-mix(in oklab, var(--danger) 34%, var(--border-soft));
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
 /* 卡片：标签行与时间；标签行要换行且贴紧上一行 */
 .pc-tags {
   flex-wrap: wrap;

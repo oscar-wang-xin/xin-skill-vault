@@ -304,6 +304,7 @@ svg { display: block; flex: none; }
 .nav-item:hover { background: rgba(0,0,0,.045); color: var(--text); }
 .nav-item:hover svg { color: var(--text-2); }
 .nav-item.active { background: var(--accent-soft-strong); color: var(--text); font-weight: 600; }
+.nav-item.dragging { opacity: 0.45; }
 .nav-item.active svg { color: var(--accent); }
 .nav-item .count {
   margin-left: auto; font-size: 11px; color: var(--text-3); font-variant-numeric: tabular-nums;
@@ -381,7 +382,18 @@ body.resizing { cursor: col-resize; user-select: none; }
   display: flex; align-items: center; gap: 6px;
   padding: 6px 14px 9px; font-size: 10px; color: var(--text-4);
 }
-.sv-app { font-variant-numeric: tabular-nums; }
+.sv-app {
+  font-variant-numeric: tabular-nums;
+  /* 现在是按钮：点一下检查更新。 */
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sv-app:hover { color: var(--foreground); text-decoration: underline; text-underline-offset: 2px; }
+.sv-app:disabled { cursor: default; opacity: 0.6; }
 .sv-latest { margin-left: auto; font-size: 9px; color: var(--text-4); opacity: .8; }
 .meter-bar { height: 4px; border-radius: 99px; background: rgba(0,0,0,.07); overflow: hidden; }
 .meter-bar i { display: block; height: 100%; width: 38%; border-radius: 99px; background: var(--accent); opacity: .75; }

@@ -14,6 +14,7 @@ import SettingsAgents from "@/components/settings/SettingsAgents.vue";
 import SettingsData from "@/components/settings/SettingsData.vue";
 import SettingsAbout from "@/components/settings/SettingsAbout.vue";
 import SettingsGeneral from "@/components/settings/SettingsGeneral.vue";
+import SettingsLocalModel from "@/components/settings/SettingsLocalModel.vue";
 import ViewHead from "@/components/ViewHead.vue";
 import TrashManager from "@/components/TrashManager.vue";
 import { APP_META } from "@/lib/app-meta";
@@ -29,7 +30,7 @@ const ui = useUiStore();
 const vault = useVault();
 const features = useFeatureStore();
 
-type SectionId = "general" | "appearance" | "distribute" | "agents" | "data" | "about";
+type SectionId = "general" | "appearance" | "distribute" | "agents" | "localmodel" | "data" | "about";
 
 /** 设置分区与顺序 */
 const sections: { id: SectionId; key: MessageKey; icon: string }[] = [
@@ -37,6 +38,7 @@ const sections: { id: SectionId; key: MessageKey; icon: string }[] = [
   { id: "appearance", key: "settings.appearance", icon: "palette" },
   { id: "distribute", key: "settings.distribution_strategy", icon: "distribute" },
   { id: "agents", key: "settings.agent", icon: "plug" },
+  { id: "localmodel", key: "settings.local_model", icon: "sparkles" },
   { id: "data", key: "settings.data_and_backup", icon: "database" },
   { id: "about", key: "settings.about", icon: "info" },
 ];
@@ -505,6 +507,8 @@ provide("settingsCtx", {
         <SettingsDistribute v-else-if="active === 'distribute'" />
 
         <SettingsAgents v-else-if="active === 'agents'" />
+
+        <SettingsLocalModel v-else-if="active === 'localmodel'" />
 
         <SettingsData v-else-if="active === 'data'" />
 

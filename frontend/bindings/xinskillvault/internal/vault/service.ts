@@ -34,6 +34,28 @@ export function AdoptAgentSkill(req: ipc$0.AgentSkillRequest): $CancellablePromi
 }
 
 /**
+ * ApplyAllPromptFixes 应用全部安全自动修（不改写作者原话）。
+ */
+export function ApplyAllPromptFixes(text: string): $CancellablePromise<ipc$0.PromptLabRewriteDTO> {
+    return $Call.ByID(2264696729, text);
+}
+
+/**
+ * ApplyPromptFix 采纳某一条 finding：在当前文本上重新体检，找到该 rule 的
+ * 第 occurrence 条并应用它的安全改写；没有可改的内容时原样返回。
+ */
+export function ApplyPromptFix(text: string, rule: string, occurrence: number): $CancellablePromise<ipc$0.PromptLabRewriteDTO> {
+    return $Call.ByID(828912662, text, rule, occurrence);
+}
+
+/**
+ * ApplyPromptTemplate 把没有分节的提示词按模板重排（只搬原句，不改写、不增内容）。
+ */
+export function ApplyPromptTemplate(text: string): $CancellablePromise<ipc$0.PromptLabRewriteDTO> {
+    return $Call.ByID(1872481993, text);
+}
+
+/**
  * BackfillUpstream 为已安装的市场技能补齐上游定位与提交。
  * 
  * 这次检查之前装的技能没有 source_commit，只能靠 source_url 反推。
@@ -507,6 +529,16 @@ export function ListPromptCategories(): $CancellablePromise<ipc$0.PromptCategory
 }
 
 /**
+ * ListPromptScores 给提示词库里的每条提示词打一次分，供列表页显示徽章。
+ * 
+ * 列表每次刷新都会重算，所以按正文 sha1 缓存：正文没改的条目直接取上次结果。
+ * ListPrompts 失败就原样报错——分数是附带的，不能因为算分把提示词列表也弄丢。
+ */
+export function ListPromptScores(): $CancellablePromise<ipc$0.PromptScoreDTO[] | null> {
+    return $Call.ByID(160650838);
+}
+
+/**
  * ListPrompts 以文件为准返回提示词；顺带把变化同步进索引。
  */
 export function ListPrompts(): $CancellablePromise<ipc$0.PromptDTO[] | null> {
@@ -550,6 +582,15 @@ export function ListTagColors(): $CancellablePromise<ipc$0.TagColorDTO[] | null>
 
 export function ListTrashPage(req: ipc$0.TrashListRequest): $CancellablePromise<ipc$0.TrashListResult> {
     return $Call.ByID(2774520732, req);
+}
+
+/**
+ * LocalModelStatus 探测本机的模型运行时（Ollama / llama.cpp / LM Studio）。
+ * 
+ * 永远返回非 nil 的 Providers：界面直接判 available / length，不用处理 null。
+ */
+export function LocalModelStatus(): $CancellablePromise<ipc$0.LocalModelStatusDTO> {
+    return $Call.ByID(2385141353);
 }
 
 /**
@@ -629,6 +670,16 @@ export function PinPromptVersion(req: ipc$0.PinPromptVersionRequest): $Cancellab
  */
 export function Ping(): $CancellablePromise<ipc$0.PingResponse> {
     return $Call.ByID(1687028903);
+}
+
+/**
+ * PolishPromptFinding 让本地模型按一条 finding 改它所在的那一句。
+ * 
+ * 全流程：定位整句 → 调模型 → 清理回复 → 套回原文 → 校验 → 重新体检 → 过闸门。
+ * 闸门不过返回 Accepted=false 的结论（不报错）：那是「模型改得不够好」，不是故障。
+ */
+export function PolishPromptFinding(text: string, rule: string, occurrence: number, providerID: string, model: string): $CancellablePromise<ipc$0.PromptLabPolishDTO> {
+    return $Call.ByID(2626572493, text, rule, occurrence, providerID, model);
 }
 
 /**
@@ -727,6 +778,13 @@ export function RestoreTrash(req: ipc$0.RestoreTrashRequest): $CancellablePromis
  */
 export function RevealSessionPath(req: ipc$0.RevealPathRequest): $CancellablePromise<void> {
     return $Call.ByID(3285828489, req);
+}
+
+/**
+ * ReviewPrompt 体检一段提示词，返回分数、六维、findings 与潜在分数。
+ */
+export function ReviewPrompt(text: string): $CancellablePromise<ipc$0.PromptLabReviewDTO> {
+    return $Call.ByID(1643601225, text);
 }
 
 /**
@@ -878,6 +936,30 @@ export function SetSkillsEnabled(req: ipc$0.SetSkillsEnabledRequest): $Cancellab
  */
 export function SetTagColor(req: ipc$0.SetTagColorRequest): $CancellablePromise<void> {
     return $Call.ByID(3749079414, req);
+}
+
+/**
+ * SuggestPromptTips 从技巧清单缓存 + 我的提示词库里找至多 3 条可借鉴的。
+ * 
+ * 两路语料都只读本地：
+ *   - 技巧清单读 prompt-tips.json 缓存（不存在 / 坏了就跳过这一路，**不发起网络请求**）；
+ *   - 我的提示词库走 ListPrompts（出错也只跳过这一路，不把页面的体检结果一起弄丢）。
+ * 
+ * 检索本身是纯函数（promptlab.Suggest），这里只负责拼语料与转 DTO。
+ * 永远返回非 nil 切片：前端的 v-if 直接判 length，不用再处理 null。
+ */
+export function SuggestPromptTips(text: string, excludePromptID: string): $CancellablePromise<ipc$0.PromptLabSuggestionDTO[] | null> {
+    return $Call.ByID(2990227467, text, excludePromptID);
+}
+
+/**
+ * TestLocalModel 用一条极短的对话验证能不能连上、能不能回话。
+ * 
+ * 返回 trim 后的回复（最多 120 字）；连不上 / 没模型都按 ipc 错误返回，
+ * 让设置页直接用 serviceErrorText 显示。
+ */
+export function TestLocalModel(providerID: string, model: string): $CancellablePromise<string> {
+    return $Call.ByID(1815954131, providerID, model);
 }
 
 /**

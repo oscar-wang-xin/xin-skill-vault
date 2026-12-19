@@ -1,0 +1,767 @@
+/* 提示词优化：左编辑 / 右体检 / 底部动作条。
+   只用 base.css 的 token，不新造颜色；类名前缀统一 pl-。 */
+
+.pl-body {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 55fr 45fr;
+  gap: 12px;
+  padding: 0 20px 8px;
+}
+
+/* ---------- 左：编辑区 ---------- */
+
+.pl-editor {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.pl-editor-head,
+.pl-side-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--border-soft);
+  flex: none;
+}
+
+.pl-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-2);
+  letter-spacing: 0.01em;
+}
+
+.pl-textarea {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  padding: 12px 14px;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+}
+
+.pl-textarea::placeholder {
+  color: var(--text-4);
+}
+
+.pl-result {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 12px 14px;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.pl-diff {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 0;
+  overflow: auto;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.pl-diff-empty,
+.pl-diff-summary {
+  padding: 0 14px 8px;
+  font-size: 11.5px;
+}
+
+.pl-legend {
+  margin-left: 8px;
+  padding: 1px 5px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.pl-legend.add {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.pl-legend.remove {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.pl-legend.modify {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.pl-empty-extra {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: var(--panel-2);
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.pl-empty-extra b {
+  color: var(--text-2);
+  font-weight: 600;
+  margin-right: 4px;
+}
+
+.pl-diff-row {
+  display: flex;
+  gap: 8px;
+  padding: 0 14px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.pl-diff-row.add {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.pl-diff-row.remove {
+  background: var(--danger-soft);
+  color: var(--danger);
+  text-decoration: line-through;
+}
+
+.pl-diff-row.modify {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.pl-diff-sign {
+  flex: none;
+  width: 10px;
+  opacity: 0.7;
+}
+
+.pl-diff-text {
+  min-width: 0;
+}
+
+.pl-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border-soft);
+  flex: none;
+}
+
+.pl-views {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: var(--panel-3);
+}
+
+.pl-view-tab {
+  height: 24px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--text-3);
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background var(--dur) var(--ease),
+    color var(--dur) var(--ease);
+}
+
+.pl-view-tab:hover:not(.active) {
+  color: var(--text-2);
+}
+
+.pl-view-tab.active {
+  color: var(--text);
+  border-color: var(--border-soft);
+  background: var(--panel);
+}
+
+.pl-stat {
+  font-size: 11px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 状态栏末尾的「按模板重排」：不被压缩，紧跟在字数 / token 之后 */
+.pl-template {
+  flex: none;
+  margin-left: 2px;
+}
+
+/* ---------- 右：体检结果 ---------- */
+
+.pl-side {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.pl-score {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px 4px;
+  flex: none;
+}
+
+.pl-score-box {
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 12px;
+  border: 1px solid var(--border-soft);
+  background: var(--panel-2);
+  color: var(--text);
+  flex: none;
+}
+
+.pl-score-box b {
+  font-size: 21px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.pl-score-box.lv-a {
+  border-color: color-mix(in oklab, var(--success) 34%, var(--border-soft));
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.pl-score-box.lv-b {
+  border-color: color-mix(in oklab, var(--info) 34%, var(--border-soft));
+  background: var(--info-soft);
+  color: var(--info);
+}
+
+.pl-score-box.lv-c {
+  border-color: color-mix(in oklab, var(--warning) 34%, var(--border-soft));
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.pl-score-box.lv-d {
+  border-color: color-mix(in oklab, var(--danger) 34%, var(--border-soft));
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.pl-score-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pl-score-meta strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pl-potential {
+  font-size: 11.5px;
+  color: var(--success);
+}
+
+.pl-potential i {
+  margin-left: 3px;
+  font-style: normal;
+  opacity: 0.85;
+}
+
+.pl-dims {
+  /* 两列：6 个维度从 6 行压成 3 行，把高度让给问题列表。 */
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 14px;
+  padding: 2px 12px 8px;
+  flex: none;
+}
+
+.pl-dim {
+  display: grid;
+  grid-template-columns: 76px 1fr auto;
+  align-items: center;
+  gap: 6px;
+}
+
+.pl-dim-name {
+  font-size: 11px;
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pl-dim-bar {
+  display: block;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--panel-3);
+  overflow: hidden;
+}
+
+.pl-dim-bar i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width var(--dur) var(--ease);
+}
+
+.pl-dim-num {
+  font-size: 10.5px;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.pl-disclaimer {
+  padding: 0 12px 6px;
+  font-size: 10.5px;
+  line-height: 1.5;
+  flex: none;
+}
+
+.pl-vars {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 0 12px 8px;
+  flex: none;
+}
+
+.pl-var {
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--accent-soft);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 10.5px;
+}
+
+.pl-findings-head {
+  padding: 6px 12px 4px;
+  border-top: 1px solid var(--border-soft);
+  flex: none;
+}
+
+.pl-findings {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  padding: 0 8px 10px;
+  list-style: none;
+  overflow: auto;
+}
+
+.pl-finding {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 7px 4px;
+  border-radius: 9px;
+  transition: background var(--dur) var(--ease);
+}
+
+.pl-finding:hover {
+  background: var(--panel-2);
+}
+
+.pl-finding-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.pl-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-top: 5px;
+  border-radius: 50%;
+  background: var(--text-4);
+}
+
+.pl-dot.error {
+  background: var(--danger);
+}
+
+.pl-dot.warn {
+  background: var(--warning);
+}
+
+.pl-dot.info {
+  background: var(--info);
+  opacity: 0.75;
+}
+
+.pl-finding-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pl-finding-body b {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pl-finding-body span {
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.pl-quote {
+  align-self: flex-start;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--panel-3);
+  color: var(--text-2);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-clean {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 12px;
+  color: var(--success);
+  font-size: 12px;
+}
+
+.pl-loading {
+  padding: 20px 12px;
+  font-size: 12px;
+}
+
+/* ---------- 可借鉴（L1 语料检索） ---------- */
+
+.pl-suggest {
+  /* 折叠态只占一行（标题 + 条数），把高度让给问题列表；展开后最多占右栏四成，超了自己滚。 */
+  flex: none;
+  max-height: 42%;
+  overflow: auto;
+  border-top: 1px solid var(--border-soft);
+}
+
+.pl-suggest-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pl-suggest-head:hover .pl-label {
+  color: var(--text);
+}
+
+.pl-suggest-caret {
+  flex: none;
+  color: var(--text-3);
+  transition: transform 140ms ease;
+}
+
+.pl-suggest.open .pl-suggest-caret {
+  transform: rotate(180deg);
+}
+
+.pl-suggest.open .pl-suggest-head {
+  padding-bottom: 6px;
+}
+
+.pl-suggest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0 12px 10px;
+  list-style: none;
+}
+
+.pl-suggest-item {
+  padding: 8px 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: var(--panel-2);
+}
+
+.pl-suggest-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pl-badge {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--panel-3);
+  color: var(--text-3);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.pl-badge.library {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.pl-suggest-title {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-suggest-title:hover {
+  color: var(--accent);
+}
+
+.pl-topic {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: var(--panel-3);
+  color: var(--text-3);
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+
+.pl-suggest-summary {
+  margin: 5px 0 0;
+  color: var(--text-3);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.pl-suggest-body {
+  margin: 7px 0 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--panel-3);
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 260px;
+  overflow: auto;
+}
+
+.pl-side .empty {
+  padding: 36px 20px;
+}
+
+/* ---------- 底部动作条 ---------- */
+
+.pl-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 20px 14px;
+  flex: none;
+}
+
+.pl-actions .grow {
+  flex: 1;
+}
+
+/* ---------- 下拉菜单 ---------- */
+
+.pl-menu-wrap {
+  position: relative;
+  flex: none;
+}
+
+.pl-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  z-index: 40;
+  min-width: 190px;
+  max-height: 320px;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 12px 30px -12px rgb(16 18 22 / 35%);
+  overflow: auto;
+}
+
+.pl-menu-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--dur) var(--ease);
+}
+
+.pl-menu-item:hover {
+  background: var(--panel-2);
+}
+
+.pl-menu-item b {
+  font-size: 12px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pl-menu-item span {
+  font-size: 10.5px;
+}
+
+.pl-menu-empty {
+  padding: 10px;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+/* 存为提示词 / 保存新版本：弹窗表单（不再用下拉菜单） */
+.pl-save-modal {
+  width: min(500px, calc(100vw - 40px));
+  margin-top: 0;
+  padding: 24px 26px 20px;
+}
+
+.pl-save-title {
+  margin: 0 0 18px;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.pl-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 14px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.pl-save-hint {
+  margin: -4px 0 10px;
+  font-size: 11.5px;
+  line-height: 1.45;
+}
+
+.pl-save-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+/* ---------- 本地模型（顶栏控件） ---------- */
+
+.pl-model {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.pl-model-label {
+  font-size: 11.5px;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.pl-model-select {
+  height: 28px;
+  max-width: 190px;
+  font-size: 12px;
+}
+
+/* 没探到模型时只是一行灰字：它不是错误，规则体检照样能用 */
+.pl-model-off {
+  font-size: 11.5px;
+  color: var(--text-3);
+  white-space: nowrap;
+  cursor: default;
+}
+
+/* 窄窗：左右改上下，编辑区给个固定高度免得被挤没 */
+@media (max-width: 1100px) {
+  .pl-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(200px, 1fr) minmax(200px, 1fr);
+  }
+}

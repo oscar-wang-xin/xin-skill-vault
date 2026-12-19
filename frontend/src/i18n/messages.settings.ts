@@ -15,6 +15,11 @@ export const settingsMessages = {
   "settings.all_configurations_are_saved_locally_modifications_take_effect_i": { zh: "所有配置保存在本地 · 修改即时生效", en: "All configurations are saved locally · Modifications take effect immediately" },
   "settings.also_delete_the_error_log": { zh: "同时删除错误日志", en: "Also delete the error log" },
   "settings.appearance": { zh: "外观", en: "Appearance" },
+  "settings.menu_order": { zh: "菜单顺序", en: "Menu order" },
+  "settings.menu_order_reset": { zh: "重置左侧菜单顺序", en: "Reset sidebar menu order" },
+  "settings.menu_order_reset_hint": { zh: "恢复为默认顺序；拖拽调整过的顺序会被清空。", en: "Back to the default order; any drag-reordered items are cleared." },
+  "settings.menu_order_reset_action": { zh: "重置", en: "Reset" },
+  "settings.menu_order_reset_done": { zh: "菜单顺序已重置", en: "Menu order reset" },
   "settings.application_data_directory": { zh: "应用数据目录", en: "Application data directory" },
   "settings.applies_to_every_dialog_details_info_panels_add_dialogs_confirma": { zh: "作用于全部弹窗：详情窗、信息窗、添加窗、确认框等", en: "Applies to every dialog: details, info panels, add dialogs, confirmations, and more" },
   "settings.ask": { zh: "询问", en: "Ask" },
@@ -375,4 +380,31 @@ export const settingsMessages = {
   "settings.agent_dirs.restored": { zh: "已恢复 {name} 的默认设置", en: "Restored the defaults for {name}" },
   "settings.agent_dirs.removed": { zh: "已从扫描清单移除 {name}", en: "Removed {name} from the scan list" },
   "settings.tagline": { zh: "把散落在各家 Agent 里的技能，收进一个本地仓库统一管理。", en: "Bring the skills scattered across Agents into one local vault." },
+
+  /* ---------- 本地模型（提示词优化的 L2） ---------- */
+  "settings.local_model": { zh: "本地模型", en: "Local model" },
+  "settings.local_model_desc": {
+    zh: "探测本机 127.0.0.1 上的 Ollama / llama.cpp / LM Studio，用于提示词优化的「模型改写」。只在本机调用，不上传任何数据；不装也能用规则体检。",
+    en: "Probes Ollama / llama.cpp / LM Studio on 127.0.0.1 for the prompt optimizer's model rewrite. Everything stays on this machine — nothing is uploaded. The rule-based review works without it.",
+  },
+  "settings.local_model_detect": { zh: "检测", en: "Detect" },
+  "settings.local_model_detecting": { zh: "检测中…", en: "Detecting…" },
+  "settings.local_model_none": {
+    zh: "未检测到本地模型（Ollama / llama.cpp / LM Studio）",
+    en: "No local model detected (Ollama / llama.cpp / LM Studio)",
+  },
+  "settings.local_model_found": { zh: "已检测到", en: "Detected" },
+  "settings.local_model_choice": { zh: "使用的模型", en: "Model in use" },
+  "settings.local_model_choice_tip": {
+    zh: "提示词优化页的「模型改写」也用这个模型。",
+    en: "The prompt optimizer's model rewrite uses the same model.",
+  },
+  "settings.local_model_test": { zh: "测试", en: "Test" },
+  "settings.local_model_testing": { zh: "测试中…", en: "Testing…" },
+  "settings.local_model_test_ok": { zh: "连接成功：{reply}", en: "Connected: {reply}" },
+  "settings.local_model_test_failed": { zh: "测试失败", en: "Test failed" },
+  "settings.local_model_never_detected": {
+    zh: "还没检测过，点「检测」看看本机有没有可用的模型。",
+    en: "Not detected yet — hit Detect to look for a local model.",
+  },
 } as const satisfies Record<string, Message>;

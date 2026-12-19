@@ -7,9 +7,12 @@ import { t } from "@/i18n";
  * 桌面端优先读 Go 服务；浏览器预览或服务不可用时保留示例数据。
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRouter } from "vue-router";
+
 import { confirmAction } from "@/lib/confirm";
 import { promptAction } from "@/lib/prompt";
 import { renderMarkdown } from "@/lib/markdown";
+import { handOffToPromptLab } from "@/lib/promptlab-handoff";
 
 import sampleData, { type PromptCategory, type PromptRecord, type PromptVersion } from "@/lib/sample-data";
 import { withBatchProgress } from "@/lib/batch-progress";
@@ -35,6 +38,7 @@ import {
   deletePromptVersion,
   getAppConfig,
   listPromptCategories,
+  listPromptScores,
   listPrompts,
   renamePromptCategory,
   pinPromptVersion,
@@ -47,10 +51,12 @@ import {
   openExternalURL,
   type PromptCategoryDTO,
   type PromptDTO,
+  type PromptScoreDTO,
 } from "@/services/vault";
 
 const ui = useUiStore();
 const vault = useVault();
+const router = useRouter();
 /** 内置分类的规范值；界面显示时按语言翻译，存储始终用它。 */
 const UNCATEGORIZED = "未分类";
 
@@ -125,6 +131,30 @@ watch(
 /** 首屏是否还在读提示词；读之前显示占位，避免先闪「这个分类还没有提示词」。 */
 const booting = ref(true);
 
+/**
+ * 卡片上的体检分数（Prompt Lab 的 Review 结果，后端按正文哈希缓存）。
+ * 后端不可用或只有示例数据时拿不到分数：整枚徽章不显示，不报错也不占位。
+ */
+const scores = ref<Record<string, PromptScoreDTO>>({});
+const loadScores = async () => {
+  const data = await listPromptScores();
+  if (!data) return;
+  const next: Record<string, PromptScoreDTO> = {};
+  for (const item of data) next[item.id] = item;
+  scores.value = next;
+};
+
+/** 卡片徽章的文案 / 提示 / 配色；没有分数时返回 null。 */
+const scoreBadge = (id: string): { text: string; tip: string; cls: string } | null => {
+  const score = scores.value[id];
+  if (!score) return null;
+  return {
+    text: t("prompts.score_badge", { score: score.score }),
+    tip: t("prompts.score_tip", { score: score.score, level: score.level }),
+    cls: `pc-score lv-${score.level.toLowerCase()}`,
+  };
+};
+
 // 连续保存 / 置顶会并发刷新；没有序号时，先发出的旧结果可能后到并覆盖新结果。
 let refreshSeq = 0;
 const refreshPrompts = async () => {
@@ -134,6 +164,8 @@ const refreshPrompts = async () => {
     if (data === null || seq !== refreshSeq) return;
     list.value = data.map(toPromptRecord);
     vault.promptsCount = data.length;
+    // 分数跟着提示词一起刷新（保存 / 删除 / 新建后都走这里）。
+    void loadScores();
     await loadCategories();
   } finally {
     if (seq === refreshSeq) booting.value = false;
@@ -661,6 +693,30 @@ const copyDraft = async () => {
   );
 };
 
+/**
+ * 把当前编辑中的正文交给「提示词优化」页体检。
+ *
+ * 正文走内存交接（见 lib/promptlab-handoff），路由只留 `?prompt=<id>` 做深链；
+ * 带 id 进去之后保存会走「另存为新版本」，原版本不动。
+ */
+const sendToPromptLab = () => {
+  if (!draft.value.body.trim()) {
+    ui.toast(t("prompts.lab_needs_body"), "warn");
+    return;
+  }
+  handOffToPromptLab({
+    promptId: editId.value || "",
+    title: draft.value.title.trim(),
+    body: draft.value.body,
+    category: draft.value.category || UNCATEGORIZED,
+    tags: parseTags(draft.value.tags),
+  });
+  // 带 id 时把 `?prompt=<id>` 写进路由，刷新或分享后还能按 id 从库里回查。
+  void router.push(
+    editId.value ? { path: "/prompt-lab", query: { prompt: editId.value } } : "/prompt-lab",
+  );
+};
+
 const copyCurrent = async (p: PromptRecord) => {
   const result = await copyBody(bodyOf(p));
   if (result === "canceled") return;
@@ -989,6 +1045,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
             >
               <div class="pc-head">
                 <div class="pc-title">{{ p.title }}</div>
+                <span
+                  v-if="scoreBadge(p.id)"
+                  :class="scoreBadge(p.id)?.cls"
+                  :data-tip="scoreBadge(p.id)?.tip"
+                >{{ scoreBadge(p.id)?.text }}</span>
                 <span class="badge outline">{{ categoryLabel(categoryOf(p)) }}</span>
                 <button
                   class="pc-pin"
@@ -1102,6 +1163,14 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
                 <div class="pd-content-actions">
                   <button class="btn sm ghost" type="button" :data-tip="$t('prompts.copy_the_content_of_the_current_version')" @click="copyDraft">
                     <AppIcon name="copy" :size="12" /> {{ $t("prompts.copy") }}
+                  </button>
+                  <button
+                    class="btn sm ghost"
+                    type="button"
+                    :data-tip="$t('prompts.check_upgrade_tip')"
+                    @click="sendToPromptLab"
+                  >
+                    <AppIcon name="sparkles" :size="12" /> {{ $t("prompts.check_upgrade") }}
                   </button>
                   <div class="md-view-switch" role="group" :aria-label="$t('prompts.edit_preview')">
                     <button type="button" :class="{ active: !bodyPreview }" @click="bodyPreview = false">

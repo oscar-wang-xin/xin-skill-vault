@@ -56,6 +56,7 @@ Screenshots come from the running desktop app; the data shown is illustrative.
 | **Agent distribution** | Manages built-in and custom agent directories, distinguishes linked, copied, unmanaged, disconnected, and invalid links; supports importing, repairing, enabling/disabling, and removing agent copies; recurring distributions can be saved as scenes. |
 | **Resources** | Two tabs: **Market** and **Recommended**. Market ships with `skills.sh` and supports custom static `index.json` sources, with descriptions, installs, stars, versions, search, filtering, card/list views, and real installs. Recommended reads a remote curated feed. |
 | **Prompts** | Two tabs: **Mine** and **Tips**. Mine supports hierarchical categories, tags, version history, Markdown preview, full-text search, import/export, and {{variables}} fill-in on copy with reusable value presets; Tips reads a remote feed of curated prompts you can copy or add to Mine in one click. |
+| **Prompt Lab** | Rule-based prompt review with a six-dimension score, deterministic rewrites you can adopt one by one, a template reorder, related examples, and an optional local-model rewrite; prompt cards show a score badge. |
 | **Projects** | Projects connect agents and skills with diffing, batch sync, backup, and trash. |
 | **Settings** | Storage usage, trash and log retention, daily auto backup, module visibility, portable mode, and the built-in guide. |
 
@@ -191,6 +192,13 @@ Enable, disable, or edit a path in **Settings → Agents**, or add a custom agen
 - The detail dialog shows the full prompt, description, and preview image; the image enlarges inside the dialog only.
 - Official builds ship with the feed URLs built in. For source builds, set `recommendUrl` / `promptTipsUrl` in `~/.xin-skill-vault/config.json`. Every open asks the source whether the file changed — an unchanged file costs one tiny conditional request, and only real changes are downloaded.
 
+### Prompt Lab
+
+- **Prompt Lab** (sidebar **Lab** group, shortcut `G R`) reviews a prompt and rewrites it: five rule groups, six-dimension scoring (0–100), per-item or one-click adoption, a template reorder that only rearranges existing sentences, and related examples from the prompt-tips feed and your own prompt library (collapsed by default).
+- An optional local model (detected in **Settings → Local model** — Ollama, llama.cpp or LM Studio, loopback only) rewrites one sentence; the result is re-checked and dropped when the score does not improve.
+- **Save as prompt** / **Save new version** opens a dialog for title, category and tags (or a version note). Drafts survive leaving the page; only **Clear** discards them. Prompt cards show a score badge, and **Review in Prompt Lab** opens a prompt with its current text.
+- The help button beside the notification bell at the top right opens the user guide.
+
 ### Update notices
 
 The skill vault checks enabled market sources on first open and on manual refresh. Skills with a newer version show a clickable **Update** badge that installs the new version directly.
@@ -241,7 +249,7 @@ Put skills in `data/skills`. Copy the whole folder to another machine and keep w
 4. Open **Resources → Market** to search for and install new skills; return to the vault to inspect them.
 5. Use **Settings → Data & Backup** for migration or backups.
 
-The full manual is **[docs/help.md](docs/help.md)** (Chinese only) — installation, interface, vault, market, distribution, prompts, settings, backup and FAQ, also available as **[HTML](docs/help.html)**. The in-app copy opens from **Settings → About → User guide**.
+The full manual is **[docs/help.md](docs/help.md)** (Chinese only) — installation, interface, vault, market, distribution, prompts, settings, backup and FAQ, also available as **[HTML](docs/help.html)**. The in-app copy opens from the **?** button beside the notification bell (or **Settings → About → User guide**).
 
 The interface supports Simplified Chinese and English. Switch languages in **Settings → General → Language**; the change applies immediately.
 

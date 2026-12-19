@@ -192,6 +192,19 @@ func hashBytes(raw []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// samePromptVersionContent 判断待保存版本和当前展示版本是否完全一致。
+func samePromptVersionContent(current ipc.PromptDTO, title, category, body string, tags []string) bool {
+	if current.Title != title || current.Category != category || current.Body != body || len(current.Tags) != len(tags) {
+		return false
+	}
+	for i := range tags {
+		if current.Tags[i] != tags[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // scanPromptFiles 遍历提示词根目录，按 id 归集所有版本。
 func (s *Service) scanPromptFiles() (map[string][]promptFile, error) {
 	root := s.promptRoot()
@@ -669,7 +682,16 @@ func (s *Service) UpdatePrompt(req ipc.UpdatePromptRequest) (ipc.PromptDTO, erro
 		return s.overwritePromptVersion(req.ID, version, title, category, tags, body, createdAt, string(tagJSON), now)
 	}
 
-	next := currentVersion + 1
+	// 另存新版本前先和当前展示版本比对；完全一致就不制造空版本。
+	current, err := s.promptByID(req.ID)
+	if err != nil {
+		return out, err
+	}
+	if samePromptVersionContent(current, title, category, body, tags) {
+		return current, nil
+	}
+
+	next := current.Version + 1
 	// 新建版本：创建时间沿用提示词的，写入时间是当下 —— 卡片「更新时间」靠它变化。
 	filePath, hash, err := s.writePromptVersion(req.ID, next, title, category, tags, body, createdAt, now)
 	if err != nil {

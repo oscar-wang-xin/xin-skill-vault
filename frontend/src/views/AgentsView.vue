@@ -777,7 +777,8 @@ const scanErrorPaths = computed(() => {
   const list = vault.agentScanErrors;
   if (!list.length) return "";
   const names = list.slice(0, 2).map((item) => item.path.split(/[\\/]/).filter(Boolean).pop() || item.path);
-  return list.length > names.length ? `${names.join("、")} 等` : names.join("、");
+  const joined = names.join(t("agents.scan_error_sep"));
+  return list.length > names.length ? t("agents.scan_error_more", { names: joined }) : joined;
 });
 
 /**

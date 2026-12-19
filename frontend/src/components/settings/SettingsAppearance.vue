@@ -3,9 +3,16 @@
 import { inject } from "vue";
 import type { SettingsContext } from "./context";
 import AppIcon from "@/components/AppIcon.vue";
+import { t } from "@/i18n";
+import { resetNavOrder } from "@/lib/nav-order";
 import { themeKey } from "@/lib/theme-keys";
 const { ui, densityOptions, fontOptions, pickTheme, onThemeMode, pickDensity, onFontSize, onMotion, dialogModeOptions, pickDialogMode } =
   inject<SettingsContext>("settingsCtx")!;
+
+function resetMenuOrder() {
+  resetNavOrder();
+  ui.toast(t("settings.menu_order_reset_done"), "ok");
+}
 </script>
 
 <template>
@@ -124,6 +131,21 @@ const { ui, densityOptions, fontOptions, pickTheme, onThemeMode, pickDensity, on
               </div>
             </div>
 
+          </div>
+
+          <div class="set-group">
+            <h3>{{ $t("settings.menu_order") }}</h3>
+            <div class="set-row">
+              <div class="sr-text">
+                <b>{{ $t("settings.menu_order_reset") }}</b>
+                <span>{{ $t("settings.menu_order_reset_hint") }}</span>
+              </div>
+              <div class="sr-ctl">
+                <button class="btn sm" type="button" @click="resetMenuOrder">
+                  {{ $t("settings.menu_order_reset_action") }}
+                </button>
+              </div>
+            </div>
           </div>
         
 </template>

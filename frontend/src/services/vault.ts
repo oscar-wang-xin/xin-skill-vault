@@ -70,6 +70,8 @@ import type {
   MarketUpdateDTO,
   MarketListRequest,
   MarketSourceDTO, ProjectDistributeRequest, ProjectDTO, ProjectRemoveRequest, ProjectSkillDTO, PromptCategoryDTO, PromptCategoryRequest, PromptDTO,
+  PromptLabReviewDTO, PromptLabRewriteDTO, PromptLabSuggestionDTO, PromptScoreDTO,
+  LocalModelDTO, LocalModelStatusDTO, PromptLabPolishDTO,
   PromptTipDTO, PromptTipFeedDTO, AddPromptTipRequest,
   MarketListResult,
   PathStatus,
@@ -140,7 +142,7 @@ export type { AgentDirEntry, MarketDetailDTO, MarketUpdateDTO, AgentSkillRequest
 
 export type { AgentCatalogDTO, AgentDirDTO, DiscoveredAgentDirDTO, AgentDirStateDTO, AgentFinding, AuditDTO, TagColorDTO, SetTagColorRequest, SetSkillEnabledRequest, SetSkillTagsRequest, SetSkillFavoriteRequest, SiteSkillInstallRequest, SkillsShInstallRequest, SkillGroupDTO, SkillGroupRequest, ExportPromptsResult, ImportPromptsResult, StorageUsageDTO } from "../../bindings/xinskillvault/internal/ipc/models.js";
 export type { RecommendFeedDTO, RecommendSkillDTO } from "../../bindings/xinskillvault/internal/ipc/models.js";
-export type { DownloadUpdateRequest, DownloadedUpdate, AppConfigDTO, DeleteSkillsRequest, DistributeRequest, DistributeResult, DistributionModeDTO, SetSkillsEnabledRequest, SetDistributionModeRequest, InstallArchiveRequest, InstallResult, InstallURLRequest, ListSkillsRequest, MarketItemDTO, MarketListRequest, MarketListResult, MarketSourceDTO, ProjectDistributeRequest, ProjectDTO, ProjectRemoveRequest, ProjectSkillDTO, PromptCategoryDTO, PromptCategoryRequest, PromptDTO, PromptTipDTO, PromptTipFeedDTO, AddPromptTipRequest, PathStatus, PingResponse, CreateProjectRequest, CreatePromptRequest, DeletePromptVersionRequest, RemoveDistributionRequest, RemoveDistributionResult, ScanResult, SkillDTO, UninstallResult, UpdateInfo, UpdateProjectRequest, UpdatePromptRequest, PinPromptVersionRequest, PinPromptRequest };
+export type { DownloadUpdateRequest, DownloadedUpdate, AppConfigDTO, DeleteSkillsRequest, DistributeRequest, DistributeResult, DistributionModeDTO, SetSkillsEnabledRequest, SetDistributionModeRequest, InstallArchiveRequest, InstallResult, InstallURLRequest, ListSkillsRequest, MarketItemDTO, MarketListRequest, MarketListResult, MarketSourceDTO, ProjectDistributeRequest, ProjectDTO, ProjectRemoveRequest, ProjectSkillDTO, PromptCategoryDTO, PromptCategoryRequest, PromptDTO, PromptLabReviewDTO, PromptLabRewriteDTO, PromptLabSuggestionDTO, PromptScoreDTO, LocalModelDTO, LocalModelStatusDTO, PromptLabPolishDTO, PromptTipDTO, PromptTipFeedDTO, AddPromptTipRequest, PathStatus, PingResponse, CreateProjectRequest, CreatePromptRequest, DeletePromptVersionRequest, RemoveDistributionRequest, RemoveDistributionResult, ScanResult, SkillDTO, UninstallResult, UpdateInfo, UpdateProjectRequest, UpdatePromptRequest, PinPromptVersionRequest, PinPromptRequest };
 
 /** 探测后端是否就绪；浏览器预览返回 null。 */
 export async function pingBackend(): Promise<PingResponse | null> {
@@ -478,6 +480,124 @@ export async function deletePrompt(id: string): Promise<boolean> {
 export async function deletePromptVersion(req: DeletePromptVersionRequest): Promise<PromptDTO | null> {
   try {
     return await VaultService.DeletePromptVersion(req);
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/**
+ * 体检一段提示词（Prompt Lab）。
+ *
+ * 后端是纯规则引擎：不联网、不调模型、不写磁盘，同样的输入永远同样的分数。
+ * 后端不可用（浏览器预览）时返回 null，页面走空态。
+ */
+export async function reviewPrompt(text: string): Promise<PromptLabReviewDTO | null> {
+  try {
+    return await VaultService.ReviewPrompt(text);
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 采纳某一条 finding：后端在当前文本上重新体检，再应用该 rule 的第 occurrence 条改动。 */
+export async function applyPromptFix(
+  text: string,
+  rule: string,
+  occurrence: number,
+): Promise<PromptLabRewriteDTO | null> {
+  try {
+    return await VaultService.ApplyPromptFix(text, rule, occurrence);
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 应用全部安全自动修（不改写作者原话，插入的占位带【待补充：…】）。 */
+export async function applyAllPromptFixes(text: string): Promise<PromptLabRewriteDTO | null> {
+  try {
+    return await VaultService.ApplyAllPromptFixes(text);
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 从技巧清单缓存 + 我的提示词库里找至多 3 条「可借鉴」；后端不可用时返回 null。 */
+export async function suggestPromptTips(
+  text: string,
+  excludePromptId: string,
+): Promise<PromptLabSuggestionDTO[] | null> {
+  try {
+    return await VaultService.SuggestPromptTips(text, excludePromptId);
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 把没有分节的提示词按模板重排：只搬原句、补小节标题，不改写内容。 */
+export async function applyPromptTemplate(text: string): Promise<PromptLabRewriteDTO | null> {
+  try {
+    return await VaultService.ApplyPromptTemplate(text);
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/**
+ * 探测本机的模型运行时（Ollama / llama.cpp / LM Studio）。
+ *
+ * 只连 127.0.0.1，不上传任何数据。没探到不是错误（返回 available=false），
+ * 后端不可用（浏览器预览）时返回 null。
+ */
+export async function localModelStatus(): Promise<LocalModelStatusDTO | null> {
+  try {
+    return await VaultService.LocalModelStatus();
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/**
+ * 让本地模型按一条 finding 改它所在的那一句。
+ *
+ * 后端会先过闸门（占位符不丢、不多出 error、分数至少 +2）再决定采不采纳：
+ * accepted=false 时返回的 text/review 就是原文，调用方不用自己回滚。
+ */
+export async function polishPromptFinding(
+  text: string,
+  rule: string,
+  occurrence: number,
+  providerId: string,
+  model: string,
+): Promise<PromptLabPolishDTO | null> {
+  try {
+    return await VaultService.PolishPromptFinding(text, rule, occurrence, providerId, model);
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 用一条极短的对话测试本地模型能不能用；成功返回回复正文（最多 120 字）。 */
+export async function testLocalModel(providerId: string, model: string): Promise<string | null> {
+  try {
+    return await VaultService.TestLocalModel(providerId, model);
+  } catch (error) {
+    capture(error);
+    return null;
+  }
+}
+
+/** 提示词库里每条的体检分数（后端按正文哈希缓存）；后端不可用时返回 null。 */
+export async function listPromptScores(): Promise<PromptScoreDTO[] | null> {
+  try {
+    return await VaultService.ListPromptScores();
   } catch (error) {
     capture(error);
     return null;

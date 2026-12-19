@@ -55,7 +55,6 @@ export const promptsMessages = {
   "prompts.give_this_prompt_word_a_name": { zh: "给这条提示词起个名字", en: "Give this prompt word a name" },
   "prompts.inline_code": { zh: "行内代码", en: "Inline code" },
   "prompts.italic_text": { zh: "斜体 *文本*", en: "Italic *text*" },
-  "prompts.just": { zh: "刚刚", en: "Just" },
   "prompts.keep_at_least_one_version": { zh: "至少保留一个版本", en: "Keep at least one version" },
   "prompts.link_text_url": { zh: "链接 [文本](url)", en: "Link [text](url)" },
   "prompts.list": { zh: "• 列表", en: "• List" },
@@ -93,6 +92,8 @@ export const promptsMessages = {
     en: "Pin this card: several can be pinned, the latest goes first",
   },
   "prompts.unpin_card_tip": { zh: "取消置顶，恢复原来的排序位置", en: "Unpin and restore its original place" },
+  "prompts.score_badge": { zh: "{score} 分", en: "{score} pt" },
+  "prompts.score_tip": { zh: "提示词体检 {score} 分 · {level} 级", en: "Prompt check-up: {score} points · level {level}" },
   "prompts.pinned_card": { zh: "已置顶「{title}」", en: "Pinned “{title}”" },
   "prompts.unpinned_card": { zh: "已取消置顶「{title}」", en: "Unpinned “{title}”" },
   "prompts.pinned_version": { zh: "已置顶 {tag}", en: "Pinned {tag}" },
@@ -225,4 +226,10 @@ export const promptsMessages = {
   "prompts.view_preview_aria": { zh: "查看 {title} 的预览图", en: "View the preview of {title}" },
   "prompts.adding": { zh: "加入中…", en: "Adding…" },
   "prompts.add_mine": { zh: "加入我的", en: "Add to Mine" },
+  "prompts.check_upgrade": { zh: "体检优化", en: "Review & improve" },
+  "prompts.check_upgrade_tip": {
+    zh: "把当前正文交给「提示词优化」体检结构完备度",
+    en: "Send the current body to Prompt Lab to review its structure",
+  },
+  "prompts.lab_needs_body": { zh: "正文是空的，没有内容可体检", en: "The body is empty — nothing to review" },
 } as const satisfies Record<string, Message>;

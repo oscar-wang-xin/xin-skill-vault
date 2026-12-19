@@ -188,6 +188,8 @@ export const agentsMessages = {
   "agents.failed_suffix": { zh: "，{count} 个失败", en: ", {count} failed" },
   "agents.delete_failed": { zh: "删除失败：{error}", en: "Delete failed: {error}" },
   "agents.scan_errors": { zh: "{count} 个技能目录无法读取", en: "{count} skill directories could not be read" },
+  "agents.scan_error_sep": { zh: "、", en: ", " },
+  "agents.scan_error_more": { zh: "{names} 等", en: "{names} and more" },
   "agents.scan_errors_hint": { zh: "常见原因是 SKILL.md 缺少 frontmatter 或格式有误", en: "Usually a missing or malformed frontmatter in SKILL.md" },
   "agents.scan_errors_close": { zh: "关闭提示：这批目录不再重复提醒", en: "Dismiss: these folders stay silent" },
   "agents.deleted_preview": { zh: "已从 {agent} 删除 {name}（预览模式）", en: "Deleted {name} from {agent} (preview mode)" },

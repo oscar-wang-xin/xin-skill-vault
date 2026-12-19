@@ -7,6 +7,8 @@
  * 存在本地：场景是操作偏好，不是技能库数据。技能或 Agent 被删后，
  * 执行时按当前库存过滤，并在卡片上提示失效项。
  */
+import { t } from "@/i18n";
+
 export type DistributeSceneMode = "link" | "copy";
 
 export interface DistributeSceneRun {
@@ -62,9 +64,9 @@ export function loadScenes(): DistributeScene[] {
   return read().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-/** 默认名：`3 技能 → 2 Agent`，与卡片上的摘要一致。 */
+/** 默认名：与卡片上的摘要一致（`3 技能 · 2 Agent`）；英文界面同样走 i18n。 */
 export function sceneSummary(skillCount: number, agentCount: number): string {
-  return `${skillCount} 技能 → ${agentCount} Agent`;
+  return t("ui.scene_meta", { skills: skillCount, agents: agentCount });
 }
 
 export interface SaveSceneInput {

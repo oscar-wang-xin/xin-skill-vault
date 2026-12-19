@@ -17,7 +17,7 @@ describe("distribute scenes", () => {
 
   it("保存后能读回来，默认命名带数量", () => {
     const scene = saveScene({ skillIds: ["s1", "s2"], agentIds: ["a1"], mode: "link" });
-    expect(scene?.name).toBe("2 技能 → 1 Agent");
+    expect(scene?.name).toBe("2 技能 · 1 Agent");
     const list = loadScenes();
     expect(list).toHaveLength(1);
     expect(list[0].skillIds).toEqual(["s1", "s2"]);
@@ -98,6 +98,6 @@ describe("distribute scenes", () => {
   });
 
   it("summary 文案与默认命名一致", () => {
-    expect(sceneSummary(2, 1)).toBe("2 技能 → 1 Agent");
+    expect(sceneSummary(2, 1)).toBe("2 技能 · 1 Agent");
   });
 });

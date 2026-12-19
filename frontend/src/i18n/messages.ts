@@ -19,6 +19,7 @@ import { marketMessages } from "./messages.market";
 import { overviewMessages } from "./messages.overview";
 import { paletteMessages } from "./messages.palette";
 import { projectsMessages } from "./messages.projects";
+import { promptlabMessages } from "./messages.promptlab";
 import { promptsMessages } from "./messages.prompts";
 import { sessionsMessages } from "./messages.sessions";
 import { settingsMessages } from "./messages.settings";
@@ -37,6 +38,7 @@ export const messages = {
   ...marketMessages,
   ...paletteMessages,
   ...projectsMessages,
+  ...promptlabMessages,
   ...promptsMessages,
   ...overviewMessages,
   ...appMessages,

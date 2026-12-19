@@ -11,6 +11,7 @@ import { describe, expect, it } from "vitest";
 
 import { t } from "@/i18n";
 import { messages } from "@/i18n/messages";
+import { promptLabSamples } from "@/lib/promptlab-samples";
 import { confirmAction, confirmState, resolveConfirm } from "@/lib/confirm";
 import { locale } from "@/lib/i18n";
 
@@ -74,69 +75,81 @@ describe("i18n messages", () => {
     locale.value = previous;
   });
 
+  const walkSrc = (dir: string): string[] =>
+    fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+      const full = path.join(dir, entry.name);
+      return entry.isDirectory() ? walkSrc(full) : [full];
+    });
+
   it("only references keys that exist", () => {
-    const dir = path.resolve("src/components/settings");
-    const files = [
-      path.resolve("src/App.vue"),
-      path.resolve("src/router/index.ts"),
-      path.resolve("src/views/SettingsView.vue"),
-      path.resolve("src/views/OverviewView.vue"),
-      path.resolve("src/views/ProjectsView.vue"),
-      path.resolve("src/views/PromptsView.vue"),
-      path.resolve("src/views/LibraryView.vue"),
-      path.resolve("src/views/AgentsView.vue"),
-      path.resolve("src/views/MarketView.vue"),
-      path.resolve("src/components/MarketSources.vue"),
-      path.resolve("src/components/FeedToolbar.vue"),
-      path.resolve("src/components/SkillDrawer.vue"),
-      path.resolve("src/components/DistributeModal.vue"),
-      path.resolve("src/components/CompareModal.vue"),
-      path.resolve("src/components/TrashManager.vue"),
-      path.resolve("src/components/UpdateModal.vue"),
-      path.resolve("src/components/CategoryTabs.vue"),
-      path.resolve("src/components/AppTooltip.vue"),
-      path.resolve("src/components/CardGridSkeleton.vue"),
-      path.resolve("src/components/ViewSkeleton.vue"),
-      path.resolve("src/views/TrashView.vue"),
-      path.resolve("src/views/NotFoundView.vue"),
-      path.resolve("src/components/prompts/PromptTips.vue"),
-      path.resolve("src/components/prompts/PromptTipModal.vue"),
-      path.resolve("src/components/prompts/PromptTipPreview.vue"),
-      path.resolve("src/components/projects/ProjectSkillSyncModal.vue"),
-      path.resolve("src/components/projects/ProjectSyncReportModal.vue"),
-      path.resolve("src/components/FlowStage.vue"),
-      path.resolve("src/components/AgentDirsPanel.vue"),
-      path.resolve("src/components/ConfirmDialog.vue"),
-      path.resolve("src/components/PromptDialog.vue"),
-      path.resolve("src/components/ChoiceDialog.vue"),
-      path.resolve("src/components/CommandPalette.vue"),
-      path.resolve("src/components/BatchProgressModal.vue"),
-      path.resolve("src/components/UpdateNotice.vue"),
-      path.resolve("src/lib/confirm.ts"),
-      path.resolve("src/lib/prompt.ts"),
-      path.resolve("src/lib/choice.ts"),
-      path.resolve("src/lib/library-filters.ts"),
-      path.resolve("src/lib/skill-view.ts"),
-      path.resolve("src/lib/feed-sort.ts"),
-      path.resolve("src/lib/agent-entry-list.ts"),
-      path.resolve("src/lib/batch-progress.ts"),
-      path.resolve("src/stores/vault-support.ts"),
-      path.resolve("src/stores/updates.ts"),
-      path.resolve("src/stores/vault-projects.ts"),
-      path.resolve("src/services/vault.ts"),
-      ...fs.readdirSync(dir).filter((name) => name.endsWith(".vue")).map((name) => path.join(dir, name)),
-      ...fs.readdirSync(path.resolve("src/components/library")).filter((name) => name.endsWith(".vue")).map((name) => path.resolve("src/components/library", name)),
-      ...fs.readdirSync(path.resolve("src/components/agents")).filter((name) => name.endsWith(".vue")).map((name) => path.resolve("src/components/agents", name)),
-      ...fs.readdirSync(path.resolve("src/components/market")).filter((name) => name.endsWith(".vue")).map((name) => path.resolve("src/components/market", name)),
-    ];
+    // 扫整个 src（不再维护手工文件清单）：新增页面 / 组件自动纳入。
+    const srcRoot = path.resolve("src");
+    const files = walkSrc(srcRoot).filter(
+      (file) =>
+        /\.(vue|ts)$/.test(file) &&
+        !path.basename(file).startsWith("messages") &&
+        !file.endsWith(".d.ts"),
+    );
     const missing: string[] = [];
     for (const file of files) {
       const source = fs.readFileSync(file, "utf8");
+      const rel = path.relative(srcRoot, file);
       for (const match of source.matchAll(/(?<![\w$])\$?t\(\s*["']([^"']+)["']/g)) {
         const key = match[1];
-        if (!(key in messages)) missing.push(`${path.basename(file)}: ${key}`);
+        if (!(key in messages)) missing.push(`${rel}: ${key}`);
+      }
+      // 路由元数据的 titleKey / groupKey 不是 t(...) 调用，单独扫。
+      for (const match of source.matchAll(/(?:titleKey|groupKey):\s*["']([^"']+)["']/g)) {
+        const key = match[1];
+        if (!(key in messages)) missing.push(`${rel}: ${key}`);
       }
     }
     expect(missing).toEqual([]);
+  });
+
+  it("covers the dynamic prompt lab keys", () => {
+    // PromptLabView 用模板字符串拼 key（rule / dim / topic / sample），静态匹配抓不到。
+    const ruleSource = fs.readFileSync(path.resolve("../internal/promptlab/review.go"), "utf8");
+    const rules = Array.from(ruleSource.matchAll(/rule[A-Z]\d+\s*=\s*"([A-Z]\d+)"/g)).map((m) => m[1]);
+    expect(rules.length).toBeGreaterThan(0);
+
+    const missing: string[] = [];
+    for (const rule of rules) {
+      for (const field of ["title", "why"]) {
+        if (!(`promptlab.rule.${rule}.${field}` in messages)) missing.push(`promptlab.rule.${rule}.${field}`);
+      }
+    }
+    for (const dim of ["task", "output", "constraint", "context", "precision", "structure"]) {
+      if (!(`promptlab.dim.${dim}` in messages)) missing.push(`promptlab.dim.${dim}`);
+    }
+    for (const topic of [
+      "task",
+      "structure",
+      "output",
+      "role",
+      "fallback",
+      "constraint",
+      "precision",
+      "concision",
+      "input",
+      "example",
+      "variable",
+    ]) {
+      if (!(`promptlab.topic.${topic}` in messages)) missing.push(`promptlab.topic.${topic}`);
+    }
+    for (const sample of promptLabSamples("zh")) {
+      if (!(`promptlab.sample_${sample.id}` in messages)) missing.push(`promptlab.sample_${sample.id}`);
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it("keeps Chinese out of English values", () => {
+    const cjk = /[\u4e00-\u9fff]/;
+    // H03 的 why 在举「中英文混用」的例子，原文含「请」，属有意保留。
+    const allowed = new Set(["promptlab.rule.H03.why"]);
+    const offenders = Object.entries(messages)
+      .filter(([key, value]) => !allowed.has(key) && cjk.test(value.en))
+      .map(([key, value]) => `${key}: ${value.en}`);
+    expect(offenders).toEqual([]);
   });
 });
