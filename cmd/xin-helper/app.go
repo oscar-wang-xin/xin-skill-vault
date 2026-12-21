@@ -35,6 +35,8 @@ const (
 	rocketWidth  = 222
 	rocketHeight = 38
 	rocketLife   = 5 * time.Second
+	// 鼠标在浮标上要停留多久才自动展开（原 500ms 太短：鼠标路过或正准备按住拖动就展开了）
+	hoverDwell = 1000 * time.Millisecond
 
 	// 窗口实际尺寸 = 卡片 + 四周的阴影边
 	winIconW  = iconSize + 2*shadowPad
@@ -159,8 +161,8 @@ type hud struct {
 	hoverSince  time.Time
 	insideArmed bool
 
-	// 拖拽（Windows 原生 WindowDrag 拖动之后，tick 读回位置）
-	dragSettle time.Time
+	// 浮标拖动（View.OnPan）：按下时指针相对窗口左上角的偏移（抓哪儿就保持哪儿）
+	dragOffX, dragOffY int
 
 	// 浮标是否被用户藏起来（托盘「显示/隐藏」）
 	helperHidden bool
@@ -524,7 +526,8 @@ func (a *hud) togglePanel() {
 func (a *hud) snapIconToEdge() {
 	cx, cy := a.iconPosX+shadowPad, a.iconPosY+shadowPad // 卡片左上角
 	wa := a.workAreaAt(cx+iconSize/2, cy+iconSize/2)
-	const snap = 40
+	// 贴近屏幕（工作区）边缘 8px 以内才吸过去；中间随便放
+	const snap = 8
 	if cx <= wa.X+snap {
 		cx = wa.X
 	} else if cx+iconSize >= wa.X+wa.W-snap {
@@ -610,19 +613,6 @@ func (a *hud) tick() {
 }
 
 func (a *hud) tickAt(px, py int) {
-	// 收起态：Windows 原生 WindowDrag 把浮标拖走之后，tick 读回位置；停住一会儿就吸边落盘。
-	if !a.open && !a.helperHidden && a.iconWin != nil {
-		fr := a.iconWin.Frame()
-		fx, fy := int(fr.X), int(fr.Y)
-		if fx != a.iconPosX || fy != a.iconPosY {
-			a.iconPosX, a.iconPosY = fx, fy
-			a.dragSettle = time.Now()
-		} else if !a.dragSettle.IsZero() && time.Since(a.dragSettle) >= 300*time.Millisecond {
-			a.dragSettle = time.Time{}
-			a.snapIconToEdge()
-			a.scheduleLayoutSave(400 * time.Millisecond)
-		}
-	}
 	if a.open {
 		if a.pointerInPanel(px, py) || a.onIconAnchor(px, py) {
 			a.insideArmed = true
@@ -654,7 +644,7 @@ func (a *hud) tickAt(px, py int) {
 		a.hoverSince = time.Now()
 		return
 	}
-	if time.Since(a.hoverSince) >= 500*time.Millisecond {
+	if time.Since(a.hoverSince) >= hoverDwell {
 		a.hoverSince = time.Time{}
 		dbg("hover dwell expand")
 		a.expandPanelInactive()
@@ -679,6 +669,34 @@ func (a *hud) pointerInPanel(px, py int) bool {
 func (a *hud) onIconAnchor(px, py int) bool {
 	x0, y0 := a.iconPosX+shadowPad, a.iconPosY+shadowPad
 	return px >= x0 && px < x0+iconSize && py >= y0 && py < y0+iconSize
+}
+
+// iconPan 浮标拖动（View.OnPan）。
+//
+// 位置一律从 ev.ScreenPosition（绝对屏幕坐标，和 Frame / SetWindowFrame 同一坐标系）算：
+// ev.Translation 在 Windows 上是「相对窗口的客户区坐标差」，窗口一移动它就会往回跳，不能用来拖窗口。
+// GestureBegan 时记下「指针 − 窗口左上角」的偏移，之后窗口左上角 = 指针 − 偏移，跟手不跳。
+// 松手（Ended / Cancelled）时 snapIconToEdge：贴边 <8px 吸边，否则就地放下（并夹在工作区内），然后落盘位置。
+func (a *hud) iconPan(ev core.PanEvent) {
+	sx := int(math.Round(float64(ev.ScreenPosition.X)))
+	sy := int(math.Round(float64(ev.ScreenPosition.Y)))
+	switch ev.Phase {
+	case core.GestureBegan:
+		a.dragOffX, a.dragOffY = sx-a.iconPosX, sy-a.iconPosY
+		a.hoverArmed = false // 拖完鼠标还停在图标上：先移开再允许悬停展开
+		a.hoverSince = time.Time{}
+		dbg("icon drag begin at %d,%d off=%d,%d", a.iconPosX, a.iconPosY, a.dragOffX, a.dragOffY)
+	case core.GestureChanged:
+		a.iconPosX, a.iconPosY = sx-a.dragOffX, sy-a.dragOffY
+		a.setIconFrame()
+	case core.GestureEnded, core.GestureCancelled:
+		a.iconPosX, a.iconPosY = sx-a.dragOffX, sy-a.dragOffY
+		a.snapIconToEdge()
+		a.scheduleLayoutSave(300 * time.Millisecond)
+		a.hoverArmed = false
+		a.hoverSince = time.Time{}
+		dbg("icon drag end -> %d,%d", a.iconPosX, a.iconPosY)
+	}
 }
 
 // ---------- 全局指针（WatchPointer）：拖选 → 划词工具条 ----------

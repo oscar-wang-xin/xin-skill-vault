@@ -94,13 +94,15 @@ func setDarkTheme(dark bool) {
 // ---------- 浮标（收起态） ----------
 
 // IconView 44×44 的火箭图标（窗口 92×92，四周是阴影边）。
-// onClick / 拖动：拖动由 Windows 原生 WindowDrag 处理（tick 读回位置后吸边）。
+//
+// 按住拖动走 View.OnPan（默认 10pt 阈值：超过它才算拖，之前的位移仍算点击 → 展开面板）；
+// pan 一激活就接管这次按下，不会再触发 Image 的 OnPress。松手由 iconPan → snapIconToEdge 吸边。
 func IconView(cx *core.Scope) core.Node {
 	return core.View{
 		Style: core.Style{
 			FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
 		},
-		Desktop: core.DesktopViewProps{WindowDrag: core.WindowDragOn},
+		OnPan: h.iconPan,
 		Children: []core.Node{
 			core.Image{
 				Source: core.ImageSource{Data: iconPNG},
