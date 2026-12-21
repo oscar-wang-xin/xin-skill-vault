@@ -3,8 +3,12 @@ package vault
 import (
 	"crypto/sha1"
 	"encoding/hex"
+	"fmt"
+	"os"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"xinskillvault/internal/ipc"
 	"xinskillvault/internal/promptlab"
@@ -66,51 +70,67 @@ const (
 	promptLabSummaryLimit = 60
 )
 
+// suggestionSearchCache 复用同一份语料的 BM25 索引。
+//
+// 提示词优化页每敲一次字都会请求一次「可借鉴」；语料（技巧清单 + 提示词库）
+// 没变时不应重新分词。key 由调用方用版本号 / 文件 stat 拼出来（不哈希全部正文）。
+type suggestionSearchCache struct {
+	mu        sync.Mutex
+	signature string
+	searcher  *promptlab.Searcher
+}
+
+var suggestionCache suggestionSearchCache
+
+func cachedSuggestionSearcher(key string, docs []promptlab.SuggestionDoc) *promptlab.Searcher {
+	suggestionCache.mu.Lock()
+	defer suggestionCache.mu.Unlock()
+	if suggestionCache.searcher != nil && suggestionCache.signature == key {
+		return suggestionCache.searcher
+	}
+	suggestionCache.searcher = promptlab.NewSearcher(docs)
+	suggestionCache.signature = key
+	return suggestionCache.searcher
+}
+
 // SuggestPromptTips 从技巧清单缓存 + 我的提示词库里找至多 3 条可借鉴的。
 //
 // 两路语料都只读本地：
 //   - 技巧清单读 prompt-tips.json 缓存（不存在 / 坏了就跳过这一路，**不发起网络请求**）；
-//   - 我的提示词库走 ListPrompts（出错也只跳过这一路，不把页面的体检结果一起弄丢）。
+//   - 我的提示词库按库版本号缓存整份列表（出错也只跳过这一路，不把页面的体检结果一起弄丢）。
 //
-// 检索本身是纯函数（promptlab.Suggest），这里只负责拼语料与转 DTO。
+// 这个接口是「边输入边体检」的，每敲一次字都会调一次，所以两路语料都不重读磁盘：
+// 技巧清单按 mtime 缓存解析结果，提示词库按 Service 的版本号缓存（任何写操作
+// 或一次成功的磁盘同步都会 +1）。检索本身是纯函数，且 BM25 索引按语料签名复用。
 // 永远返回非 nil 切片：前端的 v-if 直接判 length，不用再处理 null。
 func (s *Service) SuggestPromptTips(text string, excludePromptID string) []ipc.PromptLabSuggestionDTO {
+	// 先取身份、再取语料：中途即使有人写了库 / 换了缓存文件，最多只是「多算一次」，
+	// 绝不会拿旧语料占住新 key（反过来先取语料后取号，就会把旧索引钉在新 key 上）。
+	gen := s.promptLibGen.Load()
+	tipsDocs, tipsKey := s.cachedPromptTipDocs()
 	docs := []promptlab.SuggestionDoc{}
+	docs = append(docs, tipsDocs...)
 
-	// 语料 1：技巧清单的本地缓存。只读缓存——这里绝不去拉网络，
-	// 「连不上清单也不报错，只是这块不显示」（§4）就落在这一个 if 上。
-	if cached, ok := loadPromptTipsCache(s.promptTipsCachePath()); ok {
-		for _, tip := range cached.Feed.Tips {
-			docs = append(docs, promptlab.SuggestionDoc{
-				ID:       "tip:" + tip.ID,
-				Source:   "tip",
-				Title:    tip.Title,
-				Summary:  tip.Summary,
-				Body:     tip.Content,
-				Category: tip.Category,
-			})
+	// 语料 2：用户自己的提示词库（空正文的跳过）。
+	// 正在体检的那条不在这里剔除——剔除会让语料随 excludePromptID 变化、索引没法复用；
+	// 改成搜索命中后过滤（多取一条正好补位）。
+	for _, doc := range s.cachedPromptLibraryDocs() {
+		if strings.TrimSpace(doc.Body) == "" {
+			continue
 		}
+		docs = append(docs, doc)
 	}
 
-	// 语料 2：用户自己的提示词库。正在体检的那条自己不算「可借鉴」。
-	if list, err := s.ListPrompts(); err == nil {
-		for _, p := range list {
-			if p.ID == excludePromptID || strings.TrimSpace(p.Body) == "" {
-				continue
-			}
-			docs = append(docs, promptlab.SuggestionDoc{
-				ID:       "prompt:" + p.ID,
-				Source:   "library",
-				Title:    p.Title,
-				Summary:  promptBodySummary(p.Body),
-				Body:     p.Body,
-				Category: p.Category,
-			})
-		}
-	}
-
+	key := fmt.Sprintf("%p|%d|%s", s, gen, tipsKey)
+	excluded := "prompt:" + excludePromptID
 	out := make([]ipc.PromptLabSuggestionDTO, 0, promptLabSuggestLimit)
-	for _, hit := range promptlab.Suggest(text, docs, promptLabSuggestLimit) {
+	for _, hit := range cachedSuggestionSearcher(key, docs).Search(text, promptLabSuggestLimit+1) {
+		if hit.ID == excluded {
+			continue
+		}
+		if len(out) >= promptLabSuggestLimit {
+			break
+		}
 		out = append(out, ipc.PromptLabSuggestionDTO{
 			ID:       hit.ID,
 			Source:   hit.Source,
@@ -123,6 +143,118 @@ func (s *Service) SuggestPromptTips(text string, excludePromptID string) []ipc.P
 		})
 	}
 	return out
+}
+
+// promptLibraryCorpus 缓存「我的提示词库」这一路语料。
+//
+// 键是 Service 上的版本号而不是内容签名：签名要把全部正文哈希一遍，
+// 而版本号只是一次 Load，写操作与磁盘同步各自 +1，够用且几乎零成本。
+// 缓存同时记住是哪个 Service（版本号各自从 0 起算，不记会把别的库的语料当成自己的）。
+type promptLibraryCorpus struct {
+	mu      sync.Mutex
+	svc     *Service
+	version uint64
+	loaded  bool
+	docs    []promptlab.SuggestionDoc
+}
+
+var promptLibraryCache promptLibraryCorpus
+
+// cachedPromptLibraryDocs 返回提示词库语料；没变时直接复用上次结果。
+//
+// 失效靠 bumpPromptLibrary 把 loaded 置 false（任何写入 / 一次 ListPrompts 同步都会 bump）。
+// 另外这里取语料前记 gen、构建后再核一次：ListPrompts 自己 bump 一次，所以正常落定是 gen+1；
+// 若期间还有别的写入/同步（gen 更多），这份可能已经旧了——这次照常返回（它本来就是刚读到的），
+// 但先不缓存，下次重取。这样旧语料永远不会被记成新版本。
+func (s *Service) cachedPromptLibraryDocs() []promptlab.SuggestionDoc {
+	promptLibraryCache.mu.Lock()
+	if promptLibraryCache.loaded && promptLibraryCache.svc == s {
+		docs := promptLibraryCache.docs
+		promptLibraryCache.mu.Unlock()
+		return docs
+	}
+	promptLibraryCache.mu.Unlock()
+
+	gen := s.promptLibGen.Load()
+	list, err := s.ListPrompts()
+	if err != nil {
+		// 库读不出来只跳过这一路，不要把页面的体检结果一起弄丢。
+		return nil
+	}
+	docs := make([]promptlab.SuggestionDoc, 0, len(list))
+	for _, p := range list {
+		docs = append(docs, promptlab.SuggestionDoc{
+			ID:       "prompt:" + p.ID,
+			Source:   "library",
+			Title:    p.Title,
+			Summary:  promptBodySummary(p.Body),
+			Body:     p.Body,
+			Category: p.Category,
+		})
+	}
+	promptLibraryCache.mu.Lock()
+	if s.promptLibGen.Load() == gen+1 {
+		promptLibraryCache.svc = s
+		promptLibraryCache.docs = docs
+		promptLibraryCache.loaded = true
+	}
+	promptLibraryCache.mu.Unlock()
+	return docs
+}
+
+// promptTipsDocCache 缓存技巧清单这一路语料，按缓存文件的 mtime + 大小失效。
+type promptTipsDocCache struct {
+	mu      sync.Mutex
+	path    string
+	modTime time.Time
+	size    int64
+	loaded  bool
+	docs    []promptlab.SuggestionDoc
+}
+
+var promptTipsDocs promptTipsDocCache
+
+// cachedPromptTipDocs 返回技巧清单语料与这份语料的身份（路径+大小+mtime）。
+// 身份和语料来自同一次 stat，调用方拿它当缓存 key 就不会错配。只读缓存文件，绝不发起网络请求。
+func (s *Service) cachedPromptTipDocs() ([]promptlab.SuggestionDoc, string) {
+	path := s.promptTipsCachePath()
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, ""
+	}
+	key := path + "|" + strconv.FormatInt(info.Size(), 10) + "|" + strconv.FormatInt(info.ModTime().UnixNano(), 10)
+	promptTipsDocs.mu.Lock()
+	if promptTipsDocs.loaded && promptTipsDocs.path == path &&
+		promptTipsDocs.size == info.Size() && promptTipsDocs.modTime.Equal(info.ModTime()) {
+		docs := promptTipsDocs.docs
+		promptTipsDocs.mu.Unlock()
+		return docs, key
+	}
+	promptTipsDocs.mu.Unlock()
+
+	cached, ok := loadPromptTipsCache(path)
+	if !ok {
+		return nil, key
+	}
+	docs := make([]promptlab.SuggestionDoc, 0, len(cached.Feed.Tips))
+	for _, tip := range cached.Feed.Tips {
+		docs = append(docs, promptlab.SuggestionDoc{
+			ID:       "tip:" + tip.ID,
+			Source:   "tip",
+			Title:    tip.Title,
+			Summary:  tip.Summary,
+			Body:     tip.Content,
+			Category: tip.Category,
+		})
+	}
+	promptTipsDocs.mu.Lock()
+	promptTipsDocs.path = path
+	promptTipsDocs.size = info.Size()
+	promptTipsDocs.modTime = info.ModTime()
+	promptTipsDocs.docs = docs
+	promptTipsDocs.loaded = true
+	promptTipsDocs.mu.Unlock()
+	return docs, key
 }
 
 // promptBodySummary 取正文第一行当摘要：去换行、最多 60 字（按字符算，不切坏汉字）。

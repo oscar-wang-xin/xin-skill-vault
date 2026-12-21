@@ -130,7 +130,7 @@ const emit = defineEmits<{
           <button v-if="!entry.linked" class="btn sm" type="button" :data-tip="$t('agents.import_skill_library')" :disabled="isBusy(entry.id)" @click="emit('importEntry', entry)">
             <AppIcon name="download" :size="12" /> {{ $t("agents.import") }}
           </button>
-          <button class="icon-btn sm danger-hover" type="button" :data-tip="$t('agents.delete_the_copy_from_this_agent')" :disabled="isBusy(entry.id)" @click="emit('remove', entry)">
+          <button class="icon-btn sm danger-hover" type="button" :data-tip="$t('agents.delete_the_copy_from_this_agent')" :aria-label="$t('agents.delete_the_copy_from_this_agent')" :disabled="isBusy(entry.id)" @click="emit('remove', entry)">
             <AppIcon name="trash" :size="12" />
           </button>
         </div>
@@ -223,7 +223,7 @@ const emit = defineEmits<{
             <button v-if="!entry.linked" class="btn sm" type="button" :data-tip="$t('agents.import_skill_library')" :disabled="isBusy(entry.id)" @click="emit('importEntry', entry)">
               <AppIcon name="download" :size="12" /> {{ $t("agents.import") }}
             </button>
-            <button class="icon-btn sm danger-hover" type="button" :data-tip="$t('agents.delete_the_copy_from_this_agent')" :disabled="isBusy(entry.id)" @click="emit('remove', entry)">
+            <button class="icon-btn sm danger-hover" type="button" :data-tip="$t('agents.delete_the_copy_from_this_agent')" :aria-label="$t('agents.delete_the_copy_from_this_agent')" :disabled="isBusy(entry.id)" @click="emit('remove', entry)">
               <AppIcon name="trash" :size="12" />
             </button>
           </div>

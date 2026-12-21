@@ -5,10 +5,18 @@ import { computed, ref } from "vue";
 
 import AppIcon from "@/components/AppIcon.vue";
 import { renderMarkdown } from "@/lib/markdown";
+import { onMarkdownLinkClick } from "@/lib/markdown-links";
+import { useUiStore } from "@/stores/ui";
 import { useUpdateStore } from "@/stores/updates";
 import { useFocusTrap } from "@/composables/useFocusTrap";
 
 const updates = useUpdateStore();
+const ui = useUiStore();
+
+/** 更新说明来自远程 release notes：链接拦下默认导航，https 交给系统浏览器。 */
+const onMdLinkClick = (event: MouseEvent) => {
+  onMarkdownLinkClick(event, { toast: (text, tone) => ui.toast(text, tone ?? "warn") });
+};
 const modalEl = ref<HTMLElement | null>(null);
 useFocusTrap(computed(() => updates.modalOpen), modalEl);
 
@@ -86,7 +94,7 @@ const openRelease = async () => {
             </div>
           </div>
 
-          <div class="update-notes" v-html="notes"></div>
+          <div class="update-notes" v-html="notes" @click="onMdLinkClick"></div>
 
           <div v-if="updates.phase === 'downloading'" class="update-progress">
             <div class="update-progress-line">

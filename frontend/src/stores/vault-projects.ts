@@ -25,8 +25,8 @@ export interface VaultProjectsContext {
   projectModes: Record<string, Record<string, string>>;
   projectSkillAgents: Record<string, Record<string, string[]>>;
   refreshProjects(): Promise<number>;
-  distributeProject(id: string, skillIDs: string[], mode?: "link" | "copy", modes?: Record<string, string>): Promise<DistributeResult | null>;
-  saveProjectSkills(id: string, skillIDs: string[], modes?: Record<string, string>, skillAgents?: Record<string, string[]>): Promise<boolean>;
+  distributeProject(id: string, skillIDs: string[], mode?: "link" | "copy", modes?: Record<string, string>, refresh?: boolean): Promise<DistributeResult | null>;
+  saveProjectSkills(id: string, skillIDs: string[], modes?: Record<string, string>, skillAgents?: Record<string, string[]>, refresh?: boolean): Promise<boolean>;
 }
 
 export const projectActions = {
@@ -85,14 +85,16 @@ export const projectActions = {
       return ok;
     },
 
-    async distributeProject(this: VaultProjectsContext, 
+    /** 分发到项目；批量循环传 refresh=false，循环结束后统一刷新一次。 */
+    async distributeProject(this: VaultProjectsContext,
       id: string,
       skillIDs: string[],
       mode: "link" | "copy" = "link",
       modes: Record<string, string> = {},
+      refresh = true,
     ) {
       const result = await distributeProjectBackend({ projectId: id, skillIds: skillIDs, mode, modes });
-      if (result) {
+      if (result && refresh) {
         await this.refreshProjects();
         notifyVaultChanged("projects");
       }
@@ -125,11 +127,11 @@ export const projectActions = {
           modes[skillID] = mode;
           if (!relations[skillID]) relations[skillID] = [];
         }
-        if (!(await this.saveProjectSkills(projectID, ids, modes, relations))) {
+        if (!(await this.saveProjectSkills(projectID, ids, modes, relations, false))) {
           errors.push({ path: projectID, message: t("common.project_skills_save_failed") });
           continue;
         }
-        const result = await this.distributeProject(projectID, skillIDs, mode, modes);
+        const result = await this.distributeProject(projectID, skillIDs, mode, modes, false);
         if (!result) {
           errors.push({ path: projectID, message: t("common.project_distribute_failed") });
           continue;
@@ -139,14 +141,20 @@ export const projectActions = {
         aggregate.fallback += result.fallback;
         errors.push(...(result.errors ?? []));
       }
+      // 循环里每条都重拉项目关系 + 广播事件，是 O(N) 次全量刷新的来源；收尾统一刷一次。
+      if (projectIDs.length) {
+        await this.refreshProjects();
+        notifyVaultChanged("projects");
+      }
       return aggregate;
     },
 
-    async saveProjectSkills(this: VaultProjectsContext, 
+    async saveProjectSkills(this: VaultProjectsContext,
       id: string,
       skillIDs: string[],
       modes: Record<string, string> = {},
       skillAgents: Record<string, string[]> = {},
+      refresh = true,
     ): Promise<boolean> {
       const ok = await setProjectSkillsBackend(
         id,
@@ -156,7 +164,7 @@ export const projectActions = {
           agents: skillAgents[skillId] ?? [],
         })),
       );
-      if (ok) {
+      if (ok && refresh) {
         await this.refreshProjects();
         notifyVaultChanged("projects");
       }

@@ -79,8 +79,15 @@ const load = async () => {
   checked.value = new Set();
 };
 
-const refreshVault = async () => {
-  await vault.refreshFromBackend(true);
+/**
+ * 还原/清除后同步技能库。
+ *
+ * 这里原来调 refreshFromBackend(true)：全盘扫描 + 整库重拉 + 审计/项目/分组全刷。
+ * 还原只是把一个停用的技能挪回技能目录，轻量刷新一次视图数据就够；
+ * 清除的条目早已不在技能库里，技能库内容根本没变。
+ */
+const refreshSkills = async () => {
+  await vault.refreshViewData("skills");
 };
 
 const restoreOne = async (item: TrashItemDTO) => {
@@ -93,7 +100,7 @@ const restoreOne = async (item: TrashItemDTO) => {
     return;
   }
   await load();
-  await refreshVault();
+  await refreshSkills();
   ui.toast(t("ui.restored_named", { name: item.displayName || item.slug || item.name }), "ok");
 };
 
@@ -111,8 +118,8 @@ const purgeOne = async (item: TrashItemDTO) => {
     ui.toast(t("ui.purge_failed", { error: serviceErrorText(t("ui.backend_is_unavailable")) }), "warn");
     return;
   }
+  // 清除的是已经停用、不在技能列表里的条目：只需要重读回收站列表。
   await load();
-  await refreshVault();
   ui.toast(t("ui.purged_named", { name: item.displayName || item.slug || item.name }), "ok");
 };
 
@@ -138,7 +145,7 @@ const restoreSelected = async () => {
     }
     updateBatchProgress(targets.length, t("ui.refreshing_the_skill_vault"));
     await load();
-    await refreshVault();
+    await refreshSkills();
   } finally {
     finishBatchProgress();
     busy.value = false;
@@ -167,7 +174,6 @@ const purgeSelected = async () => {
     return;
   }
   await load();
-  await refreshVault();
   const failed = result.failed?.length ?? 0;
   ui.toast(failed ? t("ui.purge_partial", { count: result.removed, failed }) : t("ui.purged_count", { count: result.removed }), failed ? "warn" : "ok");
 };

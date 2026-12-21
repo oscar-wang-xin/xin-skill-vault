@@ -27,6 +27,7 @@ vi.mock("@/services/vault", () => ({
   runCleanup: (...args: unknown[]) => runCleanup(...args),
   searchSessions: (...args: unknown[]) => searchSessions(...args),
   revealSessionPath: (...args: unknown[]) => revealSessionPath(...args),
+  serviceErrorText: (fallback: string) => fallback,
 }));
 
 import SessionsView from "@/views/SessionsView.vue";
@@ -212,6 +213,49 @@ describe("sessions view", () => {
     expect(searchSessions).toHaveBeenCalledWith("三层模型");
     const hit = wrapper.find(".ss-hit-text");
     expect(hit.text()).toContain("三层模型");
+  });
+
+  /**
+   * 搜索序号守卫：先搜 foo 再搜 foobar，foo 后返回时不能覆盖新结果，
+   * 而且「正在搜」的开关只能由最新那次请求来关——否则会永远转圈。
+   */
+  it("drops a stale search response and keeps the searching flag honest", async () => {
+    const wrapper = mount(SessionsView);
+    await flushPromises();
+
+    const releases: Array<(value: unknown) => void> = [];
+    searchSessions.mockImplementation(
+      () => new Promise((resolve) => releases.push(resolve)),
+    );
+
+    const hit = (excerpt: string) => ({
+      hits: [{ sourceId: "claude", source: "Claude Code", project: "D:\\x", path: "a.jsonl", line: 1, excerpt, updated: "2026-12-12T14:03:00Z" }],
+      files: 1,
+      scanned: 100,
+      truncated: false,
+      tookMs: 5,
+    });
+
+    const input = wrapper.find(".ss-search input");
+    await input.setValue("foo");
+    await input.trigger("keydown.enter");
+    expect(wrapper.find(".ss-searching").exists()).toBe(true);
+
+    await input.setValue("foobar");
+    await input.trigger("keydown.enter");
+    expect(releases.length).toBe(2);
+
+    // 旧查询先回来：结果与状态都不能动
+    releases[0](hit("旧查询的命中"));
+    await flushPromises();
+    expect(wrapper.find(".ss-hit-text").exists()).toBe(false);
+    expect(wrapper.find(".ss-searching").exists()).toBe(true);
+
+    // 最新查询回来：结果落地，转圈收掉
+    releases[1](hit("新查询的命中"));
+    await flushPromises();
+    expect(wrapper.find(".ss-hit-text").text()).toContain("新查询的命中");
+    expect(wrapper.find(".ss-searching").exists()).toBe(false);
   });
 
   it("shows a skeleton during the first scan instead of an empty state", async () => {

@@ -3,6 +3,7 @@ package vault
 import (
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -214,5 +215,10 @@ ORDER BY s.slug`)
 			Detail: "记录为已分发，但目标不存在",
 			Target: target,
 		})
+	}
+	if err := rows.Err(); err != nil {
+		// 读一半就停时不能假装「已经没有别的失效链接了」，但这条函数只出报告
+		// 不改数据，所以留下日志而不把整次体检打断。
+		slog.Warn("health broken-link scan incomplete", "error", err)
 	}
 }

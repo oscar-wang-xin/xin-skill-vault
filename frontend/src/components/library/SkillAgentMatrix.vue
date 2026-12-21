@@ -43,6 +43,7 @@ const matrix = computed(() => {
       :class="{ off: !item.assigned }"
       :disabled="!skill.enabled && !item.assigned"
       :title="item.assigned ? $t('library.agent_click_remove', { name: item.name }) : skill.enabled ? $t('library.agent_click_add', { name: item.name }) : $t('library.skill_disabled_hint')"
+      :aria-label="item.assigned ? $t('library.agent_click_remove', { name: item.name }) : skill.enabled ? $t('library.agent_click_add', { name: item.name }) : $t('library.skill_disabled_hint')"
       type="button"
       @click.stop="emit('toggle', item.id)"
     ><AgentGlyph :icon="item.icon" :short="item.short" :color="item.color" :size="17" /></button>

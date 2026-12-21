@@ -102,8 +102,11 @@ type AgentSkillDeleteRequest struct {
 
 // AgentSkillDeleteResult 汇总一次 Agent 技能删除。
 // CascadedLinks 是随真实目录一起清理的其他 Agent 快捷方式路径。
+// Errors 是级联清理时跳过或失败的条目：真实目录仍会被删掉，
+// 但这些链接需要用户再看一眼。
 type AgentSkillDeleteResult struct {
-	CascadedLinks []string `json:"cascadedLinks,omitempty"`
+	CascadedLinks []string    `json:"cascadedLinks,omitempty"`
+	Errors        []ScanError `json:"errors,omitempty"`
 }
 
 // AgentSkillRepairLinkRequest 把指向已缺失目标的链接重新指向技能库同名技能。

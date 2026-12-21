@@ -7,12 +7,12 @@ import { t } from "@/i18n";
 import {
   checkUpdate as checkUpdateBackend,
   downloadUpdate as downloadUpdateBackend,
-  openExternalURL,
   runUpdate as runUpdateBackend,
   serviceErrorText,
   type DownloadedUpdate,
   type UpdateInfo,
 } from "@/services/vault";
+import { openExternalWithToast } from "@/lib/external-link";
 import { useUiStore } from "@/stores/ui";
 
 export type UpdatePhase =
@@ -179,10 +179,15 @@ export const useUpdateStore = defineStore("updates", () => {
     }
   };
 
-  const openReleasePage = async () => {
+  /**
+   * 打开发布页；失败时自己 toast（被协议拦下 / 系统打不开文案不同）。
+   * 返回是否真的交给了系统浏览器——弹窗要靠它决定关不关。
+   */
+  const openReleasePage = async (): Promise<boolean> => {
     const url = info.value?.url;
     if (!url) return false;
-    return openExternalURL(url);
+    const result = await openExternalWithToast(url, (text, tone) => ui.toast(text, tone ?? "warn"));
+    return result === "ok";
   };
 
   return {

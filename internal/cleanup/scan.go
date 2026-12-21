@@ -1,11 +1,13 @@
 package cleanup
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -222,29 +224,127 @@ func versionOf2(name string) string {
 }
 
 // Delete sends the given paths to the system trash after checking that each
-// one belongs to a rule and that the owning tool is not running.
+// one belongs to a rule, is not protected by the keep policy, and that the
+// owning tool is not running.
+//
+// 保留策略必须在这里重算：Item.Keep 只让界面把它置灰，前端提交上来的
+// 路径完全可能是「最新版本」那一条，后端不能把唯一约束交给前端。
+// ErrInvalid 表示请求本身不合法（路径不在任何清理规则里 / 受保留策略保护 / 正在运行），
+// 与扫描时的 I/O 错误区分：前者是参数问题（InvalidArg），后者是环境问题（IO）。
+var ErrInvalid = errors.New("cleanup: invalid request")
+
 func Delete(rules []Rule, paths []string) (trash.Result, error) {
 	allowed := make([]string, 0, len(paths))
+	var skipped []string
+	// 每条规则只扫一次：inspectTarget 的版本型分支要重跑整条规则才能算出
+	// Keep，勾了 N 个版本就变成 N 次整棵目录树的 WalkDir。缓存按规则 ID
+	// 复用，扫描结果在一批请求里是同一个快照。
+	scans := make(map[string][]Item, len(rules))
 	for _, p := range paths {
 		clean := filepath.Clean(p)
-		if ruleFor(rules, clean) == nil {
-			return trash.Result{}, fmt.Errorf("cleanup: %q is outside every cleanup rule", p)
+		r := ruleFor(rules, clean)
+		if r == nil {
+			return trash.Result{}, fmt.Errorf("cleanup: %q is outside every cleanup rule: %w", p, ErrInvalid)
+		}
+		item, err := inspectTarget(*r, clean, scans)
+		if errors.Is(err, errTargetGone) {
+			// 目标在扫描之后被手动删掉/改名了：用户要的就是「它没了」，
+			// 跳过这一条，别让一条过期路径把整批都拒了；但要记下来如实回报。
+			skipped = append(skipped, p)
+			continue
+		}
+		if err != nil {
+			return trash.Result{}, err
+		}
+		if item.Keep {
+			return trash.Result{}, fmt.Errorf("cleanup: %s 受保留策略保护，不能删除 %s: %w",
+				r.Label, filepath.Base(clean), ErrInvalid)
+		}
+		if item.Blocked != "" {
+			return trash.Result{}, fmt.Errorf("cleanup: %s 正在运行，先关闭再清理 %s: %w", item.Blocked, r.Label, ErrInvalid)
 		}
 		allowed = append(allowed, clean)
 	}
-	// 同一规则只探一次进程：一批里可能选了同一工具的多个版本。
-	checked := make(map[string]bool, len(rules))
-	for _, p := range allowed {
-		r := ruleFor(rules, p)
-		if r == nil || checked[r.ID] || len(r.Processes) == 0 {
-			continue
+	res, moveErr := trash.Move(allowed)
+	res.Skipped = skipped
+	return res, moveErr
+}
+
+// errTargetGone 表示目标路径在扫描之后已经不存在了。
+var errTargetGone = errors.New("cleanup: target no longer exists")
+
+// inspectTarget 重新算一遍某个具体路径的 Keep / Blocked。
+//
+// 版本型规则要在同类目录里按版本号排序才知道谁被保留，所以这里重跑一遍
+// 该规则的扫描再取目标那一条；普通规则只需要现算一次描述。scans 按规则 ID
+// 缓存扫描结果，nil 表示不缓存（自用一次性调用）。
+func inspectTarget(r Rule, clean string, scans map[string][]Item) (Item, error) {
+	root, err := fsx.ExpandHome(r.Root)
+	if err != nil {
+		return Item{}, fmt.Errorf("cleanup: rule %s: %w", r.ID, err)
+	}
+	if r.DirPattern == "" {
+		if _, err := os.Lstat(clean); err != nil {
+			if os.IsNotExist(err) {
+				return Item{}, errTargetGone
+			}
+			return Item{}, fmt.Errorf("cleanup: %s: %w", clean, err)
 		}
-		checked[r.ID] = true
+		item := describe(r, clean, "")
 		if name, running := processRunning(r.Processes); running {
-			return trash.Result{}, fmt.Errorf("cleanup: %s 正在运行，先关闭再清理 %s", name, r.Label)
+			item.Blocked = name
+		}
+		return item, nil
+	}
+	items, err := ruleScan(r, root, scans)
+	if err != nil {
+		return Item{}, err
+	}
+	for _, item := range items {
+		if samePath(item.Path, clean) {
+			if name, running := processRunning(r.Processes); running {
+				item.Blocked = name
+			}
+			return item, nil
 		}
 	}
-	return trash.Move(allowed)
+	// 扫不到这一条：先看它是不是已经不在磁盘上了（跳过），否则才是
+	// 真正「不属于这条规则」的路径（拒绝）。
+	if _, err := os.Lstat(clean); err != nil {
+		if os.IsNotExist(err) {
+			return Item{}, errTargetGone
+		}
+		return Item{}, fmt.Errorf("cleanup: %s: %w", clean, err)
+	}
+	return Item{}, fmt.Errorf("cleanup: %q is not a version directory of rule %s", clean, r.ID)
+}
+
+// ruleScan 返回一条版本型规则的扫描结果，优先走 scans 缓存。
+func ruleScan(r Rule, root string, scans map[string][]Item) ([]Item, error) {
+	if items, ok := scans[r.ID]; ok {
+		return items, nil
+	}
+	items, err := scanVersioned(r, root)
+	if err != nil {
+		if !os.IsNotExist(err) {
+			return nil, fmt.Errorf("cleanup: rule %s: %w", r.ID, err)
+		}
+		// 规则根目录都没了：底下的目标都算「已不存在」。
+		items = nil
+	}
+	if scans != nil {
+		scans[r.ID] = items
+	}
+	return items, nil
+}
+
+// samePath 比较两个路径是否指向同一个位置；Windows 上大小写不敏感。
+func samePath(a, b string) bool {
+	a, b = filepath.Clean(a), filepath.Clean(b)
+	if a == b {
+		return true
+	}
+	return runtime.GOOS == "windows" && strings.EqualFold(a, b)
 }
 
 // ruleFor returns the rule that owns path, or nil.

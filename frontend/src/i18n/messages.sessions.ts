@@ -9,11 +9,13 @@ export const sessionsMessages = {
   "sessions.copy_failed": { zh: "复制失败，请手动选择", en: "Copy failed, select it manually" },
   "sessions.tab_sessions": { zh: "会话", en: "Sessions" },
   "sessions.tab_cleanup": { zh: "清理", en: "Cleanup" },
+  "sessions.tabs_aria": { zh: "会话模块分区", en: "Sessions sections" },
 
   // 会话 tab
   "sessions.page_summary": { zh: "{count} 个会话 · {size}", en: "{count} sessions · {size}" },
   "sessions.search_placeholder": { zh: "搜索全部会话", en: "Search all sessions" },
   "sessions.search_tip": { zh: "搜索会话原文，不做格式解析", en: "Searches the raw transcripts" },
+  "sessions.searching": { zh: "搜索中…", en: "Searching…" },
   "sessions.refresh": { zh: "重新扫描", en: "Rescan" },
   "sessions.scanning": { zh: "扫描中…", en: "Scanning…" },
   "sessions.untitled": { zh: "（未命名会话）", en: "(untitled session)" },
@@ -38,6 +40,21 @@ export const sessionsMessages = {
     en: "Scanned {files} files ({size}) in {ms} ms",
   },
   "sessions.search_empty": { zh: "未找到匹配的内容", en: "No matching text" },
+  "sessions.backend_unavailable": { zh: "后端服务不可用", en: "Backend service unavailable" },
+  "sessions.load_failed": { zh: "读取会话失败：{error}", en: "Could not read sessions: {error}" },
+  "sessions.search_failed": { zh: "搜索失败：{error}", en: "Search failed: {error}" },
+  "sessions.delete_request_failed": {
+    zh: "删除会话失败：{error}",
+    en: "Could not move the sessions: {error}",
+  },
+  "sessions.cleanup_scan_failed": {
+    zh: "扫描可清理项失败：{error}",
+    en: "Could not scan for cleanable items: {error}",
+  },
+  "sessions.cleanup_run_failed": {
+    zh: "清理失败：{error}",
+    en: "Could not clean the selected items: {error}",
+  },
   "sessions.search_clear": { zh: "清空", en: "Clear" },
   "sessions.search_truncated": { zh: "结果已截断", en: "Results truncated" },
   "sessions.empty": { zh: "未检测到会话", en: "No sessions found" },

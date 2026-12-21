@@ -174,18 +174,31 @@ func applyPendingRestore(paths appdir.Paths) error {
 	}
 
 	// 把当前数据库与配置移入回收站；同盘 rename，跨盘退回复制。
+	//
+	// 主库、-wal、-shm 三个都要移走：只移走主库会把属于旧库的 WAL 留在原地，
+	// 紧接着新快照被 rename 成 data.sqlite，下一次启动 SQLite 就会拿旧 WAL
+	// 去回放新库（轻则启动报错，重则把旧页写回恢复后的数据）。所以任一个
+	// 移不动都算失败，宁可中止也不能带着旧 WAL 切换。
 	dbName := filepath.Base(paths.DBFile)
 	for _, name := range []string{dbName, dbName + "-wal", dbName + "-shm"} {
 		src := filepath.Join(paths.AppDir, name)
-		if _, err := os.Lstat(src); err == nil {
-			if err := moveFileTo(src, filepath.Join(backupDir, name)); err != nil {
-				if name == dbName {
+		if _, err := os.Lstat(src); err != nil {
+			if name == dbName {
+				if !os.IsNotExist(err) {
 					return fmt.Errorf("backup current db: %w", err)
 				}
 			}
+			continue
+		}
+		if err := moveFileTo(src, filepath.Join(backupDir, name)); err != nil {
 			if name == dbName {
-				movedDB = true
+				return fmt.Errorf("backup current db: %w", err)
 			}
+			rollback()
+			return fmt.Errorf("backup current %s: %w", name, err)
+		}
+		if name == dbName {
+			movedDB = true
 		}
 	}
 	if _, err := os.Lstat(paths.ConfigFile); err == nil {
@@ -194,6 +207,15 @@ func applyPendingRestore(paths appdir.Paths) error {
 			return fmt.Errorf("backup current config: %w", err)
 		}
 		movedConfig = true
+	}
+
+	// 新库落位前最后确认一次没有残留的 WAL/SHM：它们属于被替换的旧库，
+	// 留下来会被新库当成自己的日志回放。
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := os.Remove(paths.DBFile + suffix); err != nil && !os.IsNotExist(err) {
+			rollback()
+			return fmt.Errorf("remove stale %s: %w", dbName+suffix, err)
+		}
 	}
 
 	if err := os.Rename(stageDB, paths.DBFile); err != nil {
@@ -225,8 +247,15 @@ func applyPendingRestore(paths appdir.Paths) error {
 			return fmt.Errorf("restore prompts: %w", err)
 		}
 	}
-	if err := os.RemoveAll(pending); err != nil {
-		return err
+	// 先改名再删：pending 还留在原地时，下次启动会再整套应用一遍
+	// （再删一遍提示词、再回滚一次 DB），把用户恢复后新增的数据反复覆盖。
+	// 改名成功即表示「这次恢复已经应用过」，删除失败也不会再被认作待恢复。
+	applied := pending + ".applied-" + time.Now().Format("20060102-150405.000000000")
+	if err := os.Rename(pending, applied); err != nil {
+		return fmt.Errorf("retire pending restore: %w", err)
+	}
+	if err := os.RemoveAll(applied); err != nil {
+		return fmt.Errorf("clean applied restore: %w", err)
 	}
 	return nil
 }

@@ -102,6 +102,10 @@ func (s *Service) CompareProjectSkills(projectID string) ([]ipc.ProjectSkillDiff
 		}
 		pairs = append(pairs, item)
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, ipc.Wrap(ipc.CodeDB, "遍历项目技能失败", err)
+	}
 	if err := rows.Close(); err != nil {
 		return nil, ipc.Wrap(ipc.CodeDB, "关闭项目技能失败", err)
 	}

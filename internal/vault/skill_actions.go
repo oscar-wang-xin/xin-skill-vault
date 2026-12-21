@@ -245,6 +245,10 @@ LEFT JOIN agents a ON a.id = sa.agent_id WHERE sa.skill_id = ?`, skillID)
 		}
 		agents = append(agents, it)
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return ipc.Wrap(ipc.CodeDB, "遍历 Agent 分发预检失败", err)
+	}
 	if err := rows.Close(); err != nil {
 		return ipc.Wrap(ipc.CodeDB, "关闭 Agent 分发预检失败", err)
 	}
@@ -282,6 +286,10 @@ JOIN skills s ON s.id = pd.skill_id WHERE pd.skill_id = ?`, skillID)
 			return ipc.Wrap(ipc.CodeDB, "预检项目分发失败", err)
 		}
 		projects = append(projects, it)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return ipc.Wrap(ipc.CodeDB, "遍历项目分发预检失败", err)
 	}
 	if err := rows.Close(); err != nil {
 		return ipc.Wrap(ipc.CodeDB, "关闭项目分发预检失败", err)

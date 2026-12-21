@@ -3,6 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!--
+      内容安全策略（远程内容 → 本机 IPC 的兜底）。
+
+      前端持有全部 Wails 绑定（SaveConfig / ImportArchive / OpenPath…），
+      而技巧清单等数据来自远端 JSON，所以这里再上一层硬约束：
+        - script-src 'self'：脚本只能是同源文件；Wails 的 runtime 与打包产物都是
+          同源资源（fetch 走同源 /wails/runtime），不需要 inline 或 eval。
+        - style-src 'unsafe-inline'：Vue 的 :style 与 Vite 注入的样式需要。
+        - img-src https: http: data:：清单预览图可以是远程 http(s) 图片或 data:image（previewKind 也放行 http://）。
+      远程 SVG 预览另外在 lib/preview-media.ts 里消毒后才 v-html。
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' https: http: data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
+    />
     <title>Xin Skill Vault — AI Agent Skill 中央仓库</title>
   </head>
   <body>

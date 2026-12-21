@@ -3,10 +3,13 @@ package vault
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,11 +20,16 @@ import (
 func nowSeconds() int64 { return time.Now().Unix() }
 
 // withGitHubStub 把 GitHub 接口指到本地桩，返回收到的请求路径以便断言。
+//
+// 记录请求路径要加锁：拉取是并发的，无锁 append 会让测试自己先出数据竞争。
 func withGitHubStub(t *testing.T, handler http.HandlerFunc) *[]string {
 	t.Helper()
+	var mu sync.Mutex
 	var paths []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
 		paths = append(paths, r.URL.RequestURI())
+		mu.Unlock()
 		handler(w, r)
 	}))
 	t.Cleanup(srv.Close)
@@ -226,6 +234,94 @@ func TestCheckMarketUpdatesDeduplicates(t *testing.T) {
 	})
 	if calls != 1 {
 		t.Fatalf("same directory should be asked once, got %d calls", calls)
+	}
+}
+
+// 两次并发的检查更新会同时写同一个缓存 map：必须靠同一把锁收敛，
+// 否则 Go 运行时会直接 fatal（concurrent map writes，recover 接不住）。
+func TestCheckMarketUpdatesConcurrentWritesAreSerialized(t *testing.T) {
+	withGitHubStub(t, func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode([]map[string]any{{
+			"sha":    r.URL.Query().Get("path"),
+			"commit": map[string]any{"message": "m", "committer": map[string]any{"date": "2026-12-04T00:00:00Z"}},
+		}})
+	})
+	appDir := t.TempDir()
+	s := &Service{paths: appdir.Paths{AppDir: appDir}, marketUpstream: map[string]upstreamCommit{}}
+
+	const rounds = 8
+	done := make(chan struct{}, rounds)
+	for i := 0; i < rounds; i++ {
+		go func(i int) {
+			defer func() { done <- struct{}{} }()
+			repo := ipc.MarketUpdateRepo{
+				Slug:   fmt.Sprintf("s%d", i),
+				Repo:   "owner/repo",
+				Path:   fmt.Sprintf("skills/%d", i),
+				Commit: "old",
+			}
+			// 每一轮都同时带上别人的路径，让两次调用重叠写同一批 key。
+			_, _ = s.CheckMarketUpdates(ipc.MarketUpdateRequest{
+				Repos: []ipc.MarketUpdateRepo{repo, {Slug: "shared", Repo: "owner/repo", Path: "skills/shared"}},
+			})
+		}(i)
+	}
+	for i := 0; i < rounds; i++ {
+		<-done
+	}
+
+	s.marketMu.Lock()
+	got := len(s.marketUpstream)
+	s.marketMu.Unlock()
+	if got != rounds+1 {
+		t.Fatalf("cache should hold every fetched key (%d), got %d", rounds+1, got)
+	}
+	// 落盘的缓存必须是完整 JSON：固定临时名时并发写会截断它。
+	raw, err := os.ReadFile(marketRepoCachePath(appDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cache upstreamCache
+	if err := json.Unmarshal(raw, &cache); err != nil {
+		t.Fatalf("cache file is not valid JSON: %v", err)
+	}
+	if len(cache.At) != got {
+		t.Fatalf("persisted %d entries, want %d", len(cache.At), got)
+	}
+}
+
+// 落盘用唯一临时文件，且不留 .tmp 残骸。
+func TestSaveUpstreamCacheUsesUniqueTempFiles(t *testing.T) {
+	dir := t.TempDir()
+	entries := map[string]upstreamCommit{"k": {SHA: "abc", Fetched: 1}}
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			saveUpstreamCache(dir, entries)
+		}()
+	}
+	wg.Wait()
+	raw, err := os.ReadFile(marketRepoCachePath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cache upstreamCache
+	if err := json.Unmarshal(raw, &cache); err != nil {
+		t.Fatalf("cache file is not valid JSON: %v", err)
+	}
+	if cache.At["k"].SHA != "abc" {
+		t.Fatalf("cache = %+v", cache.At)
+	}
+	leftovers, err := os.ReadDir(filepath.Join(dir, "cache"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range leftovers {
+		if strings.HasSuffix(entry.Name(), ".tmp") {
+			t.Fatalf("temp file left behind: %s", entry.Name())
+		}
 	}
 }
 

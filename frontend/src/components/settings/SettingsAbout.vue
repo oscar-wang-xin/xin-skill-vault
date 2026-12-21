@@ -4,10 +4,21 @@ import { inject, ref } from "vue";
 import type { SettingsContext } from "./context";
 import AppIcon from "@/components/AppIcon.vue";
 import HelpModal from "@/components/HelpModal.vue";
+import { openExternalWithToast } from "@/lib/external-link";
+import { useUiStore } from "@/stores/ui";
 const { APP_META, brand, releaseURL, updateNote, hasUpdateSource, checking, updateInfo, downloading, downloaded, checkUpdate, downloadUpdate, runDownloadedUpdate, openGiteeMirror, openDonate } = inject<SettingsContext>("settingsCtx")!
 
 /** 使用帮助面板开关（只有这个页面用，不必进 SettingsContext）。 */
 const helpOpen = ref(false);;
+
+const ui = useUiStore();
+
+/** 更新日志：走统一的外链校验（只放行 https）并在被拦/打不开时给 toast。 */
+const openReleaseLog = async () => {
+  const url = releaseURL.value;
+  if (!url) return;
+  await openExternalWithToast(url, (text, tone) => ui.toast(text, tone ?? "warn"));
+};
 </script>
 
 <template>
@@ -31,9 +42,9 @@ const helpOpen = ref(false);;
             <div class="set-row">
               <div class="sr-text"><b>{{ $t("settings.current_version") }}</b><span>v{{ APP_META.version }}</span></div>
               <div class="sr-ctl">
-                <a v-if="releaseURL" class="btn sm about-link" :href="releaseURL" target="_blank" rel="noreferrer" :data-tip="$t('settings.view_version_history_and_update_notes')">
+                <button v-if="releaseURL" class="btn sm about-link" type="button" :data-tip="$t('settings.view_version_history_and_update_notes')" @click="openReleaseLog">
                   <AppIcon name="external" :size="13" /> {{ $t("settings.update_log") }}
-                </a>
+                </button>
                 <button class="btn sm" type="button" :data-tip="$t('help.open_tip')" @click="helpOpen = true">
                   <AppIcon name="file" :size="13" /> {{ $t("help.open") }}
                 </button>

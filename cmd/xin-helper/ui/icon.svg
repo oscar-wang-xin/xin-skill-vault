@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- xin-helper 程序图标：主程序同款深蓝圆角方块 + 薄荷绿描边 + 小火箭（brand rocket） -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#12233a"/>
+      <stop offset="1" stop-color="#0b1526"/>
+    </linearGradient>
+    <linearGradient id="rkBody" x1="0.2" y1="0" x2="0.85" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="46%" stop-color="#EEF1F5"/>
+      <stop offset="100%" stop-color="#BAC2CC"/>
+    </linearGradient>
+    <linearGradient id="rkFin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#C6CDD6"/>
+      <stop offset="100%" stop-color="#848D99"/>
+    </linearGradient>
+    <linearGradient id="rkFinR" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#C6CDD6"/>
+      <stop offset="100%" stop-color="#848D99"/>
+    </linearGradient>
+    <linearGradient id="rkFlame" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFD08A"/>
+      <stop offset="55%" stop-color="#FF9A3C"/>
+      <stop offset="100%" stop-color="#F0610A"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="500" height="500" rx="114" fill="url(#bg)" stroke="#2ee6a0" stroke-width="6"/>
+  <g transform="translate(80 64) scale(15)">
+    <path d="M12 1.6c3.4 3.3 5 7.2 5 11.2v3.8H7v-3.8c0-4 1.6-7.9 5-11.2Z" fill="url(#rkBody)" stroke="#A9B1BD" stroke-width="0.55"/>
+    <path d="M10.2 6.4c-.9 2.3-1.4 4.6-1.4 7v2.6" stroke="#FFFFFF" stroke-width="1.1" stroke-linecap="round" opacity="0.9"/>
+    <path d="M7 13.4 4.2 17.7v2.7L7 18.6Z" fill="url(#rkFin)" stroke="#7E8792" stroke-width="0.4"/>
+    <path d="M17 13.4l2.8 4.3v2.7L17 18.6Z" fill="url(#rkFinR)" stroke="#7E8792" stroke-width="0.4"/>
+    <circle cx="12" cy="9" r="2.1" fill="#2B2F35"/>
+    <circle cx="11.35" cy="8.35" r="0.6" fill="#FFFFFF" opacity="0.9"/>
+    <path d="M12 17.6c-1.4 2-1.4 4 0 5.8 1.4-1.8 1.4-3.8 0-5.8Z" fill="url(#rkFlame)"/>
+  </g>
+</svg>

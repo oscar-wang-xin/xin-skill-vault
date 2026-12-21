@@ -17,9 +17,10 @@ import FeedToolbar from "@/components/FeedToolbar.vue";
 import { confirmAction } from "@/lib/confirm";
 import { ALL_TAB, UNCATEGORIZED } from "@/lib/categories";
 import { DEFAULT_FEED_SORT, feedMatches, sortFeed, type FeedSort } from "@/lib/feed-sort";
+import { openExternalWithToast } from "@/lib/external-link";
 import { tagOf } from "@/lib/tags";
 import { installedSkillIdFrom } from "@/lib/recommend";
-import { getRecommendations, installFromURL, openExternalURL, serviceErrorText } from "@/services/vault";
+import { getRecommendations, installFromURL, serviceErrorText } from "@/services/vault";
 import type { RecommendFeedDTO, RecommendSkillDTO } from "@/services/vault";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
@@ -173,8 +174,13 @@ const install = async (item: RecommendSkillDTO) => {
 const openHomepage = async (item: RecommendSkillDTO) => {
   const target = item.homepage || item.installUrl || item.url;
   if (!target) return;
-  const opened = await openExternalURL(target);
-  if (!opened) ui.toast(t("market.open_link_failed", { error: serviceErrorText(t("market.please_check_the_system_browser")) }), "warn");
+  // 被协议校验拦下（`http://` 的 homepage）与系统打不开要分开说：
+  // 前者是安全策略，提示里给出被拦下的地址；后者才是「检查系统浏览器」。
+  await openExternalWithToast(
+    target,
+    (text, tone) => ui.toast(text, tone ?? "warn"),
+    t("market.open_link_failed", { error: serviceErrorText(t("market.please_check_the_system_browser")) }),
+  );
 };
 
 const openInstalled = (item: RecommendSkillDTO) => {

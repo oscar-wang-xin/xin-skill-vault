@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import { confirmAction } from "@/lib/confirm";
-import { beginBatchProgress, finishBatchProgress, updateBatchProgress } from "@/lib/batch-progress";
-
-import { t } from "@/i18n";
+/**
+ * 项目页：左侧项目索引，右侧项目详情（目录、接入的 Agent、技能表）。
+ * 页面结构：
+ * .view-head / .project-body / .project-layout / .project-side / .project-main
+ * / .pj-head / .pj-bar / .pj-list / .pj-table / .pj-row / .pj-foot-note / .pa-chip
+ * 新建、重命名、移除、配置 Agent、增删技能都写回后端（浏览器预览保留本地回退）。
+ *
+ * 脚本按功能块拆到 ./projects/ 下的 composables（数据 / 技能分发 / 弹层 / 同步 / 左栏宽度），
+ * 这里只负责组装：键盘事件与模板用到的变量解构。
+ */
+import { onBeforeUnmount, onMounted } from "vue";
 import AppIcon from "@/components/AppIcon.vue";
 import AgentGlyph from "@/components/AgentGlyph.vue";
 import EmptyState from "@/components/EmptyState.vue";
@@ -12,667 +18,98 @@ import ViewSkeleton from "@/components/ViewSkeleton.vue";
 import SkillDrawer from "@/components/SkillDrawer.vue";
 import { folderName } from "@/lib/library-filters";
 import { skillName } from "@/lib/skill-view";
-import type { Skill } from "@/lib/types";
-import { useUiStore } from "@/stores/ui";
-import { useVault } from "@/stores/vault";
-import { pickDirectory, serviceErrorText } from "@/services/vault";
-import type { ProjectSkillDiffDTO } from "@/services/vault";
 import ProjectSkillSyncModal from "@/components/projects/ProjectSkillSyncModal.vue";
-import ProjectSyncReportModal, { type SyncReportRow } from "@/components/projects/ProjectSyncReportModal.vue";
+import ProjectSyncReportModal from "@/components/projects/ProjectSyncReportModal.vue";
+import { useProjectData } from "./projects/useProjectData";
+import { useProjectSkills } from "./projects/useProjectSkills";
+import { useProjectModals } from "./projects/useProjectModals";
+import { useProjectSync } from "./projects/useProjectSync";
+import { useProjectPaneResize } from "./projects/useProjectPaneResize";
 
-/**
- * 项目页：左侧项目索引，右侧项目详情（目录、接入的 Agent、技能表）。
- * 页面结构：
- * .view-head / .project-body / .project-layout / .project-side / .project-main
- * / .pj-head / .pj-bar / .pj-list / .pj-table / .pj-row / .pj-foot-note / .pa-chip
- * 新建、重命名、移除、配置 Agent、增删技能都写回后端（浏览器预览保留本地回退）。
- */
+/* ---------- 功能块 ---------- */
 
-interface ProjectRec {
-  id: string;
-  name: string;
-  path: string;
-  agents: string[];
-  skills?: string[];
-  skillAgents?: Record<string, string[]>;
-  created?: string;
-}
+const projectData = useProjectData();
+const projectSkills = useProjectSkills(projectData);
+const projectModals = useProjectModals(projectData, projectSkills);
+const projectSync = useProjectSync(projectData, projectSkills, projectModals);
+const pane = useProjectPaneResize();
 
-const ui = useUiStore();
-const previewMode = import.meta.env.DEV;
-const vault = useVault();
-
-const FALLBACK: ProjectRec = { id: "", name: "", path: "", agents: [], created: "" };
-
-const agentList = computed(() => vault.agents);
-const findAgent = (id: string) => agentList.value.find((a) => a.id === id);
-const agentName = (id: string) => findAgent(id)?.name ?? id;
-const agentShort = (id: string) => findAgent(id)?.short ?? id.slice(0, 2).toUpperCase();
-const agentIcon = (id: string) => findAgent(id)?.icon ?? "";
-const agentColor = (id: string) => findAgent(id)?.color ?? "#94a3b8";
-
-/* ---------- 数据：以后端 store 为准 ---------- */
-
-const projects = computed<ProjectRec[]>(() => vault.projects as ProjectRec[]);
-
-/** 项目列表随后端就绪才可信；这之前用占位，别把「还没读完」显示成「还没有项目」。
- *  浏览器预览没有后端，backendLoaded 永远为假，不能一直占位。 */
-const booting = computed(() => !previewMode && !vault.backendLoaded);
-const pModes = computed<Record<string, Record<string, string>>>(() => vault.projectModes);
-const pSkills = computed<Record<string, Record<string, string[]>>>(() => {
-  const map: Record<string, Record<string, string[]>> = {};
-  for (const project of projects.value) {
-    const byAgent: Record<string, string[]> = {};
-    for (const agentId of project.agents) byAgent[agentId] = [];
-    for (const skillId of project.skills ?? []) {
-      // 空数组是用户明确“此技能不分配给任何 Agent”，不能回退成全部 Agent。
-      const targets = project.skillAgents?.[skillId] ?? [];
-      for (const agentId of targets) {
-        if (!byAgent[agentId]) continue;
-        byAgent[agentId].push(skillId);
-      }
-    }
-    map[project.id] = byAgent;
-  }
-  return map;
-});
-
-const projectId = ref<string>("");
-watch(
+/* 数据 */
+const {
+  agentList,
+  findAgent,
+  agentName,
+  agentShort,
+  agentIcon,
+  agentColor,
   projects,
-  (list) => {
-    if (!list.some((p) => p.id === projectId.value)) projectId.value = list[0]?.id ?? "";
-  },
-  { immediate: true },
-);
-const current = computed<ProjectRec>(
-  () => projects.value.find((p) => p.id === projectId.value) ?? projects.value[0] ?? FALLBACK,
-);
+  booting,
+  pSkills,
+  current,
+  skillIdsOf,
+  skills,
+  agentsForSkill,
+  modeLabel,
+} = projectData;
+/* 技能分发与勾选 */
+const {
+  isChecked,
+  selectedCount,
+  openProject,
+  toggleCheck,
+  checkAll,
+  checkNone,
+  removeSkill,
+  batchRemove,
+  openDetail,
+} = projectSkills;
+/* 弹层 */
+const {
+  modal,
+  draftName,
+  draftPath,
+  renameDraft,
+  pickedAgents,
+  pickedSkills,
+  skillQuery,
+  closeModal,
+  openCreate,
+  browseDir,
+  submitCreate,
+  openRename,
+  submitRename,
+  openDelete,
+  confirmDelete,
+  openProjectAgents,
+  submitProjectAgents,
+  addableSkills,
+  openAddSkill,
+  submitAddSkill,
+  openSkillAgents,
+  submitSkillAgents,
+} = projectModals;
+/* 同步 */
+const {
+  syncSkill,
+  syncAgent,
+  syncDiff,
+  syncBusy,
+  syncAgents,
+  loadSyncDiff,
+  checkingCopies,
+  syncReport,
+  syncReportOpen,
+  checkProjectCopies,
+  syncAllProjectCopies,
+  retryProjectSync,
+  openProjectSync,
+  closeSync,
+  applySync,
+} = projectSync;
+/* 左栏宽度 */
+const { sideW, startResize, stopResize, resetSide } = pane;
 
-/* ---------- 派生 ---------- */
-
-const agentsOf = (pid: string): Record<string, string[]> => ({ ...(pSkills.value[pid] ?? {}) });
-
-const agentsWithout = (pid: string, skillId: string): Record<string, string[]> => {
-  const map = agentsOf(pid);
-  for (const agentId of Object.keys(map)) {
-    map[agentId] = map[agentId].filter((id) => id !== skillId);
-  }
-  return map;
-};
-
-const agentsExcept = (pid: string, skillIds: Set<string>): Record<string, string[]> => {
-  const map = agentsOf(pid);
-  for (const agentId of Object.keys(map)) {
-    map[agentId] = map[agentId].filter((id) => !skillIds.has(id));
-  }
-  return map;
-};
-
-const skillIdsOf = (pid: string): string[] => {
-  const map = pSkills.value[pid] ?? {};
-  const seen = new Set<string>();
-  for (const list of Object.values(map)) for (const id of list ?? []) seen.add(id);
-  return [...seen];
-};
-
-const skills = computed<Skill[]>(() =>
-  skillIdsOf(current.value.id)
-    .map((id) => vault.skills.find((s) => s.id === id))
-    .filter((s): s is Skill => !!s),
-);
-
-const agentsForSkill = (pid: string, sid: string): string[] => {
-  const map = pSkills.value[pid] ?? {};
-  return Object.keys(map).filter((aid) => (map[aid] ?? []).includes(sid));
-};
-
-const modeLabel = (sid: string): string =>
-  pModes.value[current.value.id]?.[sid] === "copy" ? t("projects.mode_copy") : t("projects.mode_link");
-
-const distributeProjectSkills = async (ids: string[]) => {
-  if (!ids.length) return;
-  const result = await vault.distributeProject(
-    current.value.id,
-    ids,
-    vault.distributeMode,
-    pModes.value[current.value.id] ?? {},
-  );
-  const errors = result?.errors ?? [];
-  if (errors.length > 0) {
-    ui.toast(t("projects.toast_distribute_failed", { count: errors.length, error: errors[0]?.message ?? "" }), "warn");
-  }
-};
-
-const syncSkill = ref<Skill | null>(null);
-const syncAgent = ref("");
-const syncDiff = ref<ProjectSkillDiffDTO | null>(null);
-const syncBusy = ref(false);
-const syncAgents = computed(() =>
-  syncSkill.value
-    ? agentsForSkill(current.value.id, syncSkill.value.id).map((id) => ({
-        id,
-        name: agentName(id),
-        icon: agentIcon(id),
-        short: agentShort(id),
-        color: agentColor(id),
-      }))
-    : [],
-);
-const loadSyncDiff = async () => {
-  if (!syncSkill.value || !syncAgent.value) return;
-  syncBusy.value = true;
-  syncDiff.value = await vault.compareProjectSkill({
-    projectId: current.value.id,
-    agentId: syncAgent.value,
-    slug: syncSkill.value.slug,
-  });
-  syncBusy.value = false;
-};
-
-const checkingCopies = ref(false);
-const syncReport = ref<SyncReportRow[]>([]);
-const syncReportOpen = ref(false);
-const checkProjectCopies = async () => {
-  if (!skills.value.length) {
-    ui.toast(t("projects.toast_empty"), "warn");
-    return;
-  }
-  checkingCopies.value = true;
-  const diffs = await vault.compareProjectSkills(current.value.id);
-  checkingCopies.value = false;
-  if (!diffs) {
-    ui.toast(t("projects.toast_check_failed", { error: serviceErrorText(t("projects.backend_unavailable")) }), "warn");
-    return;
-  }
-  const newer = diffs.filter((item) => item.status === "project-newer").length;
-  const missing = diffs.filter((item) => item.status === "missing" || item.status === "invalid").length;
-  ui.toast(t("projects.toast_check_result", { count: diffs.length, newer, missing }), newer || missing ? "warn" : "ok");
-  if (newer) {
-    const first = diffs.find((item) => item.status === "project-newer");
-    const skill = first ? skills.value.find((item) => item.id === first.skillId) : undefined;
-    if (skill) await openProjectSync(skill);
-  }
-};
-
-const runProjectSyncItems = async (actionable: ProjectSkillDiffDTO[]) => {
-  checkingCopies.value = true;
-  let ok = 0;
-  let failed = 0;
-  const report: SyncReportRow[] = [];
-  beginBatchProgress(t("projects.batch_sync_title"), actionable.length, t("projects.batch_prepare"));
-  try {
-    for (const [index, item] of actionable.entries()) {
-      updateBatchProgress(index, t("projects.batch_syncing", { slug: item.slug }));
-      const skill = skills.value.find((candidate) => candidate.id === item.skillId);
-      if (!skill) {
-        failed++;
-        report.push({ name: item.slug, agent: agentName(item.agentId), direction: t("projects.direction_unknown"), ok: false, message: t("projects.err_missing"), skillId: item.skillId, agentId: item.agentId, status: item.status, slug: item.slug });
-        updateBatchProgress(index + 1);
-        continue;
-      }
-      if (item.status === "project-newer") {
-        const result = await vault.importProjectSkill({ projectId: current.value.id, agentId: item.agentId, slug: item.slug, update: true });
-        if (result) ok++;
-        else failed++;
-        report.push({
-          name: skill.name,
-          agent: agentName(item.agentId),
-          direction: t("projects.direction_pull"),
-          ok: !!result,
-          message: result ? "" : serviceErrorText(t("projects.err_pull")),
-          skillId: item.skillId,
-          agentId: item.agentId,
-          status: item.status,
-          slug: item.slug,
-        });
-      } else {
-        const result = await vault.distributeProject(current.value.id, [item.skillId], vault.distributeMode);
-        const success = !!result && !result.errors?.length;
-        if (success) ok++;
-        else failed++;
-        report.push({
-          name: skill.name,
-          agent: agentName(item.agentId),
-          direction: t("projects.direction_push"),
-          ok: success,
-          message: success ? "" : result?.errors?.[0]?.message ?? serviceErrorText(t("projects.err_push")),
-          skillId: item.skillId,
-          agentId: item.agentId,
-          status: item.status,
-          slug: item.slug,
-        });
-      }
-      updateBatchProgress(index + 1);
-    }
-    syncReport.value = report;
-    syncReportOpen.value = true;
-    ui.toast(t("projects.toast_sync_done", { ok, failed }), failed ? "warn" : "ok");
-  } finally {
-    checkingCopies.value = false;
-    finishBatchProgress();
-  }
-};
-
-const syncAllProjectCopies = async () => {
-  if (checkingCopies.value) return;
-  if (!skills.value.length) {
-    ui.toast(t("projects.toast_empty"), "warn");
-    return;
-  }
-  const diffs = await vault.compareProjectSkills(current.value.id);
-  if (!diffs) {
-    ui.toast(t("projects.toast_check_failed", { error: serviceErrorText(t("projects.backend_unavailable")) }), "warn");
-    return;
-  }
-  const actionable = diffs.filter((item) => item.status === "project-newer" || item.status === "library-newer" || item.status === "missing");
-  if (!actionable.length) {
-    ui.toast(t("projects.toast_all_same"), "info");
-    return;
-  }
-  if (!(await confirmAction(t("projects.confirm_sync", { count: actionable.length }), {
-    title: t("projects.batch_sync_title"),
-    confirmText: t("projects.confirm_sync_action"),
-  }))) return;
-  await runProjectSyncItems(actionable);
-};
-
-const retryProjectSync = async () => {
-  const failed = syncReport.value.filter((row) => !row.ok && row.skillId && row.agentId && row.status);
-  syncReportOpen.value = false;
-  if (!failed.length) return;
-  await runProjectSyncItems(failed.map((row) => ({
-    projectId: current.value.id,
-    agentId: row.agentId || "",
-    skillId: row.skillId || "",
-    slug: row.slug || "",
-    status: row.status || "",
-  } as ProjectSkillDiffDTO)));
-};
-
-const openProjectSync = async (s: Skill) => {
-  const agents = agentsForSkill(current.value.id, s.id);
-  if (!agents.length) {
-    ui.toast(t("projects.toast_no_agents"), "warn");
-    return;
-  }
-  syncSkill.value = s;
-  syncAgent.value = agents[0] ?? "";
-  syncDiff.value = null;
-  modal.value = "sync-skill";
-  await loadSyncDiff();
-};
-
-const closeSync = () => {
-  syncSkill.value = null;
-  syncDiff.value = null;
-  syncBusy.value = false;
-  closeModal();
-};
-
-const applySync = async (direction: "pull" | "push") => {
-  if (!syncSkill.value || !syncAgent.value) return;
-  if (direction === "pull" && !(await confirmAction(t("projects.confirm_pull", { name: syncSkill.value.name }), {
-    title: t("projects.confirm_pull_title"),
-    confirmText: t("projects.confirm_pull_action"),
-    tone: "danger",
-  }))) return;
-  syncBusy.value = true;
-  if (direction === "pull") {
-    const result = await vault.importProjectSkill({
-      projectId: current.value.id,
-      agentId: syncAgent.value,
-      slug: syncSkill.value.slug,
-      update: true,
-    });
-    syncBusy.value = false;
-    if (!result) {
-      ui.toast(serviceErrorText(t("projects.err_sync")), "warn");
-      return;
-    }
-    ui.toast(t("projects.toast_pulled", { name: syncSkill.value.name }), "ok");
-  } else {
-    const result = await vault.distributeProject(
-      current.value.id,
-      [syncSkill.value.id],
-      vault.distributeMode,
-    );
-    syncBusy.value = false;
-    if (!result || result.errors?.length) {
-      ui.toast(t("projects.toast_push_failed", { error: result?.errors?.[0]?.message ?? serviceErrorText(t("projects.backend_unavailable")) }), "warn");
-      return;
-    }
-    ui.toast(t("projects.toast_pushed", { name: syncSkill.value.name }), "ok");
-  }
-  closeSync();
-};
-
-const removeProjectSkills = async (ids: string[]) => {
-  if (!ids.length) return;
-  await vault.removeProjectDistribution(current.value.id, ids);
-};
-
-const checked = ref<string[]>([]);
-const isChecked = (id: string) => checked.value.includes(id);
-const selectedCount = computed(() => skills.value.filter((s) => isChecked(s.id)).length);
-
-/* ---------- 数据改写 ---------- */
-
-const dropSkill = async (pid: string, sid: string) => {
-  const project = vault.projects.find((p) => p.id === pid);
-  if (!project) return;
-  const ids = (project.skills ?? []).filter((id) => id !== sid);
-  if (!(await vault.saveProjectSkills(pid, ids, pModes.value[pid] ?? {}, agentsWithout(pid, sid)))) {
-    ui.toast(t("projects.toast_save_failed"), "warn");
-  }
-};
-
-/* ---------- 列表交互 ---------- */
-
-const openProject = (p: ProjectRec) => {
-  if (p.id === projectId.value) return;
-  projectId.value = p.id;
-  checked.value = [];
-  ui.toast(t("projects.toast_opened", { name: p.name }), "info");
-};
-
-const toggleCheck = (s: Skill) => {
-  if (isChecked(s.id)) {
-    checked.value = checked.value.filter((id) => id !== s.id);
-    ui.toast(t("projects.toast_unselected", { name: s.name }), "info");
-    return;
-  }
-  checked.value = [...checked.value, s.id];
-  ui.toast(t("projects.toast_selected", { name: s.name }), "info");
-};
-
-const checkAll = () => {
-  checked.value = skills.value.map((s) => s.id);
-  ui.toast(t("projects.toast_all_selected", { project: current.value.name, count: checked.value.length }), "info");
-};
-
-const checkNone = () => {
-  if (!checked.value.length) return;
-  checked.value = [];
-  ui.toast(t("projects.toast_selection_cleared"), "info");
-};
-
-const removeSkill = async (s: Skill) => {
-  await dropSkill(current.value.id, s.id);
-  await removeProjectSkills([s.id]);
-  checked.value = checked.value.filter((id) => id !== s.id);
-  ui.toast(t("projects.toast_skill_removed", { project: current.value.name, name: s.name }), "warn");
-};
-
-const batchRemove = async () => {
-  if (!selectedCount.value) return;
-  const total = selectedCount.value;
-  const remove = new Set(checked.value);
-  const ids = (current.value.skills ?? []).filter((id) => !remove.has(id));
-  beginBatchProgress(t("projects.batch_remove_title"), total, t("projects.batch_remove_update"));
-  try {
-    if (!(await vault.saveProjectSkills(current.value.id, ids, pModes.value[current.value.id] ?? {}, agentsExcept(current.value.id, remove)))) {
-      ui.toast(t("projects.toast_save_failed"), "warn");
-      return;
-    }
-    updateBatchProgress(total, t("projects.batch_remove_dist"));
-    await removeProjectSkills([...checked.value]);
-    checked.value = [];
-    ui.toast(t("projects.toast_batch_removed", { project: current.value.name, count: total }), "warn");
-  } finally {
-    finishBatchProgress();
-  }
-};
-
-const openDetail = (s: Skill) => ui.openSkill(s);
-
-/* ---------- 左栏宽度拖拽 ---------- */
-
-const sideW = ref(280);
-const MIN_SIDE = 210;
-const MAX_SIDE = 420;
-let dragging = false;
-let dragFromX = 0;
-let dragFromW = 0;
-
-const onResizeMove = (e: PointerEvent) => {
-  if (!dragging) return;
-  sideW.value = Math.min(MAX_SIDE, Math.max(MIN_SIDE, dragFromW + (e.clientX - dragFromX)));
-};
-const stopResize = () => {
-  dragging = false;
-  window.removeEventListener("pointermove", onResizeMove);
-  window.removeEventListener("pointerup", stopResize);
-};
-const startResize = (e: PointerEvent) => {
-  dragging = true;
-  dragFromX = e.clientX;
-  dragFromW = sideW.value;
-  window.addEventListener("pointermove", onResizeMove);
-  window.addEventListener("pointerup", stopResize);
-};
-const resetSide = () => {
-  sideW.value = 280;
-};
-
-/* ---------- 弹层 ---------- */
-
-type ModalKind =
-  | ""
-  | "new-project"
-  | "rename-project"
-  | "delete-project"
-  | "proj-agents"
-  | "add-skill"
-  | "sync-skill"
-  | "skill-agents";
-
-const modal = ref<ModalKind>("");
-const draftName = ref("");
-const draftPath = ref("");
-const renameDraft = ref("");
-const pickedAgents = ref<string[]>([]);
-const pickedSkills = ref<string[]>([]);
-const skillQuery = ref("");
-const activeSkillId = ref("");
-
-const closeModal = () => {
-  modal.value = "";
-};
-
-const stamp = () => {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
-};
-
-const openCreate = () => {
-  draftName.value = "";
-  draftPath.value = "";
-  pickedAgents.value = agentList.value.filter((a) => a.detected).slice(0, 1).map((a) => a.id);
-  modal.value = "new-project";
-};
-
-const browseDir = async () => {
-  const selected = await pickDirectory();
-  if (selected === null) {
-    ui.toast(previewMode ? t("projects.preview_picker") : t("projects.picker_failed", { error: serviceErrorText(t("projects.check_permissions")) }), previewMode ? "info" : "warn");
-    return;
-  }
-  if (selected) draftPath.value = selected;
-};
-
-const submitCreate = async () => {
-  const name = draftName.value.trim();
-  const path = draftPath.value.trim();
-  if (!name) {
-    ui.toast(t("projects.toast_name_required"), "warn");
-    return;
-  }
-  if (!path) {
-    ui.toast(t("projects.toast_dir_required"), "warn");
-    return;
-  }
-  if (projects.value.some((p) => p.name === name)) {
-    ui.toast(t("projects.toast_exists", { name }), "warn");
-    return;
-  }
-  const created = await vault.createProject(name, path, pickedAgents.value);
-  if (created) {
-    projectId.value = created.id;
-  } else if (previewMode && !vault.backendLoaded) {
-    const id = `pr-${Date.now().toString(36)}`;
-    vault.projects.unshift({ id, name, path, agents: [...pickedAgents.value], skills: [], created: stamp() });
-    vault.projectModes[id] = {};
-    projectId.value = id;
-  } else {
-    ui.toast(t("projects.toast_create_failed"), "warn");
-    return;
-  }
-  checked.value = [];
-  closeModal();
-  ui.toast(t("projects.toast_created", { name }), "ok");
-};
-
-const openRename = () => {
-  renameDraft.value = current.value.name;
-  modal.value = "rename-project";
-};
-
-const submitRename = async () => {
-  const name = renameDraft.value.trim();
-  if (!name) {
-    ui.toast(t("projects.toast_rename_empty"), "warn");
-    return;
-  }
-  const ok = await vault.renameProject(current.value.id, name);
-  if (!ok && previewMode && !vault.backendLoaded) {
-    const target = vault.projects.find((p) => p.id === current.value.id);
-    if (target) target.name = name;
-  } else if (!ok) {
-    ui.toast(t("projects.toast_rename_failed"), "warn");
-    return;
-  }
-  closeModal();
-  ui.toast(t("projects.toast_renamed", { name }), "ok");
-};
-
-const openDelete = () => {
-  modal.value = "delete-project";
-};
-
-const confirmDelete = async () => {
-  const target = current.value;
-  const ok = await vault.deleteProject(target.id);
-  if (!ok && vault.backendLoaded) {
-    ui.toast(t("projects.toast_delete_failed"), "warn");
-    return;
-  }
-  if (!ok) {
-    const index = vault.projects.findIndex((p) => p.id === target.id);
-    if (index >= 0) vault.projects.splice(index, 1);
-    delete vault.projectModes[target.id];
-  }
-  projectId.value = vault.projects[0]?.id ?? "";
-  checked.value = [];
-  closeModal();
-  ui.toast(t("projects.toast_removed", { name: target.name }), "warn");
-};
-
-const openProjectAgents = () => {
-  pickedAgents.value = [...current.value.agents];
-  modal.value = "proj-agents";
-};
-
-const submitProjectAgents = async () => {
-  const pid = current.value.id;
-  const picked = [...pickedAgents.value];
-  const ok = await vault.saveProjectAgents(pid, picked);
-  if (!ok && vault.backendLoaded) {
-    ui.toast(t("projects.toast_agents_save_failed"), "warn");
-    return;
-  }
-  if (!ok) {
-    const target = vault.projects.find((p) => p.id === pid);
-    if (target) target.agents = picked;
-  }
-  closeModal();
-  ui.toast(t("projects.toast_agents_connected", { project: current.value.name, count: picked.length }), "ok");
-};
-
-const addableSkills = computed<Skill[]>(() => {
-  const q = skillQuery.value.trim().toLowerCase();
-  const assigned = new Set(skills.value.map((s) => s.id));
-  return vault.skills
-    .filter((s) => !assigned.has(s.id))
-    .filter((s) => !q || `${s.name} ${s.slug} ${s.group}`.toLowerCase().includes(q));
-});
-
-const openAddSkill = () => {
-  if (!current.value.agents.length) {
-    ui.toast(t("projects.toast_connect_first"), "warn");
-    openProjectAgents();
-    return;
-  }
-  pickedSkills.value = [];
-  pickedAgents.value = [...current.value.agents];
-  skillQuery.value = "";
-  modal.value = "add-skill";
-};
-
-const submitAddSkill = async () => {
-  if (!pickedSkills.value.length) {
-    ui.toast(t("projects.toast_pick_skills"), "warn");
-    return;
-  }
-  if (!pickedAgents.value.length) {
-    ui.toast(t("projects.toast_pick_agents"), "warn");
-    return;
-  }
-  const ids = new Set(current.value.skills ?? []);
-  for (const sid of pickedSkills.value) ids.add(sid);
-  const nextRelations: Record<string, string[]> = {};
-  for (const skillId of current.value.skills ?? []) {
-    nextRelations[skillId] = [...(current.value.skillAgents?.[skillId] ?? current.value.agents)];
-  }
-  for (const skillId of pickedSkills.value) nextRelations[skillId] = [...pickedAgents.value];
-  if (!(await vault.saveProjectSkills(current.value.id, [...ids], pModes.value[current.value.id] ?? {}, nextRelations))) {
-    ui.toast(t("projects.toast_save_failed"), "warn");
-    return;
-  }
-  await distributeProjectSkills([...pickedSkills.value]);
-  ui.toast(t("projects.toast_added", { count: pickedSkills.value.length, name: current.value.name }), "ok");
-  pickedSkills.value = [];
-  closeModal();
-};
-
-const openSkillAgents = (s: Skill) => {
-  activeSkillId.value = s.id;
-  pickedAgents.value = agentsForSkill(current.value.id, s.id);
-  modal.value = "skill-agents";
-};
-
-const submitSkillAgents = async () => {
-  const ids = new Set(current.value.skills ?? []);
-  if (pickedAgents.value.length) ids.add(activeSkillId.value);
-  else ids.delete(activeSkillId.value);
-  const nextRelations: Record<string, string[]> = {};
-  for (const skillId of current.value.skills ?? []) {
-    if (skillId === activeSkillId.value) {
-      if (pickedAgents.value.length) nextRelations[skillId] = [...pickedAgents.value];
-    } else {
-      nextRelations[skillId] = [...(current.value.skillAgents?.[skillId] ?? current.value.agents)];
-    }
-  }
-  if (!(await vault.saveProjectSkills(current.value.id, [...ids], pModes.value[current.value.id] ?? {}, nextRelations))) {
-    ui.toast(t("projects.toast_save_failed"), "warn");
-    return;
-  }
-  if (pickedAgents.value.length) await distributeProjectSkills([activeSkillId.value]);
-  else await removeProjectSkills([activeSkillId.value]);
-  closeModal();
-  ui.toast(t("projects.toast_agents_updated", { count: pickedAgents.value.length }), "ok");
-};
+/* ---------- 键盘 ---------- */
 
 const onKey = (e: KeyboardEvent) => {
   if (e.key === "Escape") closeModal();

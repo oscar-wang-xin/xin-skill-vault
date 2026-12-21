@@ -54,6 +54,9 @@ func (s *Service) GetAgentDirState() (ipc.AgentDirStateDTO, error) {
 		state.Overrides[agentID] = patch
 	}
 	overrideRows.Close()
+	if err := overrideRows.Err(); err != nil {
+		return state, ipc.Wrap(ipc.CodeDB, "遍历 Agent 覆盖失败", err)
+	}
 	return state, nil
 }
 

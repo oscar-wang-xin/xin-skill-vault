@@ -178,6 +178,10 @@ func (s *Service) installedSkillIndex() map[string]string {
 			index[strings.ToLower(name)] = id
 		}
 	}
+	if err := rows.Err(); err != nil {
+		// 半张索引会让已安装的技能被当成「未安装」，记日志便于排查。
+		slog.Warn("installed skill index incomplete", "error", err)
+	}
 	return index
 }
 

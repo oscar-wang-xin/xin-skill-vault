@@ -21,6 +21,10 @@ import (
 // GitHub 未认证接口每小时只允许 60 次，必须缓存；同一目录的提交不变时也没有重查的必要。
 const marketRepoTTL = 6 * time.Hour
 
+// marketRepoTransientTTL 是「暂时失败」（限流 / 网络错误 / 5xx）的缓存有效期。
+// 这类结果不能按 6 小时缓存：一次 403 不该让条目 6 小时都显示「无法判断」。
+const marketRepoTransientTTL = 10 * time.Minute
+
 // marketRepoWorkers 限制并发，避免瞬间打满 GitHub 的速率限制。
 const marketRepoWorkers = 4
 
@@ -33,7 +37,17 @@ type upstreamCommit struct {
 	Date    string `json:"date"`
 	Message string `json:"message"`
 	Missing bool   `json:"missing,omitempty"`
-	Fetched int64  `json:"fetched"`
+	// Transient 表示这次 Missing 是暂时性失败（限流 / 网络 / 5xx）而非「上游确实没有」。
+	Transient bool  `json:"transient,omitempty"`
+	Fetched   int64 `json:"fetched"`
+}
+
+// ttlSeconds 是这条缓存的有效期（秒）。
+func (c upstreamCommit) ttlSeconds() int64 {
+	if c.Transient {
+		return int64(marketRepoTransientTTL.Seconds())
+	}
+	return int64(marketRepoTTL.Seconds())
 }
 
 // upstreamCache 是「仓库+目录+分支 → 提交」的本地缓存。
@@ -67,18 +81,38 @@ func saveUpstreamCache(appDir string, entries map[string]upstreamCommit) {
 		return
 	}
 	path := marketRepoCachePath(appDir)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return
 	}
 	data, err := json.Marshal(upstreamCache{At: entries})
 	if err != nil {
 		return
 	}
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+	// 临时文件名必须唯一：固定用 path+".tmp" 时两次并发写入会互相截断，
+	// 落盘的 JSON 只剩半截，下次启动读不出来就整份缓存丢失。
+	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*.tmp")
+	if err != nil {
 		return
 	}
-	_ = os.Rename(tmp, path)
+	name := tmp.Name()
+	if _, err := tmp.Write(data); err != nil {
+		tmp.Close()
+		os.Remove(name)
+		return
+	}
+	if err := tmp.Close(); err != nil {
+		os.Remove(name)
+		return
+	}
+	if err := os.Chmod(name, 0o600); err != nil {
+		os.Remove(name)
+		return
+	}
+	if err := os.Rename(name, path); err != nil {
+		os.Remove(name)
+		return
+	}
 }
 
 // upstreamKey 唯一标识「哪个仓库的哪个目录在哪个分支上」。
@@ -101,11 +135,17 @@ func (s *Service) CheckMarketUpdates(req ipc.MarketUpdateRequest) (ipc.MarketUpd
 		return result, nil
 	}
 
+	// 共享 map 只能在持锁时读写：两次并发检查更新（刷新 / 切换源期间网络请求
+	// 长达数十秒）会同时跑这个函数，各自拿锁外引用写入会让进程直接 fatal。
+	// 所以这里先拷一份只读快照给后面的读取用，写入统一在结束处合并。
 	s.marketMu.Lock()
 	if s.marketUpstream == nil {
 		s.marketUpstream = loadUpstreamCache(s.paths.AppDir)
 	}
-	cache := s.marketUpstream
+	cache := make(map[string]upstreamCommit, len(s.marketUpstream))
+	for key, entry := range s.marketUpstream {
+		cache[key] = entry
+	}
 	s.marketMu.Unlock()
 
 	now := time.Now().Unix()
@@ -122,17 +162,30 @@ func (s *Service) CheckMarketUpdates(req ipc.MarketUpdateRequest) (ipc.MarketUpd
 		}
 		seen[key] = true
 		cached, ok := cache[key]
-		if ok && now-cached.Fetched <= int64(marketRepoTTL.Seconds()) {
+		if ok && now-cached.Fetched <= cached.ttlSeconds() {
 			continue
 		}
 		queue = append(queue, key)
 	}
 
 	if len(queue) > 0 {
-		s.fetchUpstream(queue, cache, now)
+		// fetchUpstream 只在局部 map 里收集，网络请求结束后一次性合并进共享 map。
+		fetched := s.fetchUpstream(queue, now)
 		s.marketMu.Lock()
-		s.marketUpstream = cache
-		saveUpstreamCache(s.paths.AppDir, cache)
+		if s.marketUpstream == nil {
+			s.marketUpstream = map[string]upstreamCommit{}
+		}
+		for key, entry := range fetched {
+			s.marketUpstream[key] = entry
+			cache[key] = entry
+		}
+		// 落盘用合并后的完整快照，而且还在锁里：先解锁再写的话，
+		// 后完成的旧快照可能盖掉新结果，缓存文件平白丢几条（下次又得去问 GitHub）。
+		snapshot := make(map[string]upstreamCommit, len(s.marketUpstream))
+		for key, entry := range s.marketUpstream {
+			snapshot[key] = entry
+		}
+		saveUpstreamCache(s.paths.AppDir, snapshot)
 		s.marketMu.Unlock()
 	}
 
@@ -164,8 +217,12 @@ func (s *Service) CheckMarketUpdates(req ipc.MarketUpdateRequest) (ipc.MarketUpd
 	return result, nil
 }
 
-// fetchUpstream 并发拉取一批上游提交，结果写进 cache。
-func (s *Service) fetchUpstream(keys []string, cache map[string]upstreamCommit, now int64) {
+// fetchUpstream 并发拉取一批上游提交，结果收集在调用方传入的局部 map 里返回。
+//
+// 不碰 Service 上的共享 map：那次合并由调用方持 marketMu 一次性完成，
+// 两次并发的检查更新才不会同时写同一个 map（那是 fatal error，recover 接不住）。
+func (s *Service) fetchUpstream(keys []string, now int64) map[string]upstreamCommit {
+	fetched := make(map[string]upstreamCommit, len(keys))
 	client := &http.Client{Timeout: 15 * time.Second}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
@@ -186,7 +243,7 @@ func (s *Service) fetchUpstream(keys []string, cache map[string]upstreamCommit, 
 				entry := fetchUpstreamCommit(client, parts[0], parts[1], parts[2])
 				entry.Fetched = now
 				mu.Lock()
-				cache[key] = entry
+				fetched[key] = entry
 				mu.Unlock()
 			}
 		}()
@@ -196,6 +253,7 @@ func (s *Service) fetchUpstream(keys []string, cache map[string]upstreamCommit, 
 	}
 	close(jobs)
 	wg.Wait()
+	return fetched
 }
 
 // fetchUpstreamCommit 读某个目录在某个分支上的最后一次提交。
@@ -222,16 +280,20 @@ func fetchUpstreamCommitContext(ctx context.Context, client *http.Client, repo, 
 	httpReq.Header.Set("User-Agent", "xin-skill-vault")
 	resp, err := client.Do(httpReq)
 	if err != nil {
-		return upstreamCommit{Missing: true}
+		return upstreamCommit{Missing: true, Transient: true}
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return upstreamCommit{Missing: true}
+		return upstreamCommit{Missing: true, Transient: true}
 	}
 	if resp.StatusCode != http.StatusOK {
-		// 404 仓库/目录不存在，422 分支不存在，其余（含限流）都算无法判断。
-		return upstreamCommit{Missing: true}
+		// 404 仓库/目录不存在，422 分支不存在：这些是确定的缺失，可按 6 小时缓存。
+		// 其余（限流 403 / 5xx 等）只是暂时问不到，标成瞬态，短 TTL 后再试。
+		if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusUnprocessableEntity {
+			return upstreamCommit{Missing: true}
+		}
+		return upstreamCommit{Missing: true, Transient: true}
 	}
 	var list []struct {
 		SHA    string `json:"sha"`
@@ -242,7 +304,11 @@ func fetchUpstreamCommitContext(ctx context.Context, client *http.Client, repo, 
 			} `json:"committer"`
 		} `json:"commit"`
 	}
-	if err := json.Unmarshal(body, &list); err != nil || len(list) == 0 {
+	if err := json.Unmarshal(body, &list); err != nil {
+		// 响应体读不懂多半是网络/网关抽风：按瞬态处理，别缓存成「确定缺失」。
+		return upstreamCommit{Missing: true, Transient: true}
+	}
+	if len(list) == 0 {
 		return upstreamCommit{Missing: true}
 	}
 	first := list[0]
@@ -259,8 +325,8 @@ func firstCommitLine(message string) string {
 		message = message[:idx]
 	}
 	message = strings.TrimSpace(message)
-	if len(message) > 120 {
-		message = message[:120] + "…"
+	if runes := []rune(message); len(runes) > 120 {
+		message = string(runes[:120]) + "…"
 	}
 	return message
 }
@@ -288,19 +354,24 @@ func normalizeRepo(raw string) string {
 // 查询失败不算安装失败：拿不到 SHA 时留空，下次检查会退化为「无法判断」，
 // 不会误报有更新。
 func probeUpstreamCommit(repo, path, ref string) string {
-	return probeUpstreamCommitContext(context.Background(), repo, path, ref)
+	commit, _ := probeUpstreamCommitContext(context.Background(), repo, path, ref)
+	return commit
 }
 
-func probeUpstreamCommitContext(ctx context.Context, repo, path, ref string) string {
+// probeUpstreamCommitContext 探测技能目录的当前提交。
+//
+// 第二个返回值 settled：false 表示这次是暂时问不到（限流 / 网络 / 5xx）——
+// 调用方不要把「没问到」当成确定结果（例如 backfill 别把空 commit 写进库）。
+func probeUpstreamCommitContext(ctx context.Context, repo, path, ref string) (string, bool) {
 	if strings.TrimSpace(repo) == "" {
-		return ""
+		return "", true
 	}
 	client := &http.Client{Timeout: 15 * time.Second}
 	entry := fetchUpstreamCommitContext(ctx, client, normalizeRepo(repo), strings.Trim(path, "/"), ref)
 	if entry.Missing {
-		return ""
+		return "", !entry.Transient
 	}
-	return entry.SHA
+	return entry.SHA, true
 }
 
 // errRepoGone 表示仓库或目录在上游已经不存在。
@@ -412,6 +483,10 @@ ORDER BY slug`
 		}
 		list = append(list, item)
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return result, ipc.Wrap(ipc.CodeDB, "遍历技能来源失败", err)
+	}
 	rows.Close()
 
 	ctx := s.workContext()
@@ -425,7 +500,13 @@ ORDER BY slug`
 			result.Skipped = append(result.Skipped, item.slug)
 			continue
 		}
-		commit := probeUpstreamCommitContext(ctx, ref.Repo, ref.Path, "")
+		commit, settled := probeUpstreamCommitContext(ctx, ref.Repo, ref.Path, "")
+		if !settled {
+			// 暂时问不到（限流/网络/5xx）：别写空 source_commit（那会被当成「已补齐」，
+			// 以后再也补不上还会被反复重探），也别计 Updated；留到下次再试。
+			result.Skipped = append(result.Skipped, item.slug)
+			continue
+		}
 		if _, err := s.conn.Exec(
 			"UPDATE skills SET source_repo = ?, source_path = ?, source_commit = ? WHERE id = ?",
 			ref.Repo, ref.Path, commit, item.id,

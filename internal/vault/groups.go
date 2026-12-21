@@ -56,6 +56,9 @@ func (s *Service) ListSkillGroups() ([]ipc.SkillGroupDTO, error) {
 		}
 	}
 	skillRows.Close()
+	if err := skillRows.Err(); err != nil {
+		return nil, ipc.Wrap(ipc.CodeDB, "遍历组合技能失败", err)
+	}
 	agentRows, err := s.conn.Query("SELECT group_id, agent_id FROM skill_group_agents ORDER BY agent_id")
 	if err != nil {
 		return nil, ipc.Wrap(ipc.CodeDB, "读取组合 Agent 失败", err)
@@ -71,6 +74,9 @@ func (s *Service) ListSkillGroups() ([]ipc.SkillGroupDTO, error) {
 		}
 	}
 	agentRows.Close()
+	if err := agentRows.Err(); err != nil {
+		return nil, ipc.Wrap(ipc.CodeDB, "遍历组合 Agent 失败", err)
+	}
 	return out, nil
 }
 

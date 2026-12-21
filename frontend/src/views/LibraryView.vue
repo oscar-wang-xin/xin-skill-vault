@@ -3,30 +3,27 @@ import { t } from "@/i18n";
 
 /**
  * 技能库：仓库、发现与组合三个页签，支持搜索、筛选、批量操作与导出。
+ *
+ * 逻辑分层：筛选排序与工具栏在 lib/（library-filters、library-toolbar），
+ * Agent 索引、勾选、发现、组合与仓库动作在 composables/library/ 下，页面只负责拼装与渲染。
  */
 import { computed, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
-import {
-  bulkDelete as bulkDeleteAction,
-  bulkSetEnabled as bulkSetEnabledAction,
-  bulkTag as bulkTagAction,
-  type LibraryBulkContext,
-} from "@/composables/useLibraryBulk";
-import { confirmAction } from "@/lib/confirm";
-import { withBatchProgress } from "@/lib/batch-progress";
 
-import { findingSlug } from "@/lib/finding";
-import { isSecureRemoteURL } from "@/lib/url";
-import type { FindingRow } from "@/lib/sample-data";
-import type { Skill, SkillGroup } from "@/lib/types";
+import type { AgentDot } from "@/components/library/SkillRow.vue";
+import { useLibraryActions } from "@/composables/library/useLibraryActions";
+import { useLibraryAgents } from "@/composables/library/useLibraryAgents";
+import { useLibraryFindings } from "@/composables/library/useLibraryFindings";
+import { useLibraryGroups } from "@/composables/library/useLibraryGroups";
+import { useLibrarySelection } from "@/composables/library/useLibrarySelection";
+import { useMarketUpdates } from "@/composables/useMarketUpdates";
 import {
   useLibraryFilters,
   type LibTab,
-  type SortDir,
-  type ScanFilter,
 } from "@/lib/library-filters";
 import { useLibraryToolbar } from "@/lib/library-toolbar";
-import { useMarketUpdates } from "@/composables/useMarketUpdates";
+import { VAULT_ROOT } from "@/lib/paths";
+import type { Skill } from "@/lib/types";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
 import AppIcon from "@/components/AppIcon.vue";
@@ -35,18 +32,16 @@ import SkillDrawer from "@/components/SkillDrawer.vue";
 import CompareModal from "@/components/CompareModal.vue";
 import SkillsHealthModal from "@/components/SkillsHealthModal.vue";
 import LibraryIgnoreModal from "@/components/library/LibraryIgnoreModal.vue";
-import LibraryGroupEditor, { type GroupDraft } from "@/components/library/LibraryGroupEditor.vue";
+import LibraryGroupEditor from "@/components/library/LibraryGroupEditor.vue";
 import GroupDetailModal from "@/components/library/GroupDetailModal.vue";
 import GroupSkillPicker from "@/components/library/GroupSkillPicker.vue";
-import URLInstallModal, { type URLInstallStatus } from "@/components/library/URLInstallModal.vue";
+import URLInstallModal from "@/components/library/URLInstallModal.vue";
 import SkillRow from "@/components/library/SkillRow.vue";
 import SkillCard from "@/components/library/SkillCard.vue";
 import LibraryFilterChips from "@/components/library/LibraryFilterChips.vue";
 import LibraryScanPanel from "@/components/library/LibraryScanPanel.vue";
 import LibraryGroupsPanel from "@/components/library/LibraryGroupsPanel.vue";
 import LibraryBulkBar from "@/components/library/LibraryBulkBar.vue";
-import { VAULT_ROOT } from "@/lib/paths";
-import { openPath, pickArchive, serviceErrorText } from "@/services/vault";
 
 const ui = useUiStore();
 const vault = useVault();
@@ -55,81 +50,18 @@ vault.seedSampleData();
 
 /** 唯一数据源：市场安装、分发结果都写在这里 */
 const skills = vault.skills;
-const findingsSource = ref<FindingRow[]>([]);
-const groups = computed(() => vault.groups);
-const scanning = ref(false);
-const scanPending = ref(false);
-const scanState = ref({ lastScan: "", targets: 0, same: 0, duration: 0, errors: 0 });
-const compareTarget = ref<{ finding: FindingRow; agentName: string; agentPath: string } | null>(null);
 const agents = computed(() => vault.agents);
 
 /** 有更新只看真实 latest 字段，不用示例 ID。 */
 const hasUpdate = (s: Skill) => Boolean(s.latest && s.version && s.latest !== s.version);
 
 /* ---------------- 通用 ---------------- */
-const agentOf = (id: string) => agents.value.find((a) => a.id === id);
-const agentName = (id: string) => agentOf(id)?.name ?? id;
-
-/** 只渲染真实存在的 Agent；图标、emoji、字母缩写由 AgentGlyph 统一回退。 */
-const dots = (ids: string[] = [], size = 18) =>
-  ids
-    .filter((id) => agentOf(id))
-    .map((id) => {
-      const a = agentOf(id);
-      return {
-        id,
-        icon: a?.icon ?? "",
-        short: a?.short ?? "",
-        name: a?.name ?? id,
-        color: a?.color ?? "#94a3b8",
-        size,
-      };
-    });
-
-const toggleAgent = async (s: Skill, agentId: string) => {
-  if (!s.enabled) {
-    ui.toast(t("library.the_skill_has_been_disabled_enable_it_first_before_distributing"), "warn");
-    return;
-  }
-  if (s.agents.includes(agentId)) {
-    await removeAgent(s, agentId);
-    return;
-  }
-  const result = await vault.distributeToAgents([s.id], [agentId], vault.distributeMode);
-  if (!result) {
-    ui.toast(t("library.distribute_failed", { error: serviceErrorText(t("library.backend_is_unavailable")) }), "warn");
-    return;
-  }
-  if (result.errors?.length) {
-    ui.toast(t("library.distribute_failed", { error: result.errors[0]?.message ?? t("library.unknown_error") }), "warn");
-    return;
-  }
-  ui.toast(t("library.distributed_to", { name: agentName(agentId) }), "ok");
-};
-
-const removeAgent = async (s: Skill, agentId: string) => {
-  const result = await vault.removeFromAgent([s.id], agentId);
-  if (!result) {
-    ui.toast(t("library.remove_failed", { error: serviceErrorText(t("library.backend_is_unavailable")) }), "warn");
-    return;
-  }
-  const errors = result.errors ?? [];
-  if (errors.length) {
-    ui.toast(t("library.remove_failed", { error: errors[0]?.message ?? t("library.unknown_error") }), "warn");
-    return;
-  }
-  ui.toast(t("library.removed_from", { agent: agentOf(agentId)?.name ?? agentId, name: s.name }), "ok");
-};
+const { dotsOf, toggleAgent, detectedAgents } = useLibraryAgents({ agents, ui, vault });
 
 /* ---------------- 页签 ---------------- */
 const skillTab = ref<LibTab>("mine");
 /** 收藏页签和技能库共用同一份列表，只固定筛选条件。 */
 const isVaultTab = computed(() => skillTab.value === "mine" || skillTab.value === "favorites");
-
-watch(skillTab, (tab) => {
-  if (tab !== "scan") compareTarget.value = null;
-  if (tab === "favorites") libChecked.value.clear();
-});
 
 /* ---------------- 仓库 ---------------- */
 /** 筛选、搜索、排序与分页规则都收在 lib/library-filters，页面只负责渲染。 */
@@ -152,86 +84,6 @@ const {
   applyQuery,
 } = useLibraryFilters({ skills: computed(() => skills), tab: skillTab, hasUpdate });
 
-const libChecked = ref<Set<string>>(new Set());
-const refreshing = ref(false);
-/** 健康检查面板：打开时才请求后端。 */
-const healthOpen = ref(false);
-// 市场可更新状态：检查与单个更新都交给 composable，页面只管布局。
-const { updatingSkillId, checkingUpdates, checkSkillUpdates, applySkillUpdate } =
-  useMarketUpdates({
-    skills: computed(() => skills),
-    toast: (text, tone) => ui.toast(text, tone),
-    updateItem: (item) => vault.updateMarketItem(item),
-  });
-
-const urlInstallOpen = ref(false);
-const urlInput = ref("");
-const urlInstalling = ref(false);
-const urlStatus = ref<URLInstallStatus | null>(null);
-const urlInstallTitle = computed(() =>
-  urlInstalling.value
-    ? t("library.installing_skill")
-    : urlStatus.value?.kind === "error"
-      ? t("library.the_last_installation_failed_click_to_view_the_reason")
-      : t("library.install_from_the_skill_website"),
-);
-
-/** 从市场安装成功后的链接进入时，用 slug 预填搜索。 */
-const applyRouteQuery = () => {
-  const raw = route.query.q;
-  const q = Array.isArray(raw) ? raw[0] : raw;
-  if (typeof q !== "string" || !q.trim()) return;
-  applyQuery(q.trim());
-};
-
-const detectedAgents = computed(() => agents.value.filter((a) => a.detected).length);
-
-const isChecked = (id: string) => libChecked.value.has(id);
-const checkedCount = computed(() => checkedSkills.value.length);
-const checkedSkills = computed(() => skills.filter((s) => libChecked.value.has(s.id)));
-const distributableChecked = computed(() => checkedSkills.value.filter((s) => s.enabled));
-const distributableCheckedCount = computed(() => distributableChecked.value.length);
-const activeSkillId = computed<string>(() => ui.drawerSkill?.id ?? "");
-
-watch(
-  () => skills.map((s) => s.id).join("|"),
-  () => {
-    const ids = new Set(skills.map((s) => s.id));
-    const next = new Set([...libChecked.value].filter((id) => ids.has(id)));
-    if (next.size !== libChecked.value.size) libChecked.value = next;
-  },
-);
-
-const toggleCheck = (id: string) => {
-  if (libChecked.value.has(id)) libChecked.value.delete(id);
-  else libChecked.value.add(id);
-};
-/** lib-all：把当前筛选结果并入已选 */
-const selectAll = () => {
-  visibleSkills.value.forEach((s) => libChecked.value.add(s.id));
-};
-const selectNone = () => libChecked.value.clear();
-
-const toggleSortDir = () => {
-  sortDir.value = sortDir.value === "asc" ? "desc" : "asc";
-};
-
-const openRepo = async () => {
-  const opened = await openPath("skills");
-  ui.toast(opened ? t("library.the_skills_directory_has_been_opened_in_the_resource_manager") : t("library.unable_to_open_skill_directory"), opened ? "ok" : "warn");
-};
-const distributeSelected = () => {
-  if (!distributableCheckedCount.value) {
-    ui.toast(t("library.the_selected_skills_are_disabled_enable_them_before_distributing"), "warn");
-    return;
-  }
-  if (distributableCheckedCount.value < checkedCount.value) {
-    ui.toast(t("library.disabled_skills_have_been_skipped"), "info");
-  }
-  ui.openDistribute(distributableChecked.value);
-};
-
-/** 把选中的技能打包成 zip：每个技能一个 <slug>/SKILL.md，外加 bundle.json */
 /** 工具栏的三档折叠、筛选弹层与搜索快捷键都由这个组合式函数负责。 */
 const {
   tier,
@@ -254,10 +106,142 @@ const {
   repoFilters,
   isVaultTab,
 });
+
+/**
+ * 列表行的 Agent 圆点按行缓存（同 PromptsView cardRows / AgentsView entryIndex）。
+ *
+ * 圆点对象在模板里现算的话，勾选、hover、进度更新都会重跑整表并造出一批新对象，
+ * SkillRow 的 props 每次都变（哪怕内容一样），白白重渲染。
+ */
+const rowDots = computed(() => {
+  const map = new Map<string, AgentDot[]>();
+  for (const s of displayedSkills.value) map.set(s.id, dotsOf(s.agents.slice(0, 3)));
+  return map;
+});
+const dotsFor = (s: Skill): AgentDot[] => rowDots.value.get(s.id) ?? [];
+
+const toggleSortDir = () => {
+  sortDir.value = sortDir.value === "asc" ? "desc" : "asc";
+};
+
+/** 勾选集合与批量动作（启停 / 删除 / 打标签）。 */
+const {
+  libChecked,
+  isChecked,
+  checkedSkills,
+  checkedCount,
+  distributableCheckedCount,
+  toggleCheck,
+  selectAll,
+  selectNone,
+  distributeSelected,
+  bulkSetEnabled,
+  bulkDelete,
+  bulkTag,
+} = useLibrarySelection({ skills, visibleSkills, ui, vault });
+
+// 市场可更新状态：检查与单个更新都交给 composable，页面只管布局。
+const { updatingSkillId, checkingUpdates, checkSkillUpdates, applySkillUpdate } =
+  useMarketUpdates({
+    skills: computed(() => skills),
+    toast: (text, tone) => ui.toast(text, tone),
+    updateItem: (item) => vault.updateMarketItem(item),
+  });
+
+/** 单条动作与仓库级动作：启停 / 收藏 / 删除 / 导入导出 / 刷新 / URL 安装。 */
+const {
+  refreshing,
+  healthOpen,
+  urlInstallOpen,
+  urlInput,
+  urlInstalling,
+  urlStatus,
+  urlInstallTitle,
+  openURLInstall,
+  installFromURL,
+  importSkills,
+  refresh,
+  openRepo,
+  exportSelected,
+  toggleFavorite,
+  toggleSkill,
+  deleteSkillFromVault,
+} = useLibraryActions({
+  ui,
+  vault,
+  checkedSkills,
+  checkedCount,
+  detectedAgents,
+  nAll,
+  nUpdate,
+  checkSkillUpdates,
+});
+
+/* ---------------- 发现 ---------------- */
+const {
+  scanning,
+  scanState,
+  compareTarget,
+  scanFilter,
+  ignoredFindings,
+  ignoreOpen,
+  pendingFindings,
+  scanFilters,
+  visibleFindings,
+  openIgnoreRules,
+  restoreIgnored,
+  restoreAllIgnored,
+  scanAgents,
+  ignoreAll,
+  findingAction,
+} = useLibraryFindings({ ui, vault });
+
+/* ---------------- 组合 ---------------- */
+const {
+  groups,
+  groupQuery,
+  groupSortBy,
+  groupSortDir,
+  visibleGroups,
+  toggleGroupSortDir,
+  groupEditor,
+  groupDetail,
+  groupPicker,
+  newGroup,
+  editGroup,
+  saveGroup,
+  openGroup,
+  openGroupPicker,
+  openGroupSkillPicker,
+  openGroupSkill,
+  saveGroupSkills,
+  removeGroupSkill,
+  deleteGroup,
+  distributeGroup,
+  applyGroupToAgents,
+} = useLibraryGroups({ skills, ui, vault });
+
+const activeSkillId = computed<string>(() => ui.drawerSkill?.id ?? "");
+
+watch(skillTab, (tab) => {
+  if (tab !== "scan") compareTarget.value = null;
+  if (tab === "favorites") libChecked.value.clear();
+});
+
+/** 从市场安装成功后的链接进入时，用 slug 预填搜索。 */
+const applyRouteQuery = () => {
+  const raw = route.query.q;
+  const q = Array.isArray(raw) ? raw[0] : raw;
+  if (typeof q !== "string" || !q.trim()) return;
+  applyQuery(q.trim());
+};
+
 const openRow = (e: Event, skill: Skill) => {
   // 先让行自己拿到焦点：抽屉关闭时焦点陷阱才知道该还给谁
   (e.currentTarget as HTMLElement | null)?.focus();
-  ui.openSkill(skill, displayedSkills.value);
+  // 抽屉的「上一个 / 下一个」用完整筛选结果，而不是当前渲染的一页，
+  // 否则第 200 条之后按「下一个」会停住，与列表范围不一致。
+  ui.openSkill(skill, visibleSkills.value);
 };
 
 onMounted(() => {
@@ -267,95 +251,6 @@ onMounted(() => {
 
 watch(() => route.query.q, applyRouteQuery);
 
-const exportSelected = async () => {
-  if (!checkedCount.value) {
-    ui.toast(t("library.select_the_skills_to_be_exported_first"), "warn");
-    return;
-  }
-  const result = await withBatchProgress(
-    t("library.export_selected_skills"),
-    () => vault.exportSkills({ skillIds: checkedSkills.value.map((s) => s.id) }),
-    0,
-    t("library.packaging_skills"),
-  );
-  if (!result) {
-    ui.toast(t("library.browser_preview_cannot_export_skills_please_use_the_desktop_vers"), "info");
-    return;
-  }
-  if (result.canceled) return;
-  ui.toast(t("library.exported", { count: checkedSkills.value.length, path: result.path ?? "" }), "ok");
-};
-
-const openURLInstall = () => {
-  urlInstallOpen.value = true;
-};
-
-const installFromURL = async () => {
-  const url = urlInput.value.trim();
-  if (!url || urlInstalling.value) return;
-  if (!isSecureRemoteURL(url)) {
-    urlStatus.value = { kind: "error", text: t("library.please_enter_the_skill_url_starting_with_https") };
-    return;
-  }
-  urlInstalling.value = true;
-  urlStatus.value = null;
-  try {
-    const result = await vault.installMarket({
-      url,
-      slug: "",
-      name: "",
-      version: "",
-      sourceUrl: url,
-      update: false,
-    });
-    if (!result) {
-      urlStatus.value = {
-        kind: "error",
-        text: serviceErrorText(t("library.installation_failed_please_check_the_url_network_or_logs")),
-      };
-      return;
-    }
-    urlStatus.value = {
-      kind: "success",
-      text: t("library.installed_notice", { name: result.name || result.slug }),
-    };
-  } finally {
-    urlInstalling.value = false;
-  }
-};
-
-watch(urlInput, () => {
-  if (urlStatus.value?.kind === "error") urlStatus.value = null;
-});
-
-const importSkills = async () => {
-  const path = await pickArchive();
-  if (path === null) {
-    ui.toast(t("library.the_browser_preview_cannot_open_the_local_file_selector"), "info");
-    return;
-  }
-  if (!path) return;
-  const result = await vault.importArchive(path);
-  if (!result) {
-    ui.toast(t("library.import_failed", { error: serviceErrorText(t("library.the_compressed_package_is_invalid_the_skill_already_exists_or_th")) }), "warn");
-    return;
-  }
-  ui.toast(t("library.added_to_vault", { slug: result.slug, files: result.files }), "ok");
-};
-const refresh = async () => {
-  if (refreshing.value) return;
-  refreshing.value = true;
-  try {
-    await vault.refreshFromBackend(true);
-    await checkSkillUpdates(true);
-    ui.toast(
-      t("library.scan_done_toast", { agents: detectedAgents.value, skills: nAll.value, updates: nUpdate.value ? t("library.updates_count", { count: nUpdate.value }) : t("library.already_up_to_date") }),
-    );
-  } finally {
-    refreshing.value = false;
-  }
-};
-
 watch(
   () => vault.backendLoaded,
   (ready) => {
@@ -363,548 +258,6 @@ watch(
   },
   { immediate: true },
 );
-
-/** 收藏切换：卡片、列表和收藏页签共用。 */
-const toggleFavorite = async (s: Skill) => {
-  const next = !s.favorite;
-  const ok = await vault.setSkillFavorite(s.id, next);
-  if (!ok) {
-    ui.toast(t("library.action_failed", { error: serviceErrorText(t("library.could_not_save_the_favorite_state")) }), "warn");
-    return;
-  }
-  ui.toast(next ? t("library.favorited", { name: s.name }) : t("library.unfavorited", { name: s.name }), next ? "ok" : "info");
-};
-
-const toggleSkill = async (s: Skill) => {
-  if (s.enabled) {
-    const ok = await confirmAction(
-      t("library.disable_confirm", { name: s.name }),
-      { title: t("library.deactivate_skills"), confirmText: t("library.deactivate"), tone: "danger" },
-    );
-    if (!ok) return;
-  }
-  const next = !s.enabled;
-  const saved = await vault.saveSkillEnabled(s.id, next);
-  if (!saved) {
-    ui.toast(t("library.action_failed", { error: serviceErrorText(t("library.unable_to_save_skill_status")) }), "warn");
-    return;
-  }
-  ui.toast(next ? t("library.enabled_named", { name: s.name }) : t("library.disabled_named", { name: s.name }), next ? "ok" : "info");
-};
-
-const bulkContext: LibraryBulkContext = {
-  get checkedSkills() {
-    return checkedSkills.value;
-  },
-  get checkedCount() {
-    return checkedCount.value;
-  },
-  selectNone,
-  toast: (message, tone) => ui.toast(message, tone),
-  vault,
-};
-
-const bulkSetEnabled = (enabled: boolean) => bulkSetEnabledAction(bulkContext, enabled);
-const bulkDelete = () => bulkDeleteAction(bulkContext);
-const bulkTag = () => bulkTagAction(bulkContext);
-
-const deleteSkillFromVault = async (s: Skill) => {
-  if (!(await confirmAction(t("library.delete_confirm", { name: s.name }), {
-    title: t("library.delete_skill"),
-    confirmText: t("library.delete"),
-    tone: "danger",
-  }))) return;
-  const result = await vault.deleteSkill(s.id);
-  if (!result) {
-    ui.toast(t("library.action_failed", { error: serviceErrorText(t("library.backend_is_unavailable")) }), "warn");
-    return;
-  }
-  const errors = result.errors ?? [];
-  if (errors.length) {
-    ui.toast(t("library.action_failed", { error: errors[0]?.message ?? t("library.skills_are_still_occupied") }), "warn");
-    return;
-  }
-  // 删技能会连带清掉各 Agent 里指向它的快捷方式，用信息提示列出清单。
-  const removedLinks = result.removedLinks ?? [];
-  if (removedLinks.length) {
-    ui.toast(t("library.delete_done_with_links", {
-      name: s.name,
-      count: removedLinks.length,
-      targets: removedLinks.join("、"),
-    }), "info");
-    return;
-  }
-  ui.toast(t("library.deleted_named", { name: s.name }), "ok");
-};
-
-/* ---------------- 发现 ---------------- */
-const scanFilter = ref<ScanFilter>("all");
-/** 忽略的记录按 id 记忆，不改写数据层里的 finding 状态 */
-const IGNORED_FINDINGS_KEY = "xsv2-ignored-findings";
-const readIgnoredFindings = (): string[] => {
-  try {
-    const raw = localStorage.getItem(IGNORED_FINDINGS_KEY);
-    const list = raw ? (JSON.parse(raw) as unknown) : [];
-    return Array.isArray(list) ? list.filter((id): id is string => typeof id === "string") : [];
-  } catch {
-    return [];
-  }
-};
-const persistIgnoredFindings = () => {
-  try {
-    localStorage.setItem(IGNORED_FINDINGS_KEY, JSON.stringify(ignoredIds.value));
-  } catch {
-    /* 本地存储不可用不影响当前会话 */
-  }
-};
-const ignoredIds = ref<string[]>(readIgnoredFindings());
-const ignoreOpen = ref(false);
-
-const findings = computed<FindingRow[]>(() =>
-  findingsSource.value.map((f) => (ignoredIds.value.includes(f.id) ? { ...f, status: "ignored" } : f)),
-);
-
-const ignoredFindings = computed(() => findings.value.filter((f) => f.status === "ignored"));
-
-const openIgnoreRules = () => { ignoreOpen.value = true; };
-const restoreIgnored = (f: FindingRow) => {
-  ignoredIds.value = ignoredIds.value.filter((id) => id !== f.id);
-  persistIgnoredFindings();
-  ui.toast(t("library.restored_named", { name: f.name }));
-};
-const restoreAllIgnored = () => {
-  const n = ignoredIds.value.length;
-  ignoredIds.value = [];
-  persistIgnoredFindings();
-  ui.toast(t("library.restored_ignored", { count: n }));
-};
-
-const isNewFinding = (f: FindingRow) => f.status === "new" || f.status === "unmanaged";
-const isChangedFinding = (f: FindingRow) => ["changed", "missing", "source-moved"].includes(f.status);
-
-const pendingFindings = computed(() => findings.value.filter((f) => f.status !== "ignored"));
-
-const scanFilters = computed<{ id: ScanFilter; label: string; n: number }[]>(() => [
-  { id: "all", label: t("library.filter_all"), n: findings.value.length },
-  { id: "new", label: t("library.filter_new"), n: findings.value.filter(isNewFinding).length },
-  { id: "changed", label: t("library.filter_changed"), n: findings.value.filter(isChangedFinding).length },
-  { id: "ignored", label: t("library.filter_ignored"), n: findings.value.filter((f) => f.status === "ignored").length },
-]);
-
-const scanOrder: Record<string, number> = {
-  new: 0,
-  changed: 1,
-  missing: 2,
-  "source-moved": 3,
-  unmanaged: 4,
-  ignored: 9,
-};
-
-const visibleFindings = computed(() => {
-  const f = scanFilter.value;
-  return findings.value
-    .filter((x) =>
-      f === "all"
-        ? true
-        : f === "ignored"
-          ? x.status === "ignored"
-          : f === "new"
-            ? isNewFinding(x)
-            : isChangedFinding(x),
-    )
-    .slice()
-    .sort((a, b) => (scanOrder[a.status] ?? 5) - (scanOrder[b.status] ?? 5));
-});
-
-const formatFindingSize = (bytes?: number) => {
-  const n = bytes || 0;
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 ** 2) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / 1024 ** 2).toFixed(1)} MB`;
-};
-
-const scanAgents = async () => {
-  if (scanning.value) {
-    scanPending.value = true;
-    return;
-  }
-  scanning.value = true;
-  const started = performance.now();
-  try {
-    const result = await vault.scanAgentDirs();
-    if (!result) {
-      ui.toast(t("library.browser_preview_cannot_scan_the_local_directory"), "info");
-      return;
-    }
-    const rawFindings = result.findings ?? [];
-    const errors = result.errors ?? [];
-    findingsSource.value = rawFindings.map((f) => ({
-      id: f.id,
-      agent: f.agentId,
-      name: f.name,
-      slug: f.slug,
-      path: f.path,
-      status: f.status as FindingRow["status"],
-      hash: f.hash || "",
-      size: formatFindingSize(f.sizeBytes),
-      time: t("library.just"),
-      diff: f.status === "changed" ? t("library.different_content") : undefined,
-    }));
-    const targets = vault.agentDirs.filter((d) => d.enabled && d.detected && d.path).length;
-    scanState.value = {
-      lastScan: t("library.just"),
-      targets,
-      same: result.same,
-      duration: (performance.now() - started) / 1000,
-      errors: errors.length,
-    };
-    const suffix = errors.length ? ` · ${t("library.scan_dir_errors", { count: errors.length })}` : "";
-    ui.toast(t("library.scan_finished", { diffs: rawFindings.length, same: result.same, extra: suffix }), errors.length ? "warn" : "ok");
-  } finally {
-    scanning.value = false;
-    if (scanPending.value) {
-      scanPending.value = false;
-      void scanAgents();
-    }
-  }
-};
-
-const ignoreAll = () => {
-  let n = 0;
-  findings.value.forEach((f) => {
-    if (f.status !== "ignored" && !ignoredIds.value.includes(f.id)) {
-      ignoredIds.value.push(f.id);
-      n += 1;
-    }
-  });
-  persistIgnoredFindings();
-  ui.toast(t("library.ignored_count", { count: n }));
-};
-
-const findingAction = async (op: string, f: FindingRow) => {
-  if (op === "diff") {
-    const agentDir = vault.agentDirs.find((dir) => dir.id === f.agent);
-    if (!agentDir) {
-      ui.toast(t("library.the_corresponding_agent_directory_cannot_be_found"), "warn");
-      return;
-    }
-    compareTarget.value = { finding: f, agentName: agentDir.name, agentPath: agentDir.path };
-    return;
-  }
-  if (op === "ignore") {
-    if (!ignoredIds.value.includes(f.id)) {
-      ignoredIds.value.push(f.id);
-      persistIgnoredFindings();
-    }
-    ui.toast(t("library.ignored_memory", { name: f.name }));
-    return;
-  }
-  if (op === "restore") {
-    ignoredIds.value = ignoredIds.value.filter((id) => id !== f.id);
-    persistIgnoredFindings();
-    ui.toast(t("library.restored_named", { name: f.name }));
-    return;
-  }
-
-  const agentDir = vault.agentDirs.find((dir) => dir.id === f.agent);
-  if (!agentDir) {
-    ui.toast(t("library.the_corresponding_agent_directory_cannot_be_found"), "warn");
-    return;
-  }
-
-  if (op === "relocate" || op === "relocate-manual") {
-    const skill = vault.skills.find((item) => item.slug === findingSlug(f));
-    if (!skill) {
-      ui.toast(t("library.the_corresponding_skill_cannot_be_found_in_the_skill_library_and"), "warn");
-      return;
-    }
-    const result = await vault.distributeToAgents([skill.id], [f.agent], "link");
-    if (!result) {
-      ui.toast(t("library.relocation_failed_please_see_error_center"), "warn");
-      return;
-    }
-    const errors = result.errors ?? [];
-    if (errors.length) {
-      ui.toast(t("library.relocate_failed", { error: errors[0]?.message ?? t("library.unknown_error") }), "warn");
-      return;
-    }
-    ui.toast(t("library.relocated", { name: f.name }), "ok");
-    await scanAgents();
-    return;
-  }
-
-  if (op === "adopt") {
-    const result = await vault.adoptAgentSkill({
-      agentId: f.agent,
-      agentPath: agentDir.path,
-      slug: findingSlug(f),
-      update: false,
-    });
-    if (!result) {
-      ui.toast(t("library.takeover_failed", { error: serviceErrorText(t("library.check_the_error_center")) }), "warn");
-      return;
-    }
-    ui.toast(t("library.took_over", { name: f.name }), "ok");
-    await scanAgents();
-    return;
-  }
-
-  if (op === "import" || op === "update") {
-    const update = op === "update";
-    if (update && !(await confirmAction(t("library.takeover_confirm", { name: f.name }), {
-      title: t("library.overwrite_skill_library_copy"),
-      confirmText: t("library.override"),
-    }))) return;
-    const result = await vault.importAgentSkill({
-      agentId: f.agent,
-      agentPath: agentDir.path,
-      slug: findingSlug(f),
-      update,
-      recordDistribution: true,
-    });
-    if (!result) {
-      ui.toast(update ? t("library.update_failed_please_check_the_log") : t("library.import_failed_please_check_the_log"), "warn");
-      return;
-    }
-    ui.toast(update ? t("library.updated_from_agent", { name: f.name }) : t("library.added_named", { name: f.name }), "ok");
-    await scanAgents();
-    return;
-  }
-
-  const skill = vault.skills.find((item) => item.slug === findingSlug(f));
-  if (!skill) {
-    ui.toast(t("library.the_corresponding_skill_cannot_be_found_in_the_skill_library"), "warn");
-    return;
-  }
-  if (op === "redistribute") {
-    const result = await vault.distributeToAgents([skill.id], [f.agent], "copy");
-    if (!result) {
-      ui.toast(t("library.redistribution_failed_please_check_the_log"), "warn");
-      return;
-    }
-    ui.toast(t("library.redistributed", { name: f.name }), "ok");
-    await scanAgents();
-    return;
-  }
-  if (op === "remove") {
-    const result = await vault.removeFromAgent([skill.id], f.agent);
-    if (!result) {
-      ui.toast(t("library.unallocation_failed_please_check_the_log"), "warn");
-      return;
-    }
-    ui.toast(t("library.unassigned", { name: f.name }), "ok");
-    await scanAgents();
-    return;
-  }
-  return;
-};
-
-/* ---------------- 组合 ---------------- */
-const groupQuery = ref("");
-const groupSortBy = ref<"name" | "created">("name");
-const groupSortDir = ref<SortDir>("asc");
-
-const visibleGroups = computed(() => {
-  const q = groupQuery.value.trim().toLowerCase();
-  const list = groups.value.filter(
-    (g) => !q || g.name.toLowerCase().includes(q) || (g.desc || "").toLowerCase().includes(q),
-  );
-  const dir = groupSortDir.value === "asc" ? 1 : -1;
-  return list.slice().sort((a, b) => {
-    let r =
-      groupSortBy.value === "created"
-        ? String(a.created || "").localeCompare(String(b.created || ""))
-        : a.name.localeCompare(b.name, "zh-Hans-CN");
-    if (r === 0) r = a.name.localeCompare(b.name, "zh-Hans-CN");
-    return r * dir;
-  });
-});
-
-/** 组合里仍然存在的技能 id；已删除的技能自动忽略。 */
-const groupSkillIds = (group: SkillGroup): string[] =>
-  (group.skills || []).filter((id: string) => skills.some((skill) => skill.id === id));
-
-const toggleGroupSortDir = () => {
-  groupSortDir.value = groupSortDir.value === "asc" ? "desc" : "asc";
-};
-const groupEditor = ref<GroupDraft | null>(null);
-const groupDetail = ref<SkillGroup | null>(null);
-const groupPicker = ref<SkillGroup | null>(null);
-const groupPickerBusy = ref(false);
-
-const newGroup = () => {
-  groupEditor.value = {
-    id: "",
-    name: "",
-    desc: "",
-    tags: [],
-    color: "#64748B",
-    icon: "layers",
-    skills: [],
-    agents: [],
-  };
-};
-
-const editGroup = (g: SkillGroup) => {
-  groupEditor.value = {
-    id: g.id,
-    name: g.name,
-    desc: g.desc || "",
-    tags: [...(g.tags || [])],
-    color: g.color || "#64748B",
-    icon: g.icon || "layers",
-    skills: [...(g.skills || [])],
-    agents: [...(g.agents || [])],
-  };
-};
-
-const saveGroup = async (draft: GroupDraft) => {
-  if (!draft.name.trim()) {
-    ui.toast(t("library.combination_name_cannot_be_empty"), "warn");
-    return;
-  }
-  const ok = await vault.saveGroup({
-    id: draft.id,
-    name: draft.name.trim(),
-    desc: draft.desc.trim(),
-    tags: draft.tags,
-    color: draft.color,
-    icon: draft.icon,
-    skills: draft.skills,
-    agents: draft.agents,
-  });
-  if (!ok) {
-    ui.toast(t("library.failed_to_save_the_combination_duplicate_name_or_backend_is_unav"), "warn");
-    return;
-  }
-  groupEditor.value = null;
-  if (groupDetail.value) {
-    groupDetail.value = vault.groups.find((item) => item.id === groupDetail.value?.id) ?? groupDetail.value;
-  }
-  ui.toast(t("library.portfolio_saved"), "ok");
-};
-
-const openGroup = (g: SkillGroup) => {
-  if (!groupSkillIds(g).length) {
-    groupPicker.value = g;
-    return;
-  }
-  groupDetail.value = g;
-};
-
-const openGroupPicker = () => {
-  if (groupDetail.value) groupPicker.value = groupDetail.value;
-};
-
-const openGroupSkillPicker = (group: SkillGroup) => {
-  groupPicker.value = group;
-};
-
-const openGroupSkill = (skill: Skill) => {
-  const group = groupDetail.value;
-  ui.openSkill(skill, group ? groupSkillIds(group).map((id) => skills.find((item) => item.id === id)).filter((item): item is Skill => !!item) : []);
-  groupDetail.value = null;
-};
-
-const persistGroupSkills = async (group: SkillGroup, skillIds: string[]): Promise<boolean> => {
-  const ok = await vault.saveGroup({
-    id: group.id,
-    name: group.name,
-    desc: group.desc || "",
-    tags: group.tags ?? [],
-    color: group.color,
-    icon: group.icon,
-    skills: skillIds,
-    agents: group.agents ?? [],
-  });
-  if (!ok) {
-    ui.toast(t("library.failed_to_save_combined_skills"), "warn");
-    return false;
-  }
-  if (groupDetail.value?.id === group.id) {
-    groupDetail.value = vault.groups.find((item) => item.id === group.id) ?? groupDetail.value;
-  }
-  return true;
-};
-
-const saveGroupSkills = async (skillIds: string[]) => {
-  const group = groupPicker.value;
-  if (!group || groupPickerBusy.value) return;
-  groupPickerBusy.value = true;
-  try {
-    if (await persistGroupSkills(group, skillIds)) {
-      groupPicker.value = null;
-      const updated = vault.groups.find((item) => item.id === group.id);
-      if (updated) groupDetail.value = updated;
-      ui.toast(t("library.group_skills_updated", { name: group.name }), "ok");
-    }
-  } finally {
-    groupPickerBusy.value = false;
-  }
-};
-
-const removeGroupSkill = async (skillId: string) => {
-  const group = groupDetail.value;
-  if (!group) return;
-  const next = (group.skills || []).filter((id) => id !== skillId);
-  await persistGroupSkills(group, next);
-};
-
-const deleteGroup = async (g: SkillGroup) => {
-  if (!(await confirmAction(t("library.group_delete_confirm", { name: g.name }), {
-    title: t("library.delete_group"),
-    confirmText: t("library.delete"),
-    tone: "danger",
-  }))) return;
-  const ok = await vault.removeGroup(g.id);
-  ui.toast(ok ? t("library.group_deleted", { name: g.name }) : t("library.deletion_combination_failed"), ok ? "ok" : "warn");
-};
-const distributeGroup = (g: SkillGroup) => {
-  const ids = groupSkillIds(g);
-  if (!ids.length) {
-    ui.toast(t("library.this_group_has_no_skills_yet_double_click_to_edit_and_add_some"), "warn");
-    return;
-  }
-  const list = ids.map((id) => skills.find((s) => s.id === id)).filter((s): s is Skill => !!s && s.enabled);
-  if (!list.length) {
-    ui.toast(t("library.the_skills_in_the_combination_have_been_disabled_enable_them_fir"), "warn");
-    return;
-  }
-  ui.openDistribute(list);
-};
-
-const applyGroupToAgents = async (g: SkillGroup) => {
-  const ids = groupSkillIds(g);
-  if (!ids.length) {
-    ui.toast(t("library.this_combination_does_not_have_skills_yet"), "warn");
-    return;
-  }
-  const agentIds = (g.agents || []).filter((id) => vault.agents.some((a) => a.id === id));
-  if (!agentIds.length) {
-    ui.toast(t("library.this_combination_does_not_have_a_default_agent_configured_edit_t"), "warn");
-    return;
-  }
-  const enabledIds = ids.filter((id) => skills.find((s) => s.id === id)?.enabled);
-  if (!enabledIds.length) {
-    ui.toast(t("library.the_skills_in_the_combination_have_been_disabled_enable_them_fir"), "warn");
-    return;
-  }
-  const result = await withBatchProgress(
-    t("library.apply_group_to_agent"),
-    () => vault.distributeToAgents(enabledIds, agentIds, vault.distributeMode),
-    enabledIds.length,
-    t("library.distributing_group_skills"),
-  );
-  if (!result) {
-    ui.toast(t("library.apply_failed", { error: serviceErrorText(t("library.backend_is_unavailable")) }), "warn");
-    return;
-  }
-  if (result.errors?.length) {
-    ui.toast(t("library.apply_partial", { count: result.errors.length, error: result.errors[0]?.message ?? t("library.unknown_error") }), "warn");
-    return;
-  }
-  ui.toast(t("library.applied_group", { name: g.name, count: agentIds.length }), "ok");
-};
 
 const libTabs = computed(() => [
   { id: "mine" as LibTab, label: t("library.tab_vault"), n: skills.length },
@@ -1261,7 +614,7 @@ const libTabs = computed(() => [
               :updating="updatingSkillId === s.id"
               :update-available="hasUpdate(s)"
               :agents="agents"
-              @open="ui.openSkill(s, displayedSkills)"
+              @open="ui.openSkill(s, visibleSkills)"
               @check="toggleCheck(s.id)"
               @favorite="toggleFavorite(s)"
               @update="applySkillUpdate(s)"
@@ -1288,7 +641,7 @@ const libTabs = computed(() => [
               :active="activeSkillId === s.id"
               :updating="updatingSkillId === s.id"
               :update-available="hasUpdate(s)"
-              :dots="dots(s.agents.slice(0, 3))"
+              :dots="dotsFor(s)"
               @open="openRow($event, s)"
               @check="toggleCheck(s.id)"
               @favorite="toggleFavorite(s)"

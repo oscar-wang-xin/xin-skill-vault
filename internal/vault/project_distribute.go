@@ -238,6 +238,10 @@ WHERE pd.skill_id IN (%s) AND pd.project_id = ?%s`, strings.Join(placeholders, "
 		}
 		items = append(items, it)
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return result, ipc.Wrap(ipc.CodeDB, "遍历项目分发失败", err)
+	}
 	rows.Close()
 
 	// 先预检全部目标，避免第一个删掉后第二个才报错。

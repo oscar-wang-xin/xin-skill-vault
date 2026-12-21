@@ -6,7 +6,7 @@ import { useRoute, useRouter } from "vue-router";
 import { routes } from "@/router";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
-import { getAppConfig, openPath, reportModal, resolveClose, saveAppConfig } from "@/services/vault";
+import { getAppConfig, getStartupAction, openPath, reportModal, resolveClose, saveAppConfig, takePendingOpenSettings } from "@/services/vault";
 import { marketSkillCount } from "@/lib/market-count";
 import { buildNavGroups } from "@/lib/nav";
 import { applyNavOrder, navOrder, reorderNav, setNavOrder } from "@/lib/nav-order";
@@ -15,7 +15,7 @@ import { setLocale } from "@/lib/i18n";
 import { themeKey } from "@/lib/theme-keys";
 import { VAULT_ROOT } from "@/lib/paths";
 import { APP_META } from "@/lib/app-meta";
-import { onVaultChanged } from "@/lib/vault-events";
+import { createVaultChangeQueue, onVaultChanged } from "@/lib/vault-events";
 import { installDialogGuard } from "@/lib/dialog-guard";
 import { useFeatureStore } from "@/stores/features";
 import { useUpdateStore } from "@/stores/updates";
@@ -179,6 +179,8 @@ const closeAskOpen = ref(false);
 const rememberClose = ref(false);
 const closeBusy = ref(false);
 let offCloseRequest = () => {};
+let offOpenSettings = () => {};
+let offCloseModal = () => {};
 
 /* ---------- 侧栏宽度 ---------- */
 const SIDEBAR_WIDTH_KEY = "xsv2-sidebar-w";
@@ -205,9 +207,25 @@ const saveSidebarWidth = () => {
 
 const onSidebarPointerMove = (e: PointerEvent) => {
   if (!sidebarResizing.value) return;
-  const raw = sideDragW + (e.clientX - sideDragX);
-  // 小于 150px 直接折叠成图标列；否则保持连续宽度。
+  applySidebarWidth(sideDragW + (e.clientX - sideDragX));
+};
+
+/** 小于 SIDEBAR_COMPACT 直接折叠成图标列；否则保持连续宽度。 */
+const applySidebarWidth = (raw: number) => {
   sidebarWidth.value = raw < SIDEBAR_COMPACT ? SIDEBAR_MIN : Math.min(SIDEBAR_MAX, Math.round(raw));
+};
+
+/** 分隔条的键盘操作：方向键 ±16px（Shift ±48），Home/End 到两端。 */
+const onSidebarResizerKey = (e: KeyboardEvent) => {
+  if (ui.collapsed) return;
+  const step = e.shiftKey ? 48 : 16;
+  if (e.key === "ArrowLeft" || e.key === "ArrowDown") applySidebarWidth(sidebarWidth.value - step);
+  else if (e.key === "ArrowRight" || e.key === "ArrowUp") applySidebarWidth(sidebarWidth.value + step);
+  else if (e.key === "Home") applySidebarWidth(SIDEBAR_MIN);
+  else if (e.key === "End") applySidebarWidth(SIDEBAR_MAX);
+  else return;
+  e.preventDefault();
+  saveSidebarWidth();
 };
 
 const stopSidebarResize = () => {
@@ -215,6 +233,8 @@ const stopSidebarResize = () => {
   sidebarResizing.value = false;
   window.removeEventListener("pointermove", onSidebarPointerMove);
   window.removeEventListener("pointerup", stopSidebarResize);
+  // 触屏/触控笔被系统抢走指针时只会来 pointercancel，不处理就会一直卡在拖拽态。
+  window.removeEventListener("pointercancel", stopSidebarResize);
   saveSidebarWidth();
 };
 
@@ -226,6 +246,7 @@ const startSidebarResize = (e: PointerEvent) => {
   sideDragW = sidebarWidth.value;
   window.addEventListener("pointermove", onSidebarPointerMove);
   window.addEventListener("pointerup", stopSidebarResize);
+  window.addEventListener("pointercancel", stopSidebarResize);
 };
 
 const resetSidebarWidth = () => {
@@ -445,8 +466,20 @@ onMounted(() => {
     if (closeAskOpen.value) return;
     closeAskOpen.value = true;
   });
+  // 托盘「配置」：打开主窗口并进入设置页的「浮动栏」分区
+  offOpenSettings = Events.On("app:open-settings", () => {
+    void router.push({ path: "/settings", query: { section: "helper" } });
+  });
+  // 浮窗托盘「配置」拉起主程序（--settings）：首屏直接进「设置 → 浮动栏」
+  void getStartupAction().then((act) => {
+    if (act === "settings") void router.push({ path: "/settings", query: { section: "helper" } });
+  });
+  // 事件快速路径没赶上（前端还没注册监听时就发了 app:open-settings）→ 这里兜底
+  void takePendingOpenSettings().then((pending) => {
+    if (pending) void router.push({ path: "/settings", query: { section: "helper" } });
+  });
   // 窗口 × 在有弹窗时的行为：先关弹窗，不退出程序
-  Events.On("app:close-modal", () => {
+  offCloseModal = Events.On("app:close-modal", () => {
     if (ui.paletteOpen) ui.paletteOpen = false;
     else if (ui.distributeOpen) ui.closeDistribute();
     else if (ui.drawerOpen) ui.closeSkill();
@@ -482,20 +515,26 @@ onMounted(() => {
   })();
 });
 let unsubscribeVault = () => {};
+/** 变更事件先过一层合并窗口：批量操作连发上百个事件也只刷新一次。 */
+const vaultChangeQueue = createVaultChangeQueue((scope) => { void vault.refreshViewData(scope); });
 onMounted(() => {
-  unsubscribeVault = onVaultChanged((scope) => { void vault.refreshViewData(scope); });
+  unsubscribeVault = onVaultChanged((scope) => vaultChangeQueue.push(scope));
 });
 onBeforeUnmount(() => {
   offCloseRequest();
+  offOpenSettings();
+  offCloseModal();
   window.clearTimeout(modalReportTimer);
   modalObserver.disconnect();
   window.removeEventListener("keydown", onKey);
   document.removeEventListener("pointerdown", onDocPointerDown);
   window.removeEventListener("pointermove", onSidebarPointerMove);
   window.removeEventListener("pointerup", stopSidebarResize);
+  window.removeEventListener("pointercancel", stopSidebarResize);
   clearEgg();
   removeDialogGuard();
   updates.dispose();
+  vaultChangeQueue.cancel();
   unsubscribeVault();
 });
 </script>
@@ -572,8 +611,16 @@ onBeforeUnmount(() => {
       </div>
       <div
         class="sb-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        tabindex="0"
+        :aria-label="$t('app.resize_sidebar')"
+        aria-valuemin="60"
+        aria-valuemax="420"
+        :aria-valuenow="sidebarWidth"
         :data-tip="$t('app.resize_sidebar')"
         @pointerdown.prevent="startSidebarResize"
+        @keydown="onSidebarResizerKey"
         @dblclick="resetSidebarWidth"
       ></div>
     </aside>

@@ -33,6 +33,9 @@ export interface PromptRecord {
   tags: string[];
   updated: string;
   versions: PromptVersion[];
+  /** Prompt Lab 体检分数（随 ListPrompts 的 DTO 一起下发；种子数据没有）。 */
+  score?: number;
+  level?: string;
 }
 
 export interface PromptCategory {

@@ -9,7 +9,10 @@ import { t } from "@/i18n";
  */
 import { computed } from "vue";
 
+import { useTablistKeys } from "@/composables/useTablistKeys";
 import { ALL_TAB, UNCATEGORIZED } from "@/lib/categories";
+
+const { onTablistKeydown } = useTablistKeys();
 
 const props = defineProps<{
   /** 每条记录的分类名，空串或空白视为未分类。 */
@@ -48,7 +51,7 @@ const tabs = computed(() => {
 </script>
 
 <template>
-  <div v-if="tabs.length" class="cat-tabs" role="tablist" :aria-label="$t('ui.category')">
+  <div v-if="tabs.length" class="cat-tabs" role="tablist" :aria-label="$t('ui.category')" @keydown="onTablistKeydown">
     <button
       v-for="tab in tabs"
       :key="tab.name"
@@ -56,7 +59,7 @@ const tabs = computed(() => {
       :class="{ on: active === tab.name }"
       type="button"
       role="tab"
-      :aria-selected="active === tab.name"
+      :aria-selected="active === tab.name" :tabindex="active === tab.name ? 0 : -1"
       @click="emit('select', tab.name)"
     >
       {{ tab.label }}<span class="cat-tab-count">{{ tab.count }}</span>

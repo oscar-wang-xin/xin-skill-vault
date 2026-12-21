@@ -2,6 +2,7 @@ package vault
 
 import (
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -190,5 +191,59 @@ func TestSuggestPromptTipsReadsLocalCorpusOnly(t *testing.T) {
 	}
 	if len(clean) != 0 {
 		t.Errorf("体检干净就不该有推荐，实际 %+v", clean)
+	}
+}
+
+// 语料没变（同一 key）就复用同一个索引；key 变了就重建。
+func TestSuggestionSearcherCacheKeyedByKey(t *testing.T) {
+	first := []promptlab.SuggestionDoc{{ID: "a", Source: "tip", Title: "t", Summary: "s", Body: "输出 JSON", Category: "c"}}
+	if cachedSuggestionSearcher("k1", first) != cachedSuggestionSearcher("k1", first) {
+		t.Error("同一份语料应复用索引")
+	}
+	second := []promptlab.SuggestionDoc{{ID: "a", Source: "tip", Title: "t", Summary: "s", Body: "输出表格", Category: "c"}}
+	if cachedSuggestionSearcher("k1", first) == cachedSuggestionSearcher("k2", second) {
+		t.Error("key 变了应重建索引")
+	}
+}
+
+// Prompt Lab 每敲一次字都会请求「可借鉴」：语料必须按库版本号复用，
+// 不能每次都去 ListPrompts（全盘扫描 + 索引同步）。
+func TestSuggestPromptTipsCachesLibraryCorpus(t *testing.T) {
+	svc, _ := newInstallService(t)
+	created, err := svc.CreatePrompt(ipc.CreatePromptRequest{
+		Title: "我的输出格式模板", Category: "未分类", Body: "写清输出格式：返回 JSON，列出字段名。",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := "你是资深编辑，请把 {{素材}} 整理成一封给客户的邮件。信息不足时直接说明，不要编造。"
+
+	first := svc.SuggestPromptTips(text, "")
+	libraryHit := false
+	for _, item := range first {
+		if item.ID == "prompt:"+created.ID {
+			libraryHit = true
+		}
+	}
+	if !libraryHit {
+		t.Fatalf("语料里应有刚建的提示词：%+v", first)
+	}
+
+	// 绕过 Service 把文件删掉：版本号没变，所以这次必须还拿缓存里的语料。
+	if err := os.Remove(created.FilePath); err != nil {
+		t.Fatal(err)
+	}
+	second := svc.SuggestPromptTips(text, "")
+	if len(second) != len(first) {
+		t.Fatalf("语料没变时不该重新读盘：%d → %d", len(first), len(second))
+	}
+
+	// 版本号变了（写操作 / 一次成功的磁盘同步）就必须重新读盘。
+	svc.bumpPromptLibrary()
+	third := svc.SuggestPromptTips(text, "")
+	for _, item := range third {
+		if item.ID == "prompt:"+created.ID {
+			t.Fatalf("语料已失效，不该再有已删除的提示词：%+v", item)
+		}
 	}
 }

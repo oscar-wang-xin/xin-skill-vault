@@ -79,6 +79,24 @@ export function useLibraryFilters({ skills, tab, hasUpdate }: LibraryFilterOptio
     return [...set].sort((a, b) => a.localeCompare(b, "zh-Hans-CN"));
   });
 
+  /**
+   * 搜索用的规范化文本：标题 / 目录名 / 描述 / 标签拼一次并统一转小写。
+   *
+   * 原来只有 name 转了大小写，slug、desc、tags 拿原始大小写去匹配已经小写的
+   * needle —— 描述里写 `PDF`、标签写 `Official` 的技能永远搜不到。
+   * 拼好的 haystack 随技能对象变化重算，不再每次按键对整库做 toLowerCase。
+   */
+  const haystacks = computed(() => {
+    const map = new Map<string, string>();
+    for (const skill of skills.value) {
+      map.set(
+        skill.id,
+        [skill.name, skill.slug, skill.desc, ...(skill.tags ?? [])].join("\u0000").toLowerCase(),
+      );
+    }
+    return map;
+  });
+
   const visibleSkills = computed(() => {
     let list = tab.value === "favorites" ? skills.value.filter((item) => item.favorite) : skills.value.slice();
     if (tab.value === "mine") {
@@ -92,13 +110,8 @@ export function useLibraryFilters({ skills, tab, hasUpdate }: LibraryFilterOptio
 
     const needle = query.value.trim().toLowerCase();
     if (needle) {
-      list = list.filter(
-        (item) =>
-          item.name.toLowerCase().includes(needle) ||
-          item.slug.includes(needle) ||
-          item.desc.includes(needle) ||
-          item.tags.some((tag: string) => tag.includes(needle)),
-      );
+      const hay = haystacks.value;
+      list = list.filter((item) => (hay.get(item.id) ?? "").includes(needle));
     }
 
     const direction = sortDir.value === "desc" ? -1 : 1;

@@ -3,9 +3,12 @@ import { computed, ref, watch } from "vue";
 import AppIcon from "@/components/AppIcon.vue";
 import { marketNote, setMarketNote } from "@/lib/market-favorites";
 import { useFocusTrap } from "@/composables/useFocusTrap";
+import { openExternalWithToast } from "@/lib/external-link";
 import { tagOf } from "@/lib/tags";
 import type { MarketItem } from "@/lib/types";
-import { openExternalURL } from "@/services/vault";
+import { useUiStore } from "@/stores/ui";
+
+const ui = useUiStore();
 
 const props = defineProps<{
   item: MarketItem;
@@ -68,8 +71,13 @@ const starText = computed(() => {
 
 const repoURL = computed(() => (props.item.repo ? `https://github.com/${props.item.repo}` : ""));
 const detailURL = computed(() => props.item.homepage || "");
+/**
+ * 主页 / 仓库链接：注册表里写成 `http://` 的条目会被协议校验拦下，
+ * 以前这里连返回值都不看，点了毫无反应；现在拦下时给出明确文案与地址。
+ */
 const openURL = async (url: string) => {
-  if (url) await openExternalURL(url);
+  if (!url) return;
+  await openExternalWithToast(url, (text, tone) => ui.toast(text, tone ?? "warn"));
 };
 </script>
 

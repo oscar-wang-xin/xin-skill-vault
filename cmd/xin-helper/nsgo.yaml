@@ -1,0 +1,8 @@
+name: xin-helper
+id: app.zhi-wo.com.xin.skillvault.helper
+version: 0.6.0
+dev:
+  target: native
+build:
+  output: dist
+  targets: [windows_x64]

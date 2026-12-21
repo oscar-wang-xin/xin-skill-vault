@@ -120,6 +120,8 @@ type CleanupFailureDTO struct {
 type CleanupResultDTO struct {
 	Moved  []string            `json:"moved"`
 	Failed []CleanupFailureDTO `json:"failed"`
+	// Skipped 是提交后被跳过的路径（扫描之后已经不存在了）——不是失败，但要让用户知道。
+	Skipped []string `json:"skipped"`
 }
 
 // SessionDeleteRequest 删除单条会话记录（同样进回收站）。

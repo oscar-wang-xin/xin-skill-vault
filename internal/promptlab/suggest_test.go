@@ -1,6 +1,7 @@
 package promptlab
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -200,4 +201,31 @@ func idsOf(list []Suggestion) []string {
 		out = append(out, s.ID)
 	}
 	return out
+}
+
+// 复用的索引必须与一次性查询给出完全相同的结果；空语料 / 非法 limit 也要安全。
+func TestSearcherMatchesSuggest(t *testing.T) {
+	docs := testSuggestionDocs()
+	searcher := NewSearcher(docs)
+	for _, text := range []string{
+		"写一段产品介绍，输出 JSON。",
+		"信息不足时怎么办？",
+		"",
+	} {
+		got := searcher.Search(text, 3)
+		want := Suggest(text, docs, 3)
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("复用索引与 Suggest 不一致：%q\n got=%+v\nwant=%+v", text, got, want)
+		}
+	}
+	if got := searcher.Search("输出 JSON", 0); len(got) != 0 {
+		t.Errorf("limit <= 0 应返回空：%+v", got)
+	}
+	if got := NewSearcher(nil).Search("输出 JSON", 3); len(got) != 0 {
+		t.Errorf("空语料应返回空：%+v", got)
+	}
+	var nilSearcher *Searcher
+	if got := nilSearcher.Search("输出 JSON", 3); len(got) != 0 {
+		t.Errorf("nil Searcher 应安全返回空：%+v", got)
+	}
 }

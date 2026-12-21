@@ -115,7 +115,7 @@ func (s *Service) promptTipsDTO(entry promptTipsCache, fromCache, stale bool, er
 			Summary:   tip.Summary,
 			Content:   tip.Content,
 			Source:    tip.Source,
-			Preview:   tip.Preview,
+			Preview:   market.SanitizePreviewField(tip.Preview),
 			CreatedAt: tip.CreatedAt,
 			AddedID:   added[tip.ID],
 		})
@@ -144,6 +144,11 @@ func (s *Service) promptSourceIndex() map[string]string {
 		if tipID != "" {
 			out[tipID] = promptID
 		}
+	}
+	if err := rows.Err(); err != nil {
+		// 这个索引只用于「这条技巧是否已经加过」的判断，读失败时用已读到的
+		// 部分继续，不阻断调用方，但必须留下日志。
+		slog.Warn("prompt source index incomplete", "error", err)
 	}
 	return out
 }

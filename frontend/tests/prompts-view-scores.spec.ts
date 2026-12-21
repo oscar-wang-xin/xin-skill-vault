@@ -1,7 +1,8 @@
 /**
  * 提示词库卡片上的体检分数徽章。
  *
- * 后端给分数就显示（按 level 上色 + data-tip），给不了（示例数据 / 服务不可用）就整枚不显示、不报错。
+ * 分数（score / level）由 ListPrompts 的 DTO 一并带回：给分数就显示（按 level 上色 + data-tip），
+ * 没给（示例数据 / 服务不可用）就整枚不显示、不报错。
  */
 import { createPinia, setActivePinia } from "pinia";
 import { flushPromises, mount } from "@vue/test-utils";
@@ -10,7 +11,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("vue-router", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const listPrompts = vi.fn();
-const listPromptScores = vi.fn();
 
 vi.mock("@/services/vault", () => ({
   createPrompt: vi.fn(),
@@ -20,7 +20,6 @@ vi.mock("@/services/vault", () => ({
   deletePromptVersion: vi.fn(),
   getAppConfig: vi.fn().mockResolvedValue(null),
   listPromptCategories: vi.fn().mockResolvedValue([]),
-  listPromptScores: (...args: unknown[]) => listPromptScores(...args),
   listPrompts: (...args: unknown[]) => listPrompts(...args),
   renamePromptCategory: vi.fn(),
   pinPromptVersion: vi.fn(),
@@ -35,7 +34,7 @@ vi.mock("@/services/vault", () => ({
 
 import PromptsView from "@/views/PromptsView.vue";
 
-const prompt = (id: string, title: string) => ({
+const prompt = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
   id,
   title,
   category: "未分类",
@@ -44,24 +43,24 @@ const prompt = (id: string, title: string) => ({
   version: 1,
   createdAt: "2026-12-19T10:00:00Z",
   updatedAt: "2026-12-19T10:00:00Z",
+  ...extra,
 });
 
 const mountView = () => mount(PromptsView);
 
 beforeEach(() => {
   setActivePinia(createPinia());
-  listPrompts.mockReset().mockResolvedValue([prompt("p1", "产品介绍"), prompt("p2", "周报")]);
-  listPromptScores
+  listPrompts
     .mockReset()
-    .mockResolvedValue([{ id: "p1", score: 92, level: "A" }]);
+    .mockResolvedValue([prompt("p1", "产品介绍", { score: 92, level: "A" }), prompt("p2", "周报")]);
 });
 
 describe("prompts view score badges", () => {
-  it("shows a badge with score, level colour and tip when the backend has one", async () => {
+  it("shows a badge with score, level colour and tip when the DTO carries one", async () => {
     const wrapper = mountView();
     await flushPromises();
 
-    expect(listPromptScores).toHaveBeenCalled();
+    expect(listPrompts).toHaveBeenCalled();
     const badges = wrapper.findAll(".pc-head .pc-score");
     // 只有拿到分数的那张卡有徽章
     expect(badges.length).toBe(1);
@@ -71,8 +70,8 @@ describe("prompts view score badges", () => {
     expect(badges[0].attributes("data-tip")).toContain("A");
   });
 
-  it("shows no badge at all when scores are unavailable", async () => {
-    listPromptScores.mockResolvedValue(null);
+  it("shows no badge at all when prompts carry no score", async () => {
+    listPrompts.mockResolvedValue([prompt("p1", "产品介绍"), prompt("p2", "周报")]);
     const wrapper = mountView();
     await flushPromises();
 

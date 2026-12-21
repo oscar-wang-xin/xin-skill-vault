@@ -9,12 +9,21 @@ import { computed, ref, watch } from "vue";
 
 import AppIcon from "@/components/AppIcon.vue";
 import { renderMarkdown } from "@/lib/markdown";
-import { previewKind } from "@/lib/preview-media";
+import { onMarkdownLinkClick } from "@/lib/markdown-links";
+import { useUiStore } from "@/stores/ui";
+import { previewKind, safePreviewHtml } from "@/lib/preview-media";
 import { useFocusTrap } from "@/composables/useFocusTrap";
 import type { PromptTipDTO } from "@/services/vault";
 
 const props = defineProps<{ tip: PromptTipDTO | null }>();
 const emit = defineEmits<{ close: []; copy: [tip: PromptTipDTO]; add: [tip: PromptTipDTO] }>();
+
+const ui = useUiStore();
+
+/** 远程正文里的链接：拦下默认导航，https 交给系统浏览器。 */
+const onMdLinkClick = (event: MouseEvent) => {
+  onMarkdownLinkClick(event, { toast: (text, tone) => ui.toast(text, tone ?? "warn") });
+};
 
 const zoomed = ref(false);
 
@@ -26,7 +35,12 @@ const body = computed(() => renderMarkdown(props.tip?.content || ""));
 
 /** 没有可显示的预览图时，明细里不出现预览栏目。 */
 const previewType = computed(() => previewKind(props.tip?.preview));
-const hasPreview = computed(() => previewType.value !== "");
+/**
+ * 内联 SVG 来自远程清单，v-html 前必须消毒（见 preview-media）。
+ * 消毒后一点图形都不剩时不显示预览入口，避免点开一块空白。
+ */
+const previewHtml = computed(() => safePreviewHtml(props.tip?.preview));
+const hasPreview = computed(() => (previewType.value === "svg" ? previewHtml.value !== "" : previewType.value !== ""));
 
 function formatDate(raw?: string): string {
   if (!raw) return "";
@@ -73,7 +87,8 @@ const onBackdrop = () => {
             <span class="tip-ico"><AppIcon name="sparkles" :size="15" /></span>
             <h3 :title="tip.title">{{ tip.title }}</h3>
           </div>
-          <button class="btn sm ghost tip-close" type="button" :data-tip="$t('prompts.close_esc')" @click="close">
+          <button class="btn sm ghost tip-close" type="button" :data-tip="$t('prompts.close_esc')"
+          :aria-label="$t('prompts.close_esc')" @click="close">
             <AppIcon name="x" :size="13" />
           </button>
         </header>
@@ -86,7 +101,7 @@ const onBackdrop = () => {
 
         <section class="tip-section">
           <span class="tip-label">{{ $t("prompts.prompts") }}</span>
-          <div class="tip-body" v-html="body"></div>
+          <div class="tip-body" v-html="body" @click="onMdLinkClick"></div>
         </section>
 
         <section v-if="tip.summary" class="tip-section">
@@ -96,8 +111,9 @@ const onBackdrop = () => {
 
         <section v-if="hasPreview" class="tip-section">
           <span class="tip-label">{{ $t("prompts.preview_image") }}</span>
-          <button class="tip-thumb" type="button" :data-tip="$t('prompts.click_to_enlarge')" @click="zoomed = true">
-            <div v-if="previewType === 'svg'" class="tip-thumb-svg" v-html="tip.preview"></div>
+          <button class="tip-thumb" type="button" :data-tip="$t('prompts.click_to_enlarge')"
+          :aria-label="$t('prompts.click_to_enlarge')" @click="zoomed = true">
+            <div v-if="previewHtml" class="tip-thumb-svg" v-html="previewHtml"></div>
             <img v-else :src="tip.preview" :alt="$t('prompts.preview_alt', { title: tip.title })" />
           </button>
         </section>
@@ -140,7 +156,7 @@ const onBackdrop = () => {
           </button>
         </div>
         <div class="tip-zoom-body" @click.stop>
-          <div v-if="previewType === 'svg'" class="tip-zoom-svg" v-html="tip.preview"></div>
+          <div v-if="previewHtml" class="tip-zoom-svg" v-html="previewHtml"></div>
           <img v-else :src="tip.preview" :alt="$t('prompts.preview_alt_zoom', { title: tip.title })" />
         </div>
       </div>

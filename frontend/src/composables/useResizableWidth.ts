@@ -33,6 +33,8 @@ export function useResizableWidth({ initial, min, max }: ResizableWidthOptions) 
     dragging.value = false;
     window.removeEventListener("pointermove", onMove);
     window.removeEventListener("pointerup", stop);
+    // 触屏 / 触控笔被系统或手势接管时只有 pointercancel，不接就会一直卡在拖拽态。
+    window.removeEventListener("pointercancel", stop);
     document.body.classList.remove("resizing");
   };
 
@@ -43,6 +45,7 @@ export function useResizableWidth({ initial, min, max }: ResizableWidthOptions) 
     if (!dragging.value) {
       window.addEventListener("pointermove", onMove);
       window.addEventListener("pointerup", stop);
+      window.addEventListener("pointercancel", stop);
       // 拖动时统一拉伸光标，避免经过其它元素时闪回箭头
       document.body.classList.add("resizing");
     }

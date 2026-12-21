@@ -30,8 +30,6 @@ const listPrompts = vi.fn();
 const listPromptCategories = vi.fn();
 const createPrompt = vi.fn();
 const updatePrompt = vi.fn();
-const localModelStatus = vi.fn();
-const polishPromptFinding = vi.fn();
 
 vi.mock("@/services/vault", () => ({
   reviewPrompt: (...args: unknown[]) => reviewPrompt(...args),
@@ -43,8 +41,6 @@ vi.mock("@/services/vault", () => ({
   listPromptCategories: (...args: unknown[]) => listPromptCategories(...args),
   createPrompt: (...args: unknown[]) => createPrompt(...args),
   updatePrompt: (...args: unknown[]) => updatePrompt(...args),
-  localModelStatus: (...args: unknown[]) => localModelStatus(...args),
-  polishPromptFinding: (...args: unknown[]) => polishPromptFinding(...args),
   serviceErrorText: () => "后端没有返回结果",
 }));
 
@@ -114,8 +110,6 @@ beforeEach(() => {
   listPromptCategories.mockReset().mockResolvedValue([]);
   createPrompt.mockReset();
   updatePrompt.mockReset();
-  localModelStatus.mockReset().mockResolvedValue({ available: false, providers: [] });
-  polishPromptFinding.mockReset();
 });
 
 afterEach(() => {
@@ -476,112 +470,6 @@ describe("prompt lab view", () => {
     expect(wrapper.find(".pl-suggest").exists()).toBe(false);
   });
 
-  /* ---------- 本地模型（L2） ---------- */
-
-  /** 探到两个本地运行时：顶栏会出现模型下拉，有 span 的 finding 会多出「模型改写」。 */
-  function localModelAvailable() {
-    localModelStatus.mockResolvedValue({
-      available: true,
-      providers: [
-        { id: "ollama", name: "Ollama", baseUrl: "http://127.0.0.1:11434", models: ["qwen3:1.7b"] },
-        { id: "lmstudio", name: "LM Studio", baseUrl: "http://127.0.0.1:1234", models: ["qwen3-4b"] },
-      ],
-    });
-  }
-
-  const modelButtons = (wrapper: ReturnType<typeof mount>) =>
-    wrapper.findAll(".pl-finding .btn").filter((btn) => btn.text() === t("promptlab.model_rewrite"));
-
-  it("hides the model rewrite button and shows a muted hint when no local model is detected", async () => {
-    const wrapper = mount(PromptLabView);
-    await typeInto(wrapper, TEXT);
-
-    expect(localModelStatus).toHaveBeenCalledTimes(1);
-    expect(wrapper.find(".pl-model").exists()).toBe(false);
-    expect(wrapper.find(".pl-model-off").text()).toBe(t("promptlab.local_model_none"));
-    // 没有模型时连有 span 的 P01 / P03 也不出现「模型改写」
-    expect(modelButtons(wrapper).length).toBe(0);
-    expect(wrapper.findAll(".pl-finding .btn").length).toBe(2);
-  });
-
-  it("rewrites a finding with the local model and applies the gated result", async () => {
-    localModelAvailable();
-    const rewritten = "你好，请帮我写点东西，不超过 60 字";
-    polishPromptFinding.mockResolvedValue({
-      text: rewritten,
-      review: reviewPayload({ score: 77, potential: 77 }),
-      accepted: true,
-      reason: "ok",
-      before: 75,
-      after: 77,
-      model: "qwen3:1.7b",
-    });
-
-    const wrapper = mount(PromptLabView);
-    await typeInto(wrapper, TEXT);
-
-    // 顶栏出现模型下拉，选项按 provider 分组
-    expect(wrapper.find(".pl-model-off").exists()).toBe(false);
-    expect(wrapper.findAll(".pl-model-select optgroup").length).toBe(2);
-    expect(wrapper.findAll(".pl-model-select option").length).toBe(2);
-
-    // 只有「有定位区间」的 P03 / P01 有「模型改写」（T03 没有 span）
-    const buttons = modelButtons(wrapper);
-    expect(buttons.length).toBe(2);
-
-    reviewPrompt.mockClear();
-    await buttons[1].trigger("click"); // 第二条 = P01
-    await flushPromises();
-
-    expect(polishPromptFinding).toHaveBeenCalledWith(TEXT, "P01", 0, "ollama", "qwen3:1.7b");
-    // 文本与体检都用后端返回的结果写回，不再多调一次体检
-    expect((wrapper.find("textarea.pl-textarea").element as HTMLTextAreaElement).value).toBe(rewritten);
-    expect(wrapper.find(".pl-score-box").text()).toBe("77");
-    expect(reviewPrompt).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith(t("promptlab.polish_applied", { before: 75, after: 77 }));
-  });
-
-  it("keeps the original text when the gate rejects the rewrite", async () => {
-    localModelAvailable();
-    polishPromptFinding.mockResolvedValue({
-      text: TEXT,
-      review: reviewPayload(),
-      accepted: false,
-      reason: "no_gain",
-      before: 75,
-      after: 75,
-      model: "qwen3:1.7b",
-    });
-
-    const wrapper = mount(PromptLabView);
-    await typeInto(wrapper, TEXT);
-
-    await modelButtons(wrapper)[1].trigger("click");
-    await flushPromises();
-
-    // 没通过闸门：文本与分数都不动，只弹一句说明
-    expect((wrapper.find("textarea.pl-textarea").element as HTMLTextAreaElement).value).toBe(TEXT);
-    expect(wrapper.find(".pl-score-box").text()).toBe("75");
-    expect(toast).toHaveBeenCalledWith(t("promptlab.polish_reason_no_gain", { before: 75, after: 75 }), "warn");
-    // 没采纳就进不了撤销栈
-    expect(wrapper.findAll(".pl-side-head .btn")[0].attributes("disabled")).toBeDefined();
-  });
-
-  it("toasts when the local model call fails", async () => {
-    localModelAvailable();
-    polishPromptFinding.mockResolvedValue(null);
-
-    const wrapper = mount(PromptLabView);
-    await typeInto(wrapper, TEXT);
-
-    await modelButtons(wrapper)[0].trigger("click");
-    await flushPromises();
-
-    expect(polishPromptFinding).toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith("后端没有返回结果", "danger");
-    expect((wrapper.find("textarea.pl-textarea").element as HTMLTextAreaElement).value).toBe(TEXT);
-  });
-
   /* ---------- 版本保存 / 在途锁 / 过期 occurrence ---------- */
 
   it("blocks saving a loaded prompt as a new version when nothing changed", async () => {
@@ -664,19 +552,6 @@ describe("prompt lab view", () => {
     expect(reviewPrompt).toHaveBeenCalledWith(TEXT + "！");
   });
 
-  it("does not send a stale occurrence to the local model", async () => {
-    localModelAvailable();
-    const wrapper = mount(PromptLabView);
-    await typeInto(wrapper, TEXT);
-
-    await wrapper.find("textarea.pl-textarea").setValue(TEXT + "！");
-    await modelButtons(wrapper)[1].trigger("click");
-    await flushPromises();
-
-    expect(polishPromptFinding).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith(t("promptlab.review_stale"), "warn");
-  });
-
   it("keeps newer typing when the text changes while a fix is in flight", async () => {
     let resolveFix!: (value: unknown) => void;
     applyPromptFix.mockReturnValue(
@@ -747,5 +622,115 @@ describe("prompt lab view", () => {
     await flushPromises();
     expect((third.find("textarea.pl-textarea").element as HTMLTextAreaElement).value).toBe("");
     third.unmount();
+  });
+  it("does not overwrite new typing when the template reflow returns late", async () => {
+    let resolveReflow!: (value: unknown) => void;
+    applyPromptTemplate.mockReturnValue(
+      new Promise((resolve) => {
+        resolveReflow = resolve;
+      }),
+    );
+
+    const wrapper = mount(PromptLabView);
+    await typeInto(wrapper, TEXT);
+
+    await wrapper.find(".pl-template").trigger("click");
+    await wrapper.find("textarea.pl-textarea").setValue(TEXT + "！");
+
+    resolveReflow({
+      text: "## 任务\n" + TEXT + "\n",
+      applied: ["TEMPLATE"],
+      changed: true,
+      review: reviewPayload({ score: 92 }),
+    });
+    await flushPromises();
+
+    // 结果基于旧文本：不能覆盖用户刚输入的内容，也不该进撤销栈。
+    expect((wrapper.find("textarea.pl-textarea").element as HTMLTextAreaElement).value).toBe(TEXT + "！");
+    expect(toast).toHaveBeenCalledWith(t("promptlab.review_stale"), "warn");
+    expect(wrapper.findAll(".pl-side-head .btn")[0].attributes("disabled")).toBeDefined();
+  });
+
+  it("does not prefill an old library title when saving a sample", async () => {
+    listPrompts.mockResolvedValue([
+      {
+        id: "p1",
+        title: "库里的标题",
+        category: "写作",
+        tags: ["x"],
+        body: "库里的正文内容。",
+      },
+    ]);
+
+    const wrapper = mount(PromptLabView);
+    await flushPromises();
+    await wrapper.findAll(".vh-actions .btn")[0].trigger("click");
+    await flushPromises();
+    await wrapper.find(".pl-menu-item").trigger("click");
+    await flushPromises();
+
+    // 载入示例会清掉 loaded，此时「存为提示词」是新建模式。
+    await wrapper.findAll(".vh-actions .btn")[1].trigger("click");
+    await flushPromises();
+    await wrapper.find(".pl-menu-item").trigger("click");
+    await flushPromises();
+
+    await wrapper.find(".pl-actions .btn.primary").trigger("click");
+    await flushPromises();
+
+    const title = document.body.querySelector<HTMLInputElement>(".pl-save-modal input");
+    expect(title?.value).toBe("");
+    wrapper.unmount();
+  });
+
+  it("clears the version note after saving so the next save is not falsely dirty", async () => {
+    listPrompts.mockResolvedValue([
+      {
+        id: "p1",
+        title: "库里的标题",
+        category: "写作",
+        tags: ["x"],
+        body: "库里的正文内容。",
+      },
+    ]);
+    updatePrompt.mockResolvedValue({
+      id: "p1",
+      title: "库里的标题",
+      category: "写作",
+      tags: ["x"],
+      body: TEXT,
+    });
+
+    const wrapper = mount(PromptLabView);
+    await flushPromises();
+    await wrapper.findAll(".vh-actions .btn")[0].trigger("click");
+    await flushPromises();
+    await wrapper.find(".pl-menu-item").trigger("click");
+    await flushPromises();
+
+    await typeInto(wrapper, TEXT);
+
+    await wrapper.find(".pl-actions .btn.primary").trigger("click");
+    await flushPromises();
+    const note = document.body.querySelector<HTMLInputElement>(".pl-save-modal input");
+    expect(note).not.toBeNull();
+    note!.value = "这次改了措辞";
+    note!.dispatchEvent(new Event("input"));
+    await flushPromises();
+
+    document.body.querySelector<HTMLButtonElement>(".pl-save-modal .btn.primary")!.click();
+    await flushPromises();
+
+    expect(updatePrompt).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "p1", body: TEXT, note: "这次改了措辞", newVersion: true }),
+    );
+
+    // 再打开保存：说明已清空、正文没变，按钮应提示「没有改动」并禁用。
+    await wrapper.find(".pl-actions .btn.primary").trigger("click");
+    await flushPromises();
+    expect(document.body.querySelector<HTMLInputElement>(".pl-save-modal input")?.value).toBe("");
+    expect(document.body.querySelector(".pl-save-modal .pl-save-hint")).not.toBeNull();
+    expect(document.body.querySelector<HTMLButtonElement>(".pl-save-modal .btn.primary")?.disabled).toBe(true);
+    wrapper.unmount();
   });
 });

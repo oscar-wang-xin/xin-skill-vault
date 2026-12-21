@@ -130,6 +130,11 @@ func parsePromptFile(path string) (promptFile, error) {
 				return out, fmt.Errorf("frontmatter 不合法: %w", err)
 			}
 			out.ID = strings.TrimSpace(meta.ID)
+			if out.ID != "" && !safePromptID(out.ID) {
+				// frontmatter 里的 ID 会拼进版本文件名，带路径的 ID 不能采用；
+				// 退回文件名推出的 ID，文件本身仍然照常可读。
+				out.ID = ""
+			}
 			out.Title = strings.TrimSpace(meta.Title)
 			out.Category = strings.TrimSpace(meta.Category)
 			out.Tags = []string(meta.Tags)
@@ -250,25 +255,39 @@ func (s *Service) scanPromptFiles() (map[string][]promptFile, error) {
 	return out, nil
 }
 
-// syncPromptIndex 把磁盘上发现的版本写进索引。
+// syncPromptIndex 把整份磁盘扫描结果写进索引。
 //
 // 只在文件的 mtime 或哈希与库里记录不一致时才写，避免每次都动数据库。
 func (s *Service) syncPromptIndex(files map[string][]promptFile) error {
+	return s.syncPromptIndexScoped(files, false)
+}
+
+// syncPromptIndexScoped 把扫描结果写进索引。
+//
+// scoped=true 表示 files 只是「其中几条提示词」的扫描结果：这时绝不能
+// 因为别的提示词不在 map 里就把它们的索引删掉，只清理本次涉及的版本行。
+func (s *Service) syncPromptIndexScoped(files map[string][]promptFile, scoped bool) error {
 	if s.conn == nil {
 		return nil
 	}
 	known := map[string]string{}
-	rows, err := s.conn.Query("SELECT id, COALESCE(hash,'') FROM prompt_versions")
+	owner := map[string]string{}
+	rows, err := s.conn.Query("SELECT id, COALESCE(hash,''), COALESCE(prompt_id,'') FROM prompt_versions")
 	if err != nil {
 		return ipc.Wrap(ipc.CodeDB, "读取提示词版本索引失败", err)
 	}
 	for rows.Next() {
-		var id, hash string
-		if err := rows.Scan(&id, &hash); err != nil {
+		var id, hash, promptID string
+		if err := rows.Scan(&id, &hash, &promptID); err != nil {
 			rows.Close()
 			return ipc.Wrap(ipc.CodeDB, "解析提示词版本索引失败", err)
 		}
 		known[id] = hash
+		owner[id] = promptID
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return ipc.Wrap(ipc.CodeDB, "遍历提示词版本索引失败", err)
 	}
 	rows.Close()
 
@@ -289,6 +308,12 @@ func (s *Service) syncPromptIndex(files map[string][]promptFile) error {
 	for versionID := range known {
 		if present[versionID] {
 			continue
+		}
+		if scoped {
+			// 局部同步只认自己扫过的那几条提示词，其余版本行原样留着。
+			if _, ok := files[owner[versionID]]; !ok {
+				continue
+			}
 		}
 		if _, err := tx.Exec("DELETE FROM prompt_versions WHERE id = ?", versionID); err != nil {
 			return ipc.Wrap(ipc.CodeDB, "清理提示词版本索引失败", err)
@@ -404,6 +429,40 @@ func promptVersionTime(v promptFile) string {
 	return time.Now().UTC().Format(time.RFC3339)
 }
 
+// bumpPromptLibrary 记一次「提示词库可能变了」。
+//
+// Prompt Lab 每敲一次字都要语料，重建一份列表要全盘扫描 + 索引同步，
+// 所以那份列表按这个版本号缓存：写一次 +1，一次成功的磁盘同步也 +1。
+func (s *Service) bumpPromptLibrary() {
+	s.promptLibGen.Add(1)
+	// 语料缓存跟着失效：下一次「可借鉴」重新取（也堵住「取语料期间有写入 →
+	// 旧语料被当成新的缓存住」那个窗口，见 cachedPromptLibraryDocs 的 gen 复核）。
+	promptLibraryCache.mu.Lock()
+	promptLibraryCache.loaded = false
+	promptLibraryCache.mu.Unlock()
+}
+
+// CountPrompts 只数提示词条数（按 id 去重），给侧栏角标用。
+//
+// 与 ListPrompts 的差别：只扫盘计数，不同步索引、不构造 DTO、也不让
+// 「可借鉴」的语料缓存失效——只读一个数字不该有这些副作用。
+func (s *Service) CountPrompts() (int, error) {
+	if s.conn == nil {
+		return 0, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
+	}
+	files, err := s.scanPromptFiles()
+	if err != nil {
+		return 0, ipc.Wrap(ipc.CodeIO, "扫描提示词目录失败", err)
+	}
+	n := 0
+	for _, versions := range files {
+		if len(versions) > 0 {
+			n++
+		}
+	}
+	return n, nil
+}
+
 // ListPrompts 以文件为准返回提示词；顺带把变化同步进索引。
 func (s *Service) ListPrompts() ([]ipc.PromptDTO, error) {
 	if s.conn == nil {
@@ -416,6 +475,9 @@ func (s *Service) ListPrompts() ([]ipc.PromptDTO, error) {
 	if err := s.syncPromptIndex(files); err != nil {
 		return nil, err
 	}
+	// 列表读的就是磁盘真相：同步完让语料缓存失效，下一次「可借鉴」拿到的
+	// 就是这次看到的这份内容。
+	s.bumpPromptLibrary()
 
 	pins, err := s.promptPins()
 	if err != nil {
@@ -427,44 +489,7 @@ func (s *Service) ListPrompts() ([]ipc.PromptDTO, error) {
 		if len(versions) == 0 {
 			continue
 		}
-		// versions[0] 可能是置顶的旧版本，所以「最大版本号」要单独算：
-		// 新版本号按它递增，否则置顶 v1 时新建的版本会撞号。
-		maxVersion := versions[0].Version
-		display := versions[0]
-		for _, v := range versions {
-			if v.Version > maxVersion {
-				maxVersion = v.Version
-			}
-		}
-		p := ipc.PromptDTO{
-			ID:        id,
-			Title:     display.Title,
-			Category:  display.Category,
-			Body:      display.Body,
-			Tags:      display.Tags,
-			Version:   maxVersion,
-			FilePath:  display.FilePath,
-			CreatedAt: promptCreatedTime(versions),
-			UpdatedAt: promptUpdatedTime(versions),
-			Versions:  []ipc.PromptVersionDTO{},
-			Pinned:    pins[id] != "",
-			PinnedAt:  pins[id],
-		}
-		if p.Tags == nil {
-			p.Tags = []string{}
-		}
-		for _, v := range versions {
-			p.Versions = append(p.Versions, ipc.PromptVersionDTO{
-				Tag:      fmt.Sprintf("v%d", v.Version),
-				Title:    v.Title,
-				Category: v.Category,
-				Body:     v.Body,
-				Tags:     nonNilTags(v.Tags),
-				At:       promptVersionTime(v),
-				Pinned:   v.Pinned,
-			})
-		}
-		out = append(out, p)
+		out = append(out, promptDTOFromFiles(id, versions, pins[id]))
 	}
 	// 置顶的排最前，多条置顶按置顶时间倒序（最后置顶的在最上面），
 	// 其余按更新时间倒序。
@@ -482,6 +507,53 @@ func (s *Service) ListPrompts() ([]ipc.PromptDTO, error) {
 		return out[i].ID > out[j].ID
 	})
 	return out, nil
+}
+
+// promptDTOFromFiles 把一条提示词的全部版本拼成界面用的 DTO。
+//
+// versions 已按「置顶在最前、其余版本号倒序」排好，但「最大版本号」要单独算：
+// 新版本号按它递增，否则置顶 v1 时新建的版本会撞号。
+func promptDTOFromFiles(id string, versions []promptFile, pinnedAt string) ipc.PromptDTO {
+	display := versions[0]
+	maxVersion := display.Version
+	for _, v := range versions {
+		if v.Version > maxVersion {
+			maxVersion = v.Version
+		}
+	}
+	p := ipc.PromptDTO{
+		ID:        id,
+		Title:     display.Title,
+		Category:  display.Category,
+		Body:      display.Body,
+		Tags:      display.Tags,
+		Version:   maxVersion,
+		FilePath:  display.FilePath,
+		CreatedAt: promptCreatedTime(versions),
+		UpdatedAt: promptUpdatedTime(versions),
+		Versions:  []ipc.PromptVersionDTO{},
+		Pinned:    pinnedAt != "",
+		PinnedAt:  pinnedAt,
+	}
+	if p.Tags == nil {
+		p.Tags = []string{}
+	}
+	if sc := promptScoreOf(display.Body); sc.level != "" {
+		p.Score = sc.score
+		p.Level = sc.level
+	}
+	for _, v := range versions {
+		p.Versions = append(p.Versions, ipc.PromptVersionDTO{
+			Tag:      fmt.Sprintf("v%d", v.Version),
+			Title:    v.Title,
+			Category: v.Category,
+			Body:     v.Body,
+			Tags:     nonNilTags(v.Tags),
+			At:       promptVersionTime(v),
+			Pinned:   v.Pinned,
+		})
+	}
+	return p
 }
 
 func nonNilTags(tags []string) []string {
@@ -510,6 +582,11 @@ func (s *Service) writePromptVersion(id string, version int, title, category str
 //
 // createdAt 是提示词创建时间（各版本相同），updatedAt 是这个版本最后一次写入的时间。
 func (s *Service) writePromptVersionPinned(id string, version int, title, category string, tags []string, body, createdAt, updatedAt string, pinned bool) (string, string, error) {
+	// 落盘前的最后一道校验：ID 会被直接拼成 <id>-vN.md，任何调用路径
+	// （导入 / 更新 / 置顶 / 新建）都不能把一个带路径的 ID 写出去。
+	if err := requirePromptID(id); err != nil {
+		return "", "", err
+	}
 	root := s.promptRoot()
 	dir, err := promptCategoryDir(root, category)
 	if err != nil {
@@ -557,6 +634,38 @@ func removePromptVersionFileStrict(path string) error {
 		return nil
 	}
 	return fmt.Errorf("%s: %w", path, err)
+}
+
+// safePromptID 判断提示词 ID 能否安全地拼进文件名。
+//
+// ID 来自被导入 .md 的 frontmatter，也可能是更新的入参，而版本文件名是
+// <id>-vN.md —— 含路径分隔符或 `..` 时就会写到提示词目录之外。
+// 规则与技能目录名一致：不是 . / ..、不以点开头结尾、不含路径分隔符与
+// Windows 文件名非法字符。
+func safePromptID(id string) bool {
+	if id == "" || id == "." || id == ".." {
+		return false
+	}
+	if strings.HasPrefix(id, ".") || strings.HasSuffix(id, ".") {
+		return false
+	}
+	if strings.ContainsAny(id, "/\\:*?\"<>|") {
+		return false
+	}
+	for _, r := range id {
+		if r < 0x20 || r == 0x7f {
+			return false
+		}
+	}
+	return true
+}
+
+// requirePromptID 校验来自界面或文件的提示词 ID，不合法就直接报错。
+func requirePromptID(id string) error {
+	if !safePromptID(id) {
+		return ipc.NewError(ipc.CodeInvalidArg, "提示词 ID 不合法")
+	}
+	return nil
 }
 
 func promptCategoryDir(root, category string) (string, error) {
@@ -627,6 +736,7 @@ VALUES (?, ?, 'v1', ?, ?, ?, '', ?, ?, ?)`, id+"-v1", id, title, category, strin
 	}
 	out = ipc.PromptDTO{ID: id, Title: title, Category: category, Body: body, Tags: tags, Version: 1, FilePath: filePath, CreatedAt: now, UpdatedAt: now}
 	out.Versions = []ipc.PromptVersionDTO{{Tag: "v1", At: now, Title: title, Category: category, Body: body, Tags: tags}}
+	s.bumpPromptLibrary()
 	return out, nil
 }
 
@@ -637,6 +747,9 @@ func (s *Service) UpdatePrompt(req ipc.UpdatePromptRequest) (ipc.PromptDTO, erro
 	var out ipc.PromptDTO
 	if s.conn == nil {
 		return out, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
+	}
+	if err := requirePromptID(req.ID); err != nil {
+		return out, err
 	}
 	var currentVersion int
 	var createdAt string
@@ -764,13 +877,22 @@ func (s *Service) overwritePromptVersion(id string, version int, title, category
 		removePromptVersionFile(filePath)
 		return out, ipc.Wrap(ipc.CodeDB, "更新提示词失败", err)
 	}
-	if err := tx.Commit(); err != nil {
-		removePromptVersionFile(filePath)
-		return out, ipc.Wrap(ipc.CodeDB, "提交提示词更新失败", err)
+	// 分类变了：旧路径的文件不再属于这个版本，要在提交前删掉。
+	// 删不掉（被占用等）就整笔回滚（defer tx.Rollback + 撤掉新文件），返回可读的错误——
+	// 不留下「同 id 同版本两份文件」的中间态，也不出现「提示词已保存，但保存失败」的文案。
+	categoryChanged := strings.TrimSpace(oldPath) != "" && filepath.Clean(oldPath) != filepath.Clean(filePath)
+	if categoryChanged {
+		if rmErr := removePromptVersionFileStrict(oldPath); rmErr != nil {
+			removePromptVersionFile(filePath)
+			return out, ipc.Wrap(ipc.CodeIO, "旧分类下的文件被占用，保存失败，请关闭占用它的程序后重试", rmErr)
+		}
 	}
-	// 分类变了，旧路径的文件不再属于这个版本。
-	if strings.TrimSpace(oldPath) != "" && filepath.Clean(oldPath) != filepath.Clean(filePath) {
-		removePromptVersionFile(oldPath)
+	if err := tx.Commit(); err != nil {
+		if !categoryChanged {
+			removePromptVersionFile(filePath)
+		}
+		// 分类变了且旧文件已删：新文件留在新位置，下一次扫描会据此把索引修正过来（文件是唯一数据源）。
+		return out, ipc.Wrap(ipc.CodeDB, "提交提示词更新失败", err)
 	}
 	return s.promptByID(id)
 }
@@ -798,6 +920,9 @@ func (s *Service) promptPins() (map[string]string, error) {
 		}
 		out[id] = at
 	}
+	if err := rows.Err(); err != nil {
+		return out, ipc.Wrap(ipc.CodeDB, "遍历提示词置顶失败", err)
+	}
 	return out, nil
 }
 
@@ -811,6 +936,9 @@ func (s *Service) PinPrompt(req ipc.PinPromptRequest) (ipc.PromptDTO, error) {
 	var out ipc.PromptDTO
 	if s.conn == nil {
 		return out, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
+	}
+	if err := requirePromptID(req.ID); err != nil {
+		return out, err
 	}
 	// 确认提示词还在磁盘上，避免给已删除的条目留悬空记录。
 	files, err := s.scanPromptFiles()
@@ -848,6 +976,9 @@ func (s *Service) PinPromptVersion(req ipc.PinPromptVersionRequest) (ipc.PromptD
 	}
 	version, err := parsePromptTag(req.Tag)
 	if err != nil {
+		return out, err
+	}
+	if err := requirePromptID(req.PromptID); err != nil {
 		return out, err
 	}
 	files, err := s.scanPromptFiles()
@@ -897,8 +1028,44 @@ func (s *Service) PinPromptVersion(req ipc.PinPromptVersionRequest) (ipc.PromptD
 	return s.promptByID(req.PromptID)
 }
 
-// promptByID 从列表里取单条提示词，顺手把磁盘扫描结果同步给索引。
+// promptByID 取单条提示词。
+//
+// 早先的实现直接调 ListPrompts：每次置顶 / 保存都要整份 WalkDir 加一次全表
+// 索引同步。现在先用索引里的文件路径定位这条提示词所在的分类目录，只扫那个
+// 目录、只同步这一条。索引里查不到这个 ID（比如文件是手工放进来的、还没扫过）
+// 时再退回整份扫描，结果与列表保持一致。
 func (s *Service) promptByID(id string) (ipc.PromptDTO, error) {
+	if s.conn == nil {
+		return ipc.PromptDTO{}, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
+	}
+	dirs, err := s.promptDirsForID(id)
+	if err != nil {
+		return ipc.PromptDTO{}, err
+	}
+	if len(dirs) > 0 {
+		files, err := s.scanPromptFilesIn(dirs, id)
+		if err != nil {
+			return ipc.PromptDTO{}, ipc.Wrap(ipc.CodeIO, "扫描提示词目录失败", err)
+		}
+		if versions := files[id]; len(versions) > 0 {
+			if err := s.syncPromptIndexScoped(files, true); err != nil {
+				return ipc.PromptDTO{}, err
+			}
+			pinnedAt, err := s.promptPinAt(id)
+			if err != nil {
+				return ipc.PromptDTO{}, err
+			}
+			s.bumpPromptLibrary()
+			return promptDTOFromFiles(id, versions, pinnedAt), nil
+		}
+	}
+	// 返回零值会让前端以为保存成功、却拿不到 ID 与内容。
+	return s.promptByIDFromScan(id)
+}
+
+// promptByIDFromScan 是退回路径：整份扫描后再找这一条，保证索引落后于磁盘时
+// 也能拿到与列表一致的结果。
+func (s *Service) promptByIDFromScan(id string) (ipc.PromptDTO, error) {
 	list, err := s.ListPrompts()
 	if err != nil {
 		return ipc.PromptDTO{}, err
@@ -908,8 +1075,113 @@ func (s *Service) promptByID(id string) (ipc.PromptDTO, error) {
 			return p, nil
 		}
 	}
-	// 返回零值会让前端以为保存成功、却拿不到 ID 与内容。
 	return ipc.PromptDTO{}, ipc.NewError(ipc.CodeNotFound, "提示词不存在")
+}
+
+// promptDirsForID 从索引里取出这条提示词的版本文件所在目录（去重、限定在提示词根目录内）。
+func (s *Service) promptDirsForID(id string) ([]string, error) {
+	rows, err := s.conn.Query(`
+SELECT COALESCE(file_path, '') FROM prompt_versions WHERE prompt_id = ?
+UNION
+SELECT COALESCE(file_path, '') FROM prompts WHERE id = ?`, id, id)
+	if err != nil {
+		return nil, ipc.Wrap(ipc.CodeDB, "读取提示词文件路径失败", err)
+	}
+	defer rows.Close()
+	root := s.promptRoot()
+	seen := map[string]bool{}
+	var dirs []string
+	for rows.Next() {
+		var path string
+		if err := rows.Scan(&path); err != nil {
+			return nil, ipc.Wrap(ipc.CodeDB, "解析提示词文件路径失败", err)
+		}
+		path = strings.TrimSpace(path)
+		if path == "" || root == "" {
+			continue
+		}
+		dir := filepath.Clean(filepath.Dir(path))
+		if !within(root, dir) || samePath(root, dir) || seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		dirs = append(dirs, dir)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, ipc.Wrap(ipc.CodeDB, "遍历提示词文件路径失败", err)
+	}
+	if len(dirs) > 0 && root != "" {
+		// 文件是唯一数据源：手工把某个版本挪到别的分类目录后，索引里还没有新路径。
+		// 把根目录下的一级分类目录也补进扫描范围（只读一层目录列表，不解析别的文件）。
+		if entries, err := os.ReadDir(root); err == nil {
+			for _, e := range entries {
+				if !e.IsDir() {
+					continue
+				}
+				dir := filepath.Join(root, e.Name())
+				if seen[dir] {
+					continue
+				}
+				seen[dir] = true
+				dirs = append(dirs, dir)
+			}
+		}
+	}
+	return dirs, nil
+}
+
+// scanPromptFilesIn 只扫给定的几个目录，且只保留指定 ID 的版本。
+//
+// 与 scanPromptFiles 共用解析缓存，所以文件没变时同样不会重新读盘解析；
+// 这里不清理缓存——只看了几个目录，不能据此判定别的文件已经消失。
+func (s *Service) scanPromptFilesIn(dirs []string, id string) (map[string][]promptFile, error) {
+	out := map[string][]promptFile{}
+	for _, dir := range dirs {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return out, err
+		}
+		for _, entry := range entries {
+			if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".md") {
+				continue
+			}
+			info, statErr := entry.Info()
+			if statErr != nil {
+				continue
+			}
+			item, parseErr := s.parsePromptFileCached(filepath.Join(dir, entry.Name()), info)
+			if parseErr != nil || item.ID != id {
+				continue
+			}
+			out[id] = append(out[id], item)
+		}
+	}
+	// 与 scanPromptFiles 同样的排序：置顶版本排最前，其余按版本号倒序。
+	for key := range out {
+		sort.SliceStable(out[key], func(i, j int) bool {
+			if out[key][i].Pinned != out[key][j].Pinned {
+				return out[key][i].Pinned
+			}
+			return out[key][i].Version > out[key][j].Version
+		})
+	}
+	return out, nil
+}
+
+// promptPinAt 读一条提示词的置顶时间；没置顶返回空串。
+func (s *Service) promptPinAt(id string) (string, error) {
+	var at string
+	err := s.conn.QueryRow("SELECT created_at FROM prompt_pins WHERE prompt_id = ?", id).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", ipc.Wrap(ipc.CodeDB, "读取提示词置顶失败", err)
+	}
+	return at, nil
 }
 
 // parsePromptTag 把 "v3" 解析成 3。
@@ -1011,6 +1283,10 @@ func (s *Service) DeletePrompt(id string) error {
 			paths = append(paths, path)
 		}
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return ipc.Wrap(ipc.CodeDB, "遍历提示词版本失败", err)
+	}
 	rows.Close()
 
 	// 先删文件；任何一个删不掉就整体报错，索引保持原样，用户可以直接重试。
@@ -1027,6 +1303,7 @@ func (s *Service) DeletePrompt(id string) error {
 	if _, err := s.conn.Exec("DELETE FROM prompts WHERE id = ?", id); err != nil {
 		return ipc.Wrap(ipc.CodeDB, "删除提示词失败", err)
 	}
+	s.bumpPromptLibrary()
 	return nil
 }
 

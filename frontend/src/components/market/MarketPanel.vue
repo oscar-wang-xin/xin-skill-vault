@@ -20,6 +20,7 @@ import MarketURLInstallDialog from "@/components/market/MarketURLInstallDialog.v
 import { marketFavoriteIds, marketNote, setMarketFavorite } from "@/lib/market-favorites";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
+import { useTablistKeys } from "@/composables/useTablistKeys";
 import AppIcon from "@/components/AppIcon.vue";
 import {
   fromMarketDTO,
@@ -38,6 +39,7 @@ import MarketDetailModal from "@/components/market/MarketDetailModal.vue";
 const ui = useUiStore();
 const vault = useVault();
 vault.seedSampleData();
+const { onTablistKeydown } = useTablistKeys();
 
 type SortBy = "installs" | "name";
 
@@ -390,6 +392,15 @@ watch(
   { flush: "post", immediate: true },
 );
 
+/**
+ * 两条序列各管一件事，别串线：
+ * - `repoSeq`：整量抓取（checkRepos）谁最新——只有新一轮整量抓取才能作废在飞的那次；
+ * - `searchSeq`：搜索（searchSkillsSh）谁最新——输入变化作废在飞的搜索。
+ *
+ * 搜索框每敲一个字都 `repoSeq++` 的话，挂载时那次整量抓取会在返回时被整份丢弃：
+ * items 不更新、缓存不写、市场技能总数也不更新。真要防止旧抓取覆盖搜索结果，
+ * checkRepos 末尾的 `if (query.value.trim()) return;` 已经在做这件事。
+ */
 let repoSeq = 0;
 let searchTimer: number | undefined;
 let searchSeq = 0;
@@ -420,11 +431,11 @@ watch(query, (value) => {
   const q = value.trim();
   searchSeq++;
   const seq = searchSeq;
-  repoSeq++;
   if (!q) {
     const needsReset = skillsShSearching.value || searchApplied;
     skillsShSearching.value = false;
     searchApplied = false;
+    // 清空搜索要回到整量列表：这一次 checkRepos 自己会 repoSeq++，作废旧抓取。
     if (needsReset) void checkRepos();
     return;
   }
@@ -505,6 +516,10 @@ watch([loading, view], async () => {
 });
 
 onBeforeUnmount(() => {
+  // 搜索定时器不清理的话，输入后 320ms 内切走页面仍会发请求并写已销毁组件的状态。
+  if (searchTimer) window.clearTimeout(searchTimer);
+  searchTimer = undefined;
+  searchSeq++;
   toolbarRo?.disconnect();
   bodyRo?.disconnect();
   document.removeEventListener("click", onDocClick);
@@ -567,7 +582,8 @@ const installByURL = () => (urlDialogOpen.value = true);
 
 const onSourcesChange = async (next: MarketSource[]) => {
   await persistMarketSources(next);
-  // 删掉当前正在筛的源，回到全部
+  // 源变了（新增 / 删掉 / 改启用）：重新拉一次列表，新源的内容才会出现。
+  void checkRepos();
 };
 
 /* ---------- 安装 / 更新 / 卸载 ---------- */
@@ -888,7 +904,7 @@ const uninstallFromDetail = () => {
 
     <!-- 第二行：安装状态（左）+ 排序、视图（右） -->
     <div class="mk-bar mk-bar-2" :class="`mk-t${toolbarTier}`">
-      <div class="mk-subtabs" role="tablist" :aria-label="$t('market.install_status')">
+      <div class="mk-subtabs" role="tablist" :aria-label="$t('market.install_status')" @keydown="onTablistKeydown">
         <button
           v-for="tab in installTabs"
           :key="tab.id"
@@ -896,7 +912,7 @@ const uninstallFromDetail = () => {
           :class="{ active: installFilter === tab.id }"
           type="button"
           role="tab"
-          :aria-selected="installFilter === tab.id"
+          :aria-selected="installFilter === tab.id" :tabindex="installFilter === tab.id ? 0 : -1"
           @click="installFilter = tab.id"
         >
           {{ tab.label }}<span class="mk-subtab-count">{{ tab.count }}</span>

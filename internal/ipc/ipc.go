@@ -213,6 +213,31 @@ type AppConfigDTO struct {
 	UpdateManifests      []string `json:"updateManifests,omitempty"`
 }
 
+// HelperConfigDTO 是「设置 → 浮动栏」读写的 xin-helper 配置（~/.xin-skill-vault/hud.json）。
+type HelperConfigDTO struct {
+	Enabled             bool    `json:"enabled"`
+	Edge                string  `json:"edge"`
+	Y                   float64 `json:"y"`
+	DefaultExpanded     bool    `json:"defaultExpanded"`
+	HoverExpand         bool    `json:"hoverExpand"`
+	ToggleHotkey        string  `json:"toggleHotkey"`
+	CollectHotkey       string  `json:"collectHotkey"`
+	CollectCategoryMode string  `json:"collectCategoryMode"`
+	FixedCategory       string  `json:"fixedCategory"`
+	WordHandle          bool    `json:"wordHandle"`
+	RestoreClipboard    bool    `json:"restoreClipboard"`
+	AutoStart           bool    `json:"autoStart"`
+	LastCollectCategory string  `json:"lastCollectCategory,omitempty"`
+}
+
+// HelperStatusDTO 是 xin-helper 运行期写下的状态（~/.xin-skill-vault/hud-status.json）。
+//
+// 它与 hud.json 分开：状态由浮窗自己刷新，主程序只读，不用抢着改配置。
+type HelperStatusDTO struct {
+	// HotkeyError 是热键注册失败的原因；空表示热键可用。
+	HotkeyError string `json:"hotkeyError"`
+}
+
 // LogClientErrorRequest 记录前端未捕获错误；由主进程写入 error.log。
 type LogClientErrorRequest struct {
 	Message string `json:"message"`
@@ -480,6 +505,10 @@ type PromptDTO struct {
 	// Pinned 标记这条提示词在卡片列表里置顶；可以多条同时置顶，按 PinnedAt 倒序排列。
 	Pinned   bool   `json:"pinned,omitempty"`
 	PinnedAt string `json:"pinnedAt,omitempty"`
+	// Score / Level 是 Prompt Lab 的体检结论（列表页分数徽章用），随列表一起下发，
+	// 省掉前端再调一次 ListPromptScores 引起的第二次全量列表。
+	Score int    `json:"score"`
+	Level string `json:"level"`
 }
 
 // DeletePromptVersionRequest 删除提示词的一个历史版本。

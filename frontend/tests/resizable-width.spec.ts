@@ -76,6 +76,23 @@ describe("useResizableWidth", () => {
     expect(document.body.classList.contains("resizing")).toBe(false);
   });
 
+  // 触屏 / 触控笔被系统接管时只有 pointercancel，不处理就会一直卡在拖拽态。
+  it("ends the drag on pointercancel", async () => {
+    const api = setup();
+    api.start(pointer("pointerdown", 100));
+    expect(api.dragging.value).toBe(true);
+
+    window.dispatchEvent(pointer("pointercancel", 100));
+    await nextTick();
+    expect(api.dragging.value).toBe(false);
+    expect(document.body.classList.contains("resizing")).toBe(false);
+
+    const before = api.width.value;
+    window.dispatchEvent(pointer("pointermove", 380));
+    await nextTick();
+    expect(api.width.value).toBe(before);
+  });
+
   // 卸载时若仍在拖拽，监听必须摘掉，否则会一直跟着指针改宽度。
   it("stops tracking after the owner unmounts mid-drag", async () => {
     let api!: ReturnType<typeof useResizableWidth>;

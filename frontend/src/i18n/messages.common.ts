@@ -42,4 +42,9 @@ export const commonMessages = {
   "common.start_installer_failed": { zh: "启动安装程序失败，请手动运行更新包", en: "Could not start the installer; run the update package manually" },
   "common.new_version_found": { zh: "发现新版本 {version}", en: "New version {version} found" },
   "common.up_to_date": { zh: "当前已经是最新版本", en: "You are on the latest version" },
+  "common.link_blocked_https_only": {
+    zh: "出于安全只允许打开 https 链接：{url}",
+    en: "For safety, only https links can be opened: {url}",
+  },
+  "common.link_open_failed": { zh: "无法打开链接：{url}", en: "Cannot open the link: {url}" },
 } as const satisfies Record<string, Message>;

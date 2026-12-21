@@ -1,6 +1,7 @@
 package vault
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -93,7 +94,7 @@ func (s *Service) SearchSessions(req ipc.SessionSearchRequest) (ipc.SessionSearc
 // DeleteSessions 把选中的会话文件移入系统回收站。
 func (s *Service) DeleteSessions(req ipc.SessionDeleteRequest) (ipc.CleanupResultDTO, error) {
 	if len(req.Paths) == 0 {
-		return ipc.CleanupResultDTO{Moved: []string{}, Failed: []ipc.CleanupFailureDTO{}}, nil
+		return ipc.CleanupResultDTO{Moved: []string{}, Failed: []ipc.CleanupFailureDTO{}, Skipped: []string{}}, nil
 	}
 	roots, err := sessionRoots()
 	if err != nil {
@@ -157,7 +158,11 @@ func (s *Service) RunCleanup(req ipc.CleanupDeleteRequest) (ipc.CleanupResultDTO
 	}
 	res, err := cleanup.Delete(cleanup.Rules(), req.Paths)
 	if err != nil {
-		return ipc.CleanupResultDTO{}, ipc.Wrap(ipc.CodeInvalidArg, err.Error(), err)
+		// 请求不合法（不在清理范围 / 受保护 / 正在运行）按参数错误报；扫描等 I/O 失败按 IO 报。
+		if errors.Is(err, cleanup.ErrInvalid) {
+			return ipc.CleanupResultDTO{}, ipc.Wrap(ipc.CodeInvalidArg, err.Error(), err)
+		}
+		return ipc.CleanupResultDTO{}, ipc.Wrap(ipc.CodeIO, err.Error(), err)
 	}
 	return trashResult(res), nil
 }
@@ -199,11 +204,15 @@ func (s *Service) moveToTrash(paths []string) (ipc.CleanupResultDTO, error) {
 
 func trashResult(res trash.Result) ipc.CleanupResultDTO {
 	out := ipc.CleanupResultDTO{
-		Moved:  res.Moved,
-		Failed: make([]ipc.CleanupFailureDTO, 0, len(res.Failed)),
+		Moved:   res.Moved,
+		Failed:  make([]ipc.CleanupFailureDTO, 0, len(res.Failed)),
+		Skipped: res.Skipped,
 	}
 	if out.Moved == nil {
 		out.Moved = []string{}
+	}
+	if out.Skipped == nil {
+		out.Skipped = []string{}
 	}
 	for _, f := range res.Failed {
 		out.Failed = append(out.Failed, ipc.CleanupFailureDTO{Path: f.Path, Err: f.Err.Error()})

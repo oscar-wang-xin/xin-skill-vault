@@ -11,12 +11,14 @@ import { ref, watch } from "vue";
 import AppIcon from "@/components/AppIcon.vue";
 import MarketPanel from "@/components/market/MarketPanel.vue";
 import MarketRecommend from "@/components/market/MarketRecommend.vue";
+import { useTablistKeys } from "@/composables/useTablistKeys";
 import { useFeatureStore } from "@/stores/features";
 
 /** 资源页的两个顶级页签：市场（来源列表）与推荐（远程清单）。 */
 type ResourceTab = "market" | "recommend";
 const resourceTab = ref<ResourceTab>("market");
 const features = useFeatureStore();
+const { onTablistKeydown } = useTablistKeys();
 
 // 设置里关闭推荐后，正在推荐页也回到市场，避免留下一个不可见页签的内容。
 watch(
@@ -32,13 +34,13 @@ watch(
   <div class="view">
     <!-- 资源页顶级分类：市场 / 推荐，固定在页面最顶部 -->
     <div class="res-tabbar">
-      <div class="res-tabs" role="tablist" :aria-label="$t('market.resource_categories')">
+      <div class="res-tabs" role="tablist" :aria-label="$t('market.resource_categories')" @keydown="onTablistKeydown">
         <button
           class="res-tab"
           :class="{ active: resourceTab === 'market' }"
           type="button"
           role="tab"
-          :aria-selected="resourceTab === 'market'"
+          :aria-selected="resourceTab === 'market'" :tabindex="resourceTab === 'market' ? 0 : -1"
           @click="resourceTab = 'market'"
         >
           <AppIcon name="market" :size="13" /> {{ $t("market.market") }}
@@ -49,7 +51,7 @@ watch(
           :class="{ active: resourceTab === 'recommend' }"
           type="button"
           role="tab"
-          :aria-selected="resourceTab === 'recommend'"
+          :aria-selected="resourceTab === 'recommend'" :tabindex="resourceTab === 'recommend' ? 0 : -1"
           @click="resourceTab = 'recommend'"
         >
           <AppIcon name="sparkles" :size="13" /> {{ $t("market.recommended") }}

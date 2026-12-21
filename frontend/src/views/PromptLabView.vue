@@ -10,9 +10,6 @@
  * - 不偷偷写回：改写只落在左边的文本框，保存必须点「保存」；
  * - 不自己改原话：只有后端给了 Fix 的条目才有「采纳」按钮，
  *   「全部采纳」只收 Auto 的那部分（安全清理 + 参数化），需要逐条确认的改动留在列表里等人点。
- *
- * L2（本地小模型）只做一件事：对「有定位区间」的 finding 改它所在的那一句。
- * 改完由后端过闸门，这里只管把返回的 text / review 写回文本框，或按 reason 弹一句提示。
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute } from "vue-router";
@@ -22,11 +19,10 @@ import AppSelect from "@/components/AppSelect.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import ViewHead from "@/components/ViewHead.vue";
 import { useFocusTrap } from "@/composables/useFocusTrap";
-import { useLocalModels } from "@/composables/useLocalModels";
+import { useTablistKeys } from "@/composables/useTablistKeys";
 import { t, type MessageKey } from "@/i18n";
 import { copyText } from "@/lib/clipboard";
 import { locale } from "@/lib/i18n";
-import { joinModelChoice, setModelChoice } from "@/lib/local-model";
 import { byteToCharIndex, promptDiff, promptDiffSummary, usableSpan } from "@/lib/promptlab";
 import {
   clearPromptLabDraft,
@@ -43,14 +39,12 @@ import {
   createPrompt,
   listPromptCategories,
   listPrompts,
-  polishPromptFinding,
   reviewPrompt,
   serviceErrorText,
   suggestPromptTips,
   updatePrompt,
   type PromptCategoryDTO,
   type PromptDTO,
-  type PromptLabPolishDTO,
   type PromptLabReviewDTO,
   type PromptLabSuggestionDTO,
 } from "@/services/vault";
@@ -64,6 +58,7 @@ const DEBOUNCE_MS = 250;
 
 const route = useRoute();
 const ui = useUiStore();
+const { onTablistKeydown } = useTablistKeys();
 
 const text = ref("");
 /** 上一次「原始」文本：手动输入会刷新它，采纳改写不会——对比看的就是改写痕迹。 */
@@ -95,16 +90,7 @@ const saveForm = ref({ title: "", category: "", tags: "", note: "" });
 const saving = ref(false);
 const serviceWarned = ref(false);
 
-/** 本地模型探测（顶栏选择与设置页共用一份逻辑）。 */
-const {
-  providers: localProviders,
-  available: localAvailable,
-  activeModel,
-  detect: detectLocalModels,
-} = useLocalModels();
-/** 正在改写的那条 finding（`rule#occurrence`）；空串表示没有在跑。 */
-const polishing = ref("");
-/** 正在采纳（单条 / 全部）：挡住快速双击导致的重复应用与重复压撤销栈。 */
+/** 正在应用后端改写（单条采纳 / 全部采纳 / 模板重排）：挡住快速双击与并发改写。 */
 const adopting = ref(false);
 /** 当前 review 是对哪一版文本做的；与 text 不一致时不能拿旧 occurrence 去应用。 */
 const reviewedText = ref("");
@@ -119,6 +105,8 @@ const isEmpty = computed(() => text.value.trim() === "");
 const hasReview = computed(() => review.value !== null && !isEmpty.value);
 const autoFixable = computed(() => findings.value.filter((f) => f.fix?.auto).length);
 const potentialGain = computed(() => Math.max(0, (review.value?.potential ?? 0) - (review.value?.score ?? 0)));
+/** 有后端改写正在进行（采纳、全部采纳、模板重排）。串行化，避免结果互相覆盖。 */
+const busy = computed(() => adopting.value);
 const canSaveAsVersion = computed(() => Boolean(loaded.value?.id));
 /** 正文与原版本相同、也没填版本说明：另存只会得到一份同内容版本。 */
 const saveUnchanged = computed(
@@ -283,7 +271,7 @@ function warnStaleReview(): void {
 }
 
 async function adopt(finding: LabFinding): Promise<void> {
-  if (!finding.fix || adopting.value) return;
+  if (!finding.fix || busy.value) return;
   if (!reviewIsCurrent()) {
     warnStaleReview();
     return;
@@ -314,7 +302,7 @@ async function adopt(finding: LabFinding): Promise<void> {
 }
 
 async function adoptAll(): Promise<void> {
-  if (isEmpty.value || adopting.value) return;
+  if (isEmpty.value || busy.value) return;
   if (!reviewIsCurrent()) {
     warnStaleReview();
     return;
@@ -352,22 +340,35 @@ async function reflowTemplate(): Promise<void> {
     ui.toast(t("promptlab.template_noop"), "warn");
     return;
   }
-  const result = await applyPromptTemplate(text.value);
-  if (!result) {
-    warnService();
-    return;
+  if (busy.value) return;
+  const snapshot = text.value;
+  adopting.value = true;
+  try {
+    const result = await applyPromptTemplate(snapshot);
+    if (!result) {
+      warnService();
+      return;
+    }
+    if (!result.changed) {
+      ui.toast(t("promptlab.template_noop"));
+      return;
+    }
+    // 请求期间用户改了文本：重排结果基于旧文本，不能覆盖新输入。
+    if (text.value !== snapshot || reviewedText.value !== snapshot) {
+      warnStaleReview();
+      return;
+    }
+    pushUndo(snapshot);
+    applyRewrite(result.text, result.review);
+    mode.value = "diff";
+    ui.toast(t("promptlab.template_applied"));
+  } finally {
+    adopting.value = false;
   }
-  if (!result.changed) {
-    ui.toast(t("promptlab.template_noop"));
-    return;
-  }
-  pushUndo(text.value);
-  applyRewrite(result.text, result.review);
-  mode.value = "diff";
-  ui.toast(t("promptlab.template_applied"));
 }
 
 function undo(): void {
+  if (busy.value) return;
   const previous = undoStack.value.pop();
   if (previous === undefined) {
     ui.toast(t("promptlab.undo_empty"), "warn");
@@ -376,68 +377,6 @@ function undo(): void {
   setTextSilently(previous);
   void runReview();
   ui.toast(t("promptlab.undone"));
-}
-
-/* ---------- 本地模型（L2） ---------- */
-
-/** 闸门的结论 → 文案 key；后端给了别的 reason 时走兜底文案。 */
-const POLISH_REASON_KEYS: Record<string, MessageKey> = {
-  no_gain: "promptlab.polish_reason_no_gain",
-  new_error: "promptlab.polish_reason_new_error",
-  vars_lost: "promptlab.polish_reason_vars_lost",
-  empty_reply: "promptlab.polish_reason_empty_reply",
-  too_long: "promptlab.polish_reason_too_long",
-};
-
-/** 顶栏下拉改选择：写回 localStorage，设置页也用同一个值。 */
-function onModelSelect(event: Event): void {
-  setModelChoice((event.target as HTMLSelectElement).value);
-}
-
-/** 一条 finding 的稳定 key（同一时间只跑一次改写，按钮只禁用正在改的那条）。 */
-const findingKey = (finding: LabFinding): string => `${finding.rule}#${finding.occurrence}`;
-
-/** 只有「有定位区间」的 finding 才让模型改：没 span 的没法按句子改。 */
-const canModelRewrite = (finding: LabFinding): boolean =>
-  localAvailable.value && finding.spanStart >= 0 && finding.spanEnd > finding.spanStart;
-
-/** 未采纳时按 reason 弹一句；文本没有被改动。 */
-function warnPolished(result: PromptLabPolishDTO): void {
-  const key = POLISH_REASON_KEYS[result.reason ?? ""] ?? "promptlab.polish_rejected";
-  ui.toast(t(key, { before: result.before, after: result.after }), "warn");
-}
-
-/** 让本地模型按这条诊断改这一句：过了闸门才写回文本框，没过只提示。 */
-async function rewriteWithModel(finding: LabFinding): Promise<void> {
-  if (polishing.value) return;
-  if (!reviewIsCurrent()) {
-    warnStaleReview();
-    return;
-  }
-  const snapshot = text.value;
-  const { providerId, model } = activeModel.value;
-  polishing.value = findingKey(finding);
-  try {
-    const result = await polishPromptFinding(snapshot, finding.rule, finding.occurrence, providerId, model);
-    if (!result) {
-      ui.toast(serviceErrorText(t("promptlab.polish_failed")), "danger");
-      return;
-    }
-    if (!result.accepted) {
-      warnPolished(result);
-      return;
-    }
-    // 请求期间文本变了：旧 occurrence 的结果不能写回。
-    if (text.value !== snapshot || reviewedText.value !== snapshot) {
-      warnStaleReview();
-      return;
-    }
-    pushUndo(snapshot);
-    applyRewrite(result.text, result.review);
-    ui.toast(t("promptlab.polish_applied", { before: result.before, after: result.after }));
-  } finally {
-    polishing.value = "";
-  }
 }
 
 /* ---------- 交互 ---------- */
@@ -469,18 +408,33 @@ async function copyCurrent(): Promise<void> {
   ui.toast(t(ok ? "promptlab.copied" : "promptlab.copy_failed"), ok ? "ok" : "warn");
 }
 
-function clearAll(): void {
-  setTextSilently("");
-  origin.value = "";
+/** 切换正文时清掉上一版的体检与推荐，别让旧 findings 短暂显示在新文本上。 */
+function resetReviewState(): void {
+  seq += 1;
   review.value = null;
   reviewedText.value = "";
   clearSuggestions();
+}
+
+/** 清空保存表单：换一条提示词后，旧的标题 / 分类 / 标签不能预填到新内容上。 */
+function resetSaveForm(): void {
+  saveForm.value = { title: "", category: "", tags: "", note: "" };
+}
+
+function clearAll(): void {
+  setTextSilently("");
+  origin.value = "";
+  resetReviewState();
+  resetSaveForm();
   loaded.value = null;
   loadedBody.value = "";
   undoStack.value = [];
   mode.value = "origin";
   menu.value = "none";
-  seq += 1;
+  if (timer) {
+    clearTimeout(timer);
+    timer = undefined;
+  }
   // 「清空」是草稿唯一的删除入口：清了之后离开再回来就是干净页面。
   clearPromptLabDraft();
 }
@@ -513,6 +467,8 @@ function useSample(id: string): void {
   if (!sample) return;
   setTextSilently(sample.body);
   origin.value = sample.body;
+  resetReviewState();
+  resetSaveForm();
   loaded.value = null;
   loadedBody.value = "";
   undoStack.value = [];
@@ -525,6 +481,7 @@ function useSample(id: string): void {
 function usePrompt(prompt: PromptDTO): void {
   setTextSilently(prompt.body);
   origin.value = prompt.body;
+  resetReviewState();
   loaded.value = {
     id: prompt.id,
     title: prompt.title,
@@ -568,6 +525,7 @@ function splitTags(raw: string): string[] {
 }
 
 async function doSave(): Promise<void> {
+  if (saving.value) return;
   if (isEmpty.value) {
     ui.toast(t("promptlab.save_needs_body"), "warn");
     return;
@@ -603,6 +561,8 @@ async function doSave(): Promise<void> {
         tags: [...(saved.tags ?? [])],
       };
       loadedBody.value = body;
+      // 版本说明只对这一次保存有效；留着会让下次「保存」误以为有改动。
+      saveForm.value.note = "";
       saveOpen.value = false;
       ui.toast(t("promptlab.saved_new_version", { title: saved.title }));
       return;
@@ -631,6 +591,13 @@ async function doSave(): Promise<void> {
       tags: [...(created.tags ?? [])],
     };
     loadedBody.value = body;
+    // 后端会规范化标题 / 分类 / 标签；表单跟着它走，下次打开不会显示旧输入。
+    saveForm.value = {
+      title: created.title,
+      category: created.category,
+      tags: (created.tags ?? []).join(", "),
+      note: "",
+    };
     saveOpen.value = false;
     void loadLibrary();
     ui.toast(t("promptlab.saved_prompt", { title: created.title }));
@@ -699,7 +666,6 @@ onMounted(async () => {
   document.addEventListener("pointerdown", onDocPointerDown);
   window.addEventListener("keydown", onDocKeyDown);
   void loadCategories();
-  void detectLocalModels();
   const handoff = takePromptLabHandoff();
   if (handoff) {
     setTextSilently(handoff.body);
@@ -811,25 +777,6 @@ onBeforeUnmount(() => {
           <AppIcon name="trash" :size="15" /> {{ $t("promptlab.clear") }}
         </button>
 
-        <!-- 本地模型：只在本机的 Ollama / llama.cpp / LM Studio 探到模型时才出现下拉 -->
-        <div v-if="localAvailable" class="pl-model">
-          <span class="pl-model-label">{{ $t("promptlab.local_model") }}</span>
-          <select
-            class="input pl-model-select"
-            :aria-label="$t('promptlab.local_model')"
-            :value="joinModelChoice(activeModel.providerId, activeModel.model)"
-            @change="onModelSelect"
-          >
-            <optgroup v-for="provider in localProviders" :key="provider.id" :label="provider.name">
-              <option v-for="model in provider.models" :key="model" :value="joinModelChoice(provider.id, model)">
-                {{ model }}
-              </option>
-            </optgroup>
-          </select>
-        </div>
-        <span v-else class="pl-model-off" :data-tip="$t('promptlab.local_model_none_tip')">
-          {{ $t("promptlab.local_model_none") }}
-        </span>
       </template>
     </ViewHead>
 
@@ -882,13 +829,13 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="pl-status">
-          <div class="pl-views" role="tablist">
+          <div class="pl-views" role="tablist" :aria-label="$t('promptlab.views_aria')" @keydown="onTablistKeydown">
             <button
               class="pl-view-tab"
               :class="{ active: mode === 'origin' }"
               type="button"
               role="tab"
-              :aria-selected="mode === 'origin'"
+              :aria-selected="mode === 'origin'" :tabindex="mode === 'origin' ? 0 : -1"
               @click="mode = 'origin'"
             >
               {{ $t("promptlab.view_origin") }}
@@ -898,7 +845,7 @@ onBeforeUnmount(() => {
               :class="{ active: mode === 'result' }"
               type="button"
               role="tab"
-              :aria-selected="mode === 'result'"
+              :aria-selected="mode === 'result'" :tabindex="mode === 'result' ? 0 : -1"
               @click="mode = 'result'"
             >
               {{ $t("promptlab.view_result") }}
@@ -908,7 +855,7 @@ onBeforeUnmount(() => {
               :class="{ active: mode === 'diff' }"
               type="button"
               role="tab"
-              :aria-selected="mode === 'diff'"
+              :aria-selected="mode === 'diff'" :tabindex="mode === 'diff' ? 0 : -1"
               @click="mode = 'diff'"
             >
               {{ $t("promptlab.view_diff") }}
@@ -920,7 +867,7 @@ onBeforeUnmount(() => {
           <button
             class="btn sm pl-template"
             type="button"
-            :disabled="isEmpty"
+            :disabled="isEmpty || busy"
             :data-tip="$t('promptlab.template_tip')"
             @click="reflowTemplate"
           >
@@ -934,10 +881,10 @@ onBeforeUnmount(() => {
         <div class="pl-side-head">
           <span class="pl-label">{{ $t("promptlab.result_title") }}</span>
           <div class="grow"></div>
-          <button class="btn sm" type="button" :disabled="isEmpty || !undoStack.length" @click="undo">
+          <button class="btn sm" type="button" :disabled="isEmpty || !undoStack.length || busy" @click="undo">
             <AppIcon name="refresh" :size="13" /> {{ $t("promptlab.undo") }}
           </button>
-          <button class="btn sm primary" type="button" :disabled="isEmpty || autoFixable === 0 || adopting" @click="adoptAll">
+          <button class="btn sm primary" type="button" :disabled="isEmpty || autoFixable === 0 || busy" @click="adoptAll">
             <AppIcon name="check" :size="13" /> {{ $t("promptlab.adopt_all") }}
           </button>
         </div>
@@ -1012,20 +959,10 @@ onBeforeUnmount(() => {
                 class="btn sm"
                 type="button"
                 :data-tip="$t('promptlab.adopt')"
-                :disabled="adopting"
+                :disabled="busy"
                 @click="adopt(finding)"
               >
                 {{ $t("promptlab.adopt") }}
-              </button>
-              <button
-                v-if="canModelRewrite(finding)"
-                class="btn sm"
-                type="button"
-                :data-tip="$t('promptlab.model_rewrite_tip')"
-                :disabled="polishing !== ''"
-                @click="rewriteWithModel(finding)"
-              >
-                {{ polishing === findingKey(finding) ? $t("promptlab.model_rewriting") : $t("promptlab.model_rewrite") }}
               </button>
             </li>
           </ul>

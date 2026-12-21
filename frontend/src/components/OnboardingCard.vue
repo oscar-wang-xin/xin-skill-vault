@@ -36,7 +36,8 @@ function dismiss() {
   <section v-if="visible" class="onboard-card">
     <div class="onb-head">
       <h3>{{ $t("onboarding.title") }}</h3>
-      <button class="icon-btn sm" type="button" :data-tip="$t('onboarding.dismiss')" @click="dismiss">
+      <button class="icon-btn sm" type="button" :data-tip="$t('onboarding.dismiss')"
+          :aria-label="$t('onboarding.dismiss')" @click="dismiss">
         <AppIcon name="x" :size="12" />
       </button>
     </div>

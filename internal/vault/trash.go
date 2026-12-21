@@ -157,6 +157,11 @@ func (s *Service) PurgeTrash(req ipc.PurgeTrashRequest) (ipc.PurgeTrashResult, e
 	s.beginOp()
 	defer s.endOp()
 	out := ipc.PurgeTrashResult{Failed: []string{}}
+	// 索引没起来时不能往下走：方法末尾要按路径 DELETE 索引行，
+	// nil 连接会直接 panic，而且那之前磁盘已经删掉了，出现「文件没了、索引还在」。
+	if s.conn == nil {
+		return out, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
+	}
 	disabled := filepath.Clean(s.paths.DisabledSkills)
 	for _, raw := range req.Names {
 		name := strings.TrimSpace(raw)

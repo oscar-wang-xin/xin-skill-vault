@@ -140,6 +140,16 @@ export function CompareSkill(req: ipc$0.CompareSkillRequest): $CancellablePromis
     return $Call.ByID(1977303155, req);
 }
 
+/**
+ * CountPrompts 只数提示词条数（按 id 去重），给侧栏角标用。
+ * 
+ * 与 ListPrompts 的差别：只扫盘计数，不同步索引、不构造 DTO、也不让
+ * 「可借鉴」的语料缓存失效——只读一个数字不该有这些副作用。
+ */
+export function CountPrompts(): $CancellablePromise<number> {
+    return $Call.ByID(2241322473);
+}
+
 export function CreateProject(req: ipc$0.CreateProjectRequest): $CancellablePromise<ipc$0.ProjectDTO> {
     return $Call.ByID(3580377184, req);
 }
@@ -351,6 +361,23 @@ export function GetConfig(): $CancellablePromise<ipc$0.AppConfigDTO> {
 }
 
 /**
+ * GetHelperConfig 读「设置 → 浮动栏」的配置（hud.json）。
+ */
+export function GetHelperConfig(): $CancellablePromise<ipc$0.HelperConfigDTO> {
+    return $Call.ByID(325082631);
+}
+
+/**
+ * GetHelperStatus 读浮窗的运行期状态。
+ * 
+ * hud-status.json 由 xin-helper 写、主程序只读；文件不存在或内容坏了都返回
+ * 零值——「读不到状态」不该让设置页报错，最多是不显示热键告警。
+ */
+export function GetHelperStatus(): $CancellablePromise<ipc$0.HelperStatusDTO> {
+    return $Call.ByID(1165466671);
+}
+
+/**
  * GetLinkMode 返回当前 Windows 链接实现：junction / symlink。
  */
 export function GetLinkMode(): $CancellablePromise<string> {
@@ -423,6 +450,15 @@ export function GetSkillVersionContent(req: ipc$0.SkillVersionContentRequest): $
  */
 export function GetStorageUsage(): $CancellablePromise<ipc$0.StorageUsageDTO> {
     return $Call.ByID(3505898201);
+}
+
+/**
+ * HelperEnabled 是否启用了提示词浮窗（hud.json 的 enabled）。
+ * 
+ * 启用了的话：主程序点 × 只收进托盘（「关闭行为」设置不生效），托盘常驻。
+ */
+export function HelperEnabled(): $CancellablePromise<boolean> {
+    return $Call.ByID(4258088188);
 }
 
 /**
@@ -585,15 +621,6 @@ export function ListTrashPage(req: ipc$0.TrashListRequest): $CancellablePromise<
 }
 
 /**
- * LocalModelStatus 探测本机的模型运行时（Ollama / llama.cpp / LM Studio）。
- * 
- * 永远返回非 nil 的 Providers：界面直接判 available / length，不用处理 null。
- */
-export function LocalModelStatus(): $CancellablePromise<ipc$0.LocalModelStatusDTO> {
-    return $Call.ByID(2385141353);
-}
-
-/**
  * LogClientError writes uncaught frontend errors to the application logger.
  */
 export function LogClientError(req: ipc$0.LogClientErrorRequest): $CancellablePromise<void> {
@@ -673,16 +700,6 @@ export function Ping(): $CancellablePromise<ipc$0.PingResponse> {
 }
 
 /**
- * PolishPromptFinding 让本地模型按一条 finding 改它所在的那一句。
- * 
- * 全流程：定位整句 → 调模型 → 清理回复 → 套回原文 → 校验 → 重新体检 → 过闸门。
- * 闸门不过返回 Accepted=false 的结论（不报错）：那是「模型改得不够好」，不是故障。
- */
-export function PolishPromptFinding(text: string, rule: string, occurrence: number, providerID: string, model: string): $CancellablePromise<ipc$0.PromptLabPolishDTO> {
-    return $Call.ByID(2626572493, text, rule, occurrence, providerID, model);
-}
-
-/**
  * PurgeTrash 从 .disabled 彻底删除选中的停用技能。
  * 单项失败不会中断整批操作，失败名会回传给前端。
  */
@@ -745,6 +762,13 @@ export function ReportModal(open: boolean): $CancellablePromise<void> {
 }
 
 /**
+ * RequestOpenSettings 记下「要打开设置页」的请求（同时照常发事件作为快速路径）。
+ */
+export function RequestOpenSettings(): $CancellablePromise<void> {
+    return $Call.ByID(822949745);
+}
+
+/**
  * RequestQuit 标记主动退出并关闭应用，避免关闭钩子再次拦截。
  */
 export function RequestQuit(): $CancellablePromise<void> {
@@ -803,6 +827,14 @@ export function RunUpdate(path: string): $CancellablePromise<void> {
 }
 
 /**
+ * RuntimePlatform 当前运行平台（runtime.GOOS："windows" / "darwin" / "linux"）。
+ * 前端用它隐藏只在 Windows 可用的入口（xin-helper 浮动栏）—— 其它平台不显示「设置 → 浮动栏」。
+ */
+export function RuntimePlatform(): $CancellablePromise<string> {
+    return $Call.ByID(1730040002);
+}
+
+/**
  * SaveAgentDirState 用整份状态覆盖用户目录与覆盖表。
  */
 export function SaveAgentDirState(state: ipc$0.AgentDirStateDTO): $CancellablePromise<void> {
@@ -814,6 +846,18 @@ export function SaveAgentDirState(state: ipc$0.AgentDirStateDTO): $CancellablePr
  */
 export function SaveConfig(req: ipc$0.AppConfigDTO): $CancellablePromise<ipc$0.AppConfigDTO> {
     return $Call.ByID(1688686104, req);
+}
+
+/**
+ * SaveHelperConfig 保存浮窗配置：enabled 一开 → 拉起 xin-helper.exe；一关 → 让它退出。
+ * 
+ * 先读磁盘上现有的 hud.json，再只覆盖 DTO 拥有的那些字段：浮窗自己也会往同一个
+ * 文件里写字段（浮标位置 iconX/iconY、面板尺寸 userW/userH 等），直接拿 DTO
+ * 拼一个 Config 覆盖会把它们抹掉，浮窗下次读回就丢了位置与尺寸。
+ * 写盘时还按原始 JSON 合并，连 Config 结构里没有的键也一并留着。
+ */
+export function SaveHelperConfig(req: ipc$0.HelperConfigDTO): $CancellablePromise<ipc$0.HelperConfigDTO> {
+    return $Call.ByID(1838290020, req);
 }
 
 /**
@@ -939,13 +983,39 @@ export function SetTagColor(req: ipc$0.SetTagColorRequest): $CancellablePromise<
 }
 
 /**
+ * StartHelperOnBoot 主程序启动时调用：hud.json 里 enabled=true 就拉起 xin-helper。
+ */
+export function StartHelperOnBoot(): $CancellablePromise<void> {
+    return $Call.ByID(337564540);
+}
+
+/**
+ * StartupAction 本次启动带的一次性动作，给前端首屏用。
+ * 
+ * 目前只有浮窗托盘「配置」拉起主程序时传的 --settings：返回 "settings"，前端首屏看到
+ * 就直接进「设置 → 浮动栏」。正常启动返回 ""。
+ */
+export function StartupAction(): $CancellablePromise<string> {
+    return $Call.ByID(4264525286);
+}
+
+/**
+ * StopHelper 让 xin-helper 退出（主程序退出时调用）。
+ */
+export function StopHelper(): $CancellablePromise<void> {
+    return $Call.ByID(74432943);
+}
+
+/**
  * SuggestPromptTips 从技巧清单缓存 + 我的提示词库里找至多 3 条可借鉴的。
  * 
  * 两路语料都只读本地：
  *   - 技巧清单读 prompt-tips.json 缓存（不存在 / 坏了就跳过这一路，**不发起网络请求**）；
- *   - 我的提示词库走 ListPrompts（出错也只跳过这一路，不把页面的体检结果一起弄丢）。
+ *   - 我的提示词库按库版本号缓存整份列表（出错也只跳过这一路，不把页面的体检结果一起弄丢）。
  * 
- * 检索本身是纯函数（promptlab.Suggest），这里只负责拼语料与转 DTO。
+ * 这个接口是「边输入边体检」的，每敲一次字都会调一次，所以两路语料都不重读磁盘：
+ * 技巧清单按 mtime 缓存解析结果，提示词库按 Service 的版本号缓存（任何写操作
+ * 或一次成功的磁盘同步都会 +1）。检索本身是纯函数，且 BM25 索引按语料签名复用。
  * 永远返回非 nil 切片：前端的 v-if 直接判 length，不用再处理 null。
  */
 export function SuggestPromptTips(text: string, excludePromptID: string): $CancellablePromise<ipc$0.PromptLabSuggestionDTO[] | null> {
@@ -953,13 +1023,26 @@ export function SuggestPromptTips(text: string, excludePromptID: string): $Cance
 }
 
 /**
- * TestLocalModel 用一条极短的对话验证能不能连上、能不能回话。
- * 
- * 返回 trim 后的回复（最多 120 字）；连不上 / 没模型都按 ipc 错误返回，
- * 让设置页直接用 serviceErrorText 显示。
+ * TakePendingOpenSettings 取走并清掉待处理标记。
  */
-export function TestLocalModel(providerID: string, model: string): $CancellablePromise<string> {
-    return $Call.ByID(1815954131, providerID, model);
+export function TakePendingOpenSettings(): $CancellablePromise<boolean> {
+    return $Call.ByID(3797129450);
+}
+
+/**
+ * ToggleHelperVisibility 主程序托盘「提示词助手 - 显示/隐藏」：切换浮动图标的显示 / 隐藏。
+ * 
+ * 没启用就先启用并拉起 xin-helper；没在跑就拉起来。
+ */
+export function ToggleHelperVisibility(): $CancellablePromise<void> {
+    return $Call.ByID(1133798839);
+}
+
+/**
+ * ToggleWordHandle 主程序托盘「划词助手」：切换划词把手开关，返回切换后的状态。
+ */
+export function ToggleWordHandle(): $CancellablePromise<boolean> {
+    return $Call.ByID(2795981485);
 }
 
 /**

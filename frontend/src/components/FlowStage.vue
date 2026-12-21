@@ -12,9 +12,12 @@ import { locale } from "@/lib/i18n";
 
 import AppIcon from "@/components/AppIcon.vue";
 import AgentGlyph from "@/components/AgentGlyph.vue";
+import { useTablistKeys } from "@/composables/useTablistKeys";
 import { APP_META } from "@/lib/app-meta";
 import { VAULT_ROOT } from "@/lib/paths";
 import type { Agent, Skill } from "@/lib/types";
+
+const { onTablistKeydown } = useTablistKeys();
 
 type Mode = "link" | "copy" | "smart";
 type Target = {
@@ -334,13 +337,14 @@ onBeforeUnmount(() => {
 <template>
   <section class="fv" :aria-label="$t('flow.aria')">
     <div class="fv-top">
-      <div class="fv-tabs" role="tablist" :aria-label="$t('flow.tabs_aria')">
+      <div class="fv-tabs" role="tablist" :aria-label="$t('flow.tabs_aria')" @keydown="onTablistKeydown">
         <button
           v-for="item in modes"
           :key="item.id"
           type="button"
           role="tab"
           :aria-selected="mode === item.id"
+          :tabindex="mode === item.id ? 0 : -1"
           :aria-label="$t(item.descKey)"
           :data-tip="$t(item.descKey)"
           @click="setMode(item.id)"

@@ -9,14 +9,17 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 
 import { t } from "@/i18n";
 import { useFocusTrap } from "@/composables/useFocusTrap";
+import { openExternalWithToast } from "@/lib/external-link";
 import { HELP_MARKDOWN, helpVersion } from "@/lib/help-doc";
 import { renderMarkdown } from "@/lib/markdown";
-import { openExternalURL } from "@/services/vault";
+import { useUiStore } from "@/stores/ui";
 import AppIcon from "@/components/AppIcon.vue";
 import { APP_META } from "@/lib/app-meta";
 
 const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
+
+const ui = useUiStore();
 
 const panel = ref<HTMLElement | null>(null);
 const bodyEl = ref<HTMLElement | null>(null);
@@ -68,6 +71,9 @@ const goto = (id: string) => {
  * 正文里的链接分两类：
  * - 站外 http(s) → 用系统浏览器打开（在桌面壳里直接跳会白屏）
  * - 相对路径（如 ../SECURITY.md）→ 软件内没有对应页面，忽略
+ *
+ * http 会被 service 层的协议校验拦下（只放行 https 与本机 http），
+ * 拦下时 toast 里直接给出被拦的地址，用户能复制到浏览器里。
  */
 const onBodyClick = (event: MouseEvent) => {
   const anchor = (event.target as HTMLElement | null)?.closest("a");
@@ -75,7 +81,7 @@ const onBodyClick = (event: MouseEvent) => {
   const href = anchor.getAttribute("href") || "";
   event.preventDefault();
   if (/^https?:\/\//i.test(href)) {
-    void openExternalURL(href);
+    void openExternalWithToast(href, (text, tone) => ui.toast(text, tone ?? "warn"));
     return;
   }
   if (href.startsWith("#")) {

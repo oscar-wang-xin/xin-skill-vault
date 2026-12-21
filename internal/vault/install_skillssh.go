@@ -217,14 +217,20 @@ func githubDefaultBranch(source string) (string, error) {
 }
 
 func downloadFile(endpoint, dest string) error {
+	// 归档会被解包成技能、再分发给各个 Agent，所以下载这一段与更新链同一套
+	// 规则：只允许 https（本机测试地址例外），重定向逐跳校验，避免被降级成
+	// 明文后被中间人换掉内容。
+	if !isUpdateURL(endpoint) {
+		return fmt.Errorf("download URL must use https")
+	}
 	client := &http.Client{
 		Timeout: 90 * time.Second,
 		CheckRedirect: func(next *http.Request, via []*http.Request) error {
-			if next.URL.Scheme != "http" && next.URL.Scheme != "https" {
-				return fmt.Errorf("redirect to unsupported scheme")
-			}
 			if len(via) >= 5 {
 				return fmt.Errorf("too many redirects")
+			}
+			if !isUpdateURL(next.URL.String()) {
+				return fmt.Errorf("redirect to insecure URL")
 			}
 			return nil
 		},
@@ -237,7 +243,12 @@ func downloadFile(endpoint, dest string) error {
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return fmt.Errorf("download returned HTTP %d", resp.StatusCode)
 	}
-	file, err := os.Create(dest)
+	// 声明的大小就已经超限时不必开始写盘。
+	if resp.ContentLength > maxSkillsShArchiveBytes {
+		return fmt.Errorf("GitHub archive exceeds 200 MB")
+	}
+	// 归档属于用户数据，只给自己读写。
+	file, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}
@@ -247,9 +258,11 @@ func downloadFile(endpoint, dest string) error {
 		err = closeErr
 	}
 	if err != nil {
+		_ = os.Remove(dest)
 		return err
 	}
 	if written > maxSkillsShArchiveBytes {
+		_ = os.Remove(dest)
 		return fmt.Errorf("GitHub archive exceeds 200 MB")
 	}
 	return nil

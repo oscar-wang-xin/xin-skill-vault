@@ -20,7 +20,8 @@ import PromptTipPreview from "@/components/prompts/PromptTipPreview.vue";
 import { ALL_TAB, UNCATEGORIZED } from "@/lib/categories";
 import { DEFAULT_FEED_SORT, feedMatches, sortFeed, type FeedSort } from "@/lib/feed-sort";
 import { renderMarkdown } from "@/lib/markdown";
-import { hasPreview, previewKind } from "@/lib/preview-media";
+import { onMarkdownLinkClick } from "@/lib/markdown-links";
+import { hasPreview, previewKind, safePreviewHtml } from "@/lib/preview-media";
 import { addPromptTip, getPromptTips, serviceErrorText } from "@/services/vault";
 import type { PromptTipDTO, PromptTipFeedDTO } from "@/services/vault";
 import { useUiStore } from "@/stores/ui";
@@ -30,6 +31,11 @@ const props = defineProps<{ onAdded?: () => void }>();
 const { onAdded } = props;
 
 const ui = useUiStore();
+
+/** 远程正文里的链接：拦下默认导航（不然整个 webview 会被导航走），https 交给系统浏览器。 */
+const onMdLinkClick = (event: MouseEvent) => {
+  onMarkdownLinkClick(event, { toast: (text, tone) => ui.toast(text, tone ?? "warn") });
+};
 
 const feed = ref<PromptTipFeedDTO | null>(null);
 const loading = ref(false);
@@ -152,8 +158,23 @@ const copy = async (tip: PromptTipDTO) => {
 /** 卡片上的提示词区域是固定高度，超出部分滚动。 */
 const promptPreview = (tip: PromptTipDTO): string => renderMarkdown(tip.content || "");
 
-/** 没有可显示的预览图时，卡片上不出现预览入口。 */
-const canPreview = (tip: PromptTipDTO): boolean => hasPreview(tip.preview);
+/**
+ * 没有可显示的预览图时，卡片上不出现预览入口。
+ *
+ * 内联 SVG 要看消毒后的结果：整段只剩 `<svg onload=…>` 这种没有图形的，
+ * 和图片地址一样按「没有预览」处理。清单变了才重算一次，不在模板里逐条消毒。
+ */
+const previewable = computed(() => {
+  const map = new Map<string, boolean>();
+  for (const tip of tips.value) {
+    map.set(
+      tip.id,
+      previewKind(tip.preview) === "svg" ? safePreviewHtml(tip.preview) !== "" : hasPreview(tip.preview),
+    );
+  }
+  return map;
+});
+const canPreview = (tip: PromptTipDTO): boolean => previewable.value.get(tip.id) ?? false;
 
 /** 预览图在弹窗里单独打开，避免卡片被大图撑开。 */
 const previewTip = ref<PromptTipDTO | null>(null);
@@ -249,7 +270,7 @@ defineExpose({ load, loading });
           </div>
 
           <!-- 3. 固定高度的提示词正文 -->
-          <div class="ptips-prompt" v-html="promptPreview(tip)"></div>
+          <div class="ptips-prompt" v-html="promptPreview(tip)" @click="onMdLinkClick"></div>
 
           <!-- 4. 介绍说明：固定高度、宽松行距，不与提示词挤压 -->
           <p class="ptips-summary" :class="{ empty: !tip.summary }">{{ tip.summary || $t("prompts.no_summary") }}</p>

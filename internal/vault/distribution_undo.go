@@ -44,6 +44,10 @@ FROM skill_agents sa JOIN skills s ON s.id = sa.skill_id WHERE sa.skill_id = ?`,
 		}
 		undo = append(undo, &distributionUndo{target: filepath.Clean(target), mode: mode, source: filepath.Clean(source)})
 	}
+	if err := agentRows.Err(); err != nil {
+		agentRows.Close()
+		return nil, ipc.Wrap(ipc.CodeDB, "遍历 Agent 分发失败", err)
+	}
 	if err := agentRows.Close(); err != nil {
 		return nil, ipc.Wrap(ipc.CodeDB, "关闭 Agent 分发失败", err)
 	}
@@ -59,6 +63,10 @@ FROM project_distributions pd JOIN skills s ON s.id = pd.skill_id WHERE pd.skill
 			return nil, ipc.Wrap(ipc.CodeDB, "解析项目分发失败", err)
 		}
 		undo = append(undo, &distributionUndo{target: filepath.Clean(target), mode: mode, source: filepath.Clean(source)})
+	}
+	if err := projectRows.Err(); err != nil {
+		projectRows.Close()
+		return nil, ipc.Wrap(ipc.CodeDB, "遍历项目分发失败", err)
 	}
 	if err := projectRows.Close(); err != nil {
 		return nil, ipc.Wrap(ipc.CodeDB, "关闭项目分发失败", err)

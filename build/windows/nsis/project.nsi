@@ -153,6 +153,11 @@ Section
     
     !insertmacro wails.files
 
+    ; 提示词浮窗（xin-helper）：独立 exe，和主程序装在同一目录（卸载时 $INSTDIR 整个删掉）
+    !if /FileExists "..\..\..\bin\xin-helper.exe"
+        File "/oname=xin-helper.exe" "..\..\..\bin\xin-helper.exe"
+    !endif
+
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
     CreateShortCut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
 

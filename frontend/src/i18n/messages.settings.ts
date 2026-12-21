@@ -381,30 +381,75 @@ export const settingsMessages = {
   "settings.agent_dirs.removed": { zh: "已从扫描清单移除 {name}", en: "Removed {name} from the scan list" },
   "settings.tagline": { zh: "把散落在各家 Agent 里的技能，收进一个本地仓库统一管理。", en: "Bring the skills scattered across Agents into one local vault." },
 
-  /* ---------- 本地模型（提示词优化的 L2） ---------- */
-  "settings.local_model": { zh: "本地模型", en: "Local model" },
-  "settings.local_model_desc": {
-    zh: "探测本机 127.0.0.1 上的 Ollama / llama.cpp / LM Studio，用于提示词优化的「模型改写」。只在本机调用，不上传任何数据；不装也能用规则体检。",
-    en: "Probes Ollama / llama.cpp / LM Studio on 127.0.0.1 for the prompt optimizer's model rewrite. Everything stays on this machine — nothing is uploaded. The rule-based review works without it.",
+  "settings.helper": { zh: "浮动栏", en: "Floating window" },
+  "settings.helper_desc": {
+    zh: "提示词浮窗（xin-helper）：在任何输入处呼出常用提示词，选中文字可一键收进提示词库。",
+    en: "The floating prompt window (xin-helper): call up saved prompts anywhere, and collect selected text into the prompt library.",
   },
-  "settings.local_model_detect": { zh: "检测", en: "Detect" },
-  "settings.local_model_detecting": { zh: "检测中…", en: "Detecting…" },
-  "settings.local_model_none": {
-    zh: "未检测到本地模型（Ollama / llama.cpp / LM Studio）",
-    en: "No local model detected (Ollama / llama.cpp / LM Studio)",
+  "settings.helper_enabled": { zh: "启用浮动栏", en: "Enable floating window" },
+  "settings.helper_enabled_desc": {
+    zh: "打开后拉起 xin-helper.exe；关闭则让它退出",
+    en: "On: launches xin-helper.exe. Off: exits it",
   },
-  "settings.local_model_found": { zh: "已检测到", en: "Detected" },
-  "settings.local_model_choice": { zh: "使用的模型", en: "Model in use" },
-  "settings.local_model_choice_tip": {
-    zh: "提示词优化页的「模型改写」也用这个模型。",
-    en: "The prompt optimizer's model rewrite uses the same model.",
+  "settings.helper_edge": { zh: "放置位置", en: "Position" },
+  "settings.helper_edge_desc": { zh: "贴屏幕哪一条边", en: "Which screen edge to dock to" },
+  "settings.helper_edge_right": { zh: "右", en: "Right" },
+  "settings.helper_edge_left": { zh: "左", en: "Left" },
+  "settings.helper_edge_top": { zh: "上", en: "Top" },
+  "settings.helper_edge_bottom": { zh: "下", en: "Bottom" },
+  "settings.helper_default_state": { zh: "默认状态", en: "Default state" },
+  "settings.helper_default_state_desc": {
+    zh: "刚启动时收起成一个图标（笔记本），还是直接展开面板",
+    en: "Start collapsed as a notebook icon, or with the panel open",
   },
-  "settings.local_model_test": { zh: "测试", en: "Test" },
-  "settings.local_model_testing": { zh: "测试中…", en: "Testing…" },
-  "settings.local_model_test_ok": { zh: "连接成功：{reply}", en: "Connected: {reply}" },
-  "settings.local_model_test_failed": { zh: "测试失败", en: "Test failed" },
-  "settings.local_model_never_detected": {
-    zh: "还没检测过，点「检测」看看本机有没有可用的模型。",
-    en: "Not detected yet — hit Detect to look for a local model.",
+  "settings.helper_default_collapsed": { zh: "收起成图标", en: "Collapsed as icon" },
+  "settings.helper_default_expanded": { zh: "展开面板", en: "Panel open" },
+  "settings.helper_hover_expand": { zh: "悬停自动展开", en: "Expand on hover" },
+  "settings.helper_hover_expand_desc": {
+    zh: "鼠标移到图标上就展开面板",
+    en: "Open the panel when the pointer rests on the icon",
   },
+  "settings.helper_toggle_hotkey": { zh: "呼出 / 收起快捷键", en: "Show / hide shortcut" },
+  "settings.helper_toggle_hotkey_desc": {
+    zh: "全局快捷键（默认 Ctrl+Alt+P）",
+    en: "System-wide shortcut (default Ctrl+Alt+P)",
+  },
+  "settings.helper_collect_hotkey": { zh: "收集选中文字快捷键", en: "Collect-selection shortcut" },
+  "settings.helper_collect_hotkey_desc": {
+    zh: "选中文字后按它，弹出收纳卡（默认 Ctrl+Alt+S）",
+    en: "With text selected, opens the collect card (default Ctrl+Alt+S)",
+  },
+  "settings.helper_hotkey_error": {
+    zh: "快捷键注册失败：{error}（可能被其他程序占用，换一组再试）",
+    en: "Shortcut registration failed: {error} (may be taken by another app — try another combination)",
+  },
+  "settings.helper_collect_category": { zh: "收集分类", en: "Collect category" },
+  "settings.helper_collect_category_desc": {
+    zh: "收进来的提示词放哪个分类",
+    en: "Where collected prompts go",
+  },
+  "settings.helper_collect_last": { zh: "上次使用过的", en: "Last used" },
+  "settings.helper_collect_fixed": { zh: "固定分类", en: "Fixed category" },
+  "settings.helper_word_handle": { zh: "划词把手", en: "Selection handle" },
+  "settings.helper_word_handle_desc": {
+    zh: "选中文字后旁边冒一个小火箭，点它收进提示词库",
+    en: "Show a small rocket beside selected text; click it to collect",
+  },
+  "settings.helper_restore_clipboard": { zh: "插入后恢复剪贴板", en: "Restore clipboard after insert" },
+  "settings.helper_restore_clipboard_desc": {
+    zh: "插入走「剪贴板 + Ctrl+V」；关闭会覆盖你原来的剪贴板",
+    en: "Insert uses the clipboard + Ctrl+V; turning this off overwrites your clipboard",
+  },
+  "settings.helper_auto_start": { zh: "开机自启", en: "Start with Windows" },
+  "settings.helper_auto_start_desc": {
+    zh: "登录系统后自动拉起浮窗（不启主程序）",
+    en: "Launch the floating window at sign-in (not the main app)",
+  },
+  "settings.helper_always_on": { zh: "常驻", en: "Stays running" },
+  "settings.helper_always_on_desc": {
+    zh: "关闭主程序不会关闭浮动栏；从托盘菜单「退出」才完全退出",
+    en: "Closing the main app keeps the floating window; quit it from the tray menu",
+  },
+  "settings.helper_saved": { zh: "浮动栏设置已保存", en: "Floating window settings saved" },
+  "settings.helper_save_failed": { zh: "保存浮动栏设置失败", en: "Failed to save floating window settings" },
 } as const satisfies Record<string, Message>;

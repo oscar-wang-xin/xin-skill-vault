@@ -1,0 +1,1407 @@
+//go:build windows
+
+package main
+
+import (
+	"fmt"
+	"math"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/desktop"
+
+	"xinskillvault/internal/config"
+	"xinskillvault/internal/db"
+	"xinskillvault/internal/xinhelper"
+)
+
+// ---------- 几何（points；与旧版 MyGo 的 DIP 口径一致） ----------
+
+type rect struct{ X, Y, W, H int }
+
+func (r rect) has(x, y int) bool { return x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H }
+
+const (
+	shadowPad    = 24 // 透明窗口四周给卡片阴影留的边
+	iconSize     = 44
+	panelWidth   = 360
+	panelHeight  = 582 // 360 / 0.618 ≈ 582.5：黄金分割比例
+	rocketWidth  = 222
+	rocketHeight = 38
+	rocketLife   = 5 * time.Second
+
+	// 窗口实际尺寸 = 卡片 + 四周的阴影边
+	winIconW  = iconSize + 2*shadowPad
+	winPanelW = panelWidth + 2*shadowPad
+	winPanelH = panelHeight + 2*shadowPad
+)
+
+// ---------- 配置 / 路径 ----------
+
+var (
+	cfgMu       sync.Mutex
+	curCfg      xinhelper.Config
+	cfgPath     string
+	mainCfgPath string // 主程序 config.json：浮窗的主题/语言跟随它
+	promptsRoot string
+	dbPath      string
+
+	lastForeground atomic.Uintptr // 上一个不是本进程的前台窗口：插入前切回去
+)
+
+func snapshotCfg() xinhelper.Config {
+	cfgMu.Lock()
+	defer cfgMu.Unlock()
+	return curCfg
+}
+
+func storeCfg(c xinhelper.Config) {
+	cfgMu.Lock()
+	curCfg = c
+	cfgMu.Unlock()
+}
+
+// 一次全局快捷键注册失败：只存语言中立的数据（组合键 + 详情），给用户看的那句话
+// 在渲染时按当前语言现拼；写进 hud-status.json 的也只有组合键。
+type hotkeyFailure struct{ Combo, Detail string }
+
+var hotkeyFailures []hotkeyFailure
+
+// hotkeyFailureText 按当前界面语言把失败记录拼成面板上那一行提示（没失败就是空串）。
+func hotkeyFailureText(fs []hotkeyFailure) string {
+	if len(fs) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(fs))
+	for _, f := range fs {
+		if strings.TrimSpace(f.Detail) == "" {
+			parts = append(parts, fmt.Sprintf(
+				L("%s 没能注册（可能被别的程序占了）", "%s could not be registered (maybe taken by another app)"),
+				f.Combo))
+			continue
+		}
+		parts = append(parts, fmt.Sprintf(
+			L("%s 没能注册（可能被别的程序占了）: %v", "%s could not be registered (maybe taken by another app): %v"),
+			f.Combo, f.Detail))
+	}
+	return strings.Join(parts, L("；", "; "))
+}
+
+// hotkeyFailureCombos 失败记录里的组合键（语言中立，写 hud-status.json 用）。
+func hotkeyFailureCombos(fs []hotkeyFailure) string {
+	out := make([]string, 0, len(fs))
+	for _, f := range fs {
+		if f.Combo != "" {
+			out = append(out, f.Combo)
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+func writeHelperStatus() {
+	if cfgPath == "" {
+		return
+	}
+	st := xinhelper.Status{HotkeyError: hotkeyFailureCombos(hotkeyFailures)}
+	if err := xinhelper.SaveStatus(xinhelper.StatusPath(filepath.Dir(cfgPath)), st); err != nil {
+		dbg("save hud-status: %v", err)
+	}
+}
+
+// ---------- 状态 ----------
+
+type hud struct {
+	rev           *core.Signal[int]  // 版本号：任何要重画的状态都 touch() 一下
+	themeSig      *core.Signal[int]  // 主题切换：重建面板（静态 Style 才会换上新色板）
+	collectingSig *core.Signal[bool] // 收集卡 ↔ 主面板 的结构切换
+	chipsSig      *core.Signal[int]  // 分类胶囊重建（cats / catFilter 变了）
+	app           *core.Scope
+
+	iconWin  *core.Window
+	panelWin *core.Window
+	barWin   *core.Window
+	hkScope  *core.Scope // 热键注册的 owner scope：配置一变就 Dispose + 重建
+
+	// 数据
+	prompts []xinhelper.Prompt
+	visible []xinhelper.Prompt
+	cats    []string
+
+	// 过滤
+	query       string
+	catFilter   string // "" = 全部
+	active      int
+	filterQuery string
+	filterCat   string
+
+	// 卡片
+	open       bool
+	collecting bool
+	addMode    bool
+	keepOpen   bool
+
+	// 收集 / 添加卡片的字段
+	cTitle, cCategory, cTags, cBody string
+
+	// 几何（points）
+	iconPosX, iconPosY int // 浮标窗口（含阴影边）在屏幕上的位置
+	userResized        bool
+	userW, userH       int
+
+	// hover / 自动收起
+	hoverArmed  bool
+	hoverSince  time.Time
+	insideArmed bool
+
+	// 拖拽（Windows 原生 WindowDrag 拖动之后，tick 读回位置）
+	dragSettle time.Time
+
+	// 浮标是否被用户藏起来（托盘「显示/隐藏」）
+	helperHidden bool
+
+	// 置顶乐观态
+	pinPending map[string]bool
+	pinSeq     map[string]uint64
+	pinAcked   map[string]uint64
+
+	// 划词工具条
+	barText string
+	barSeq  int64
+
+	// 全局指针拖选检测（WatchPointer 回调）
+	barDownX, barDownY core.Points
+	barArmed           bool
+	barDragging        bool
+
+	// 最近一次读到的光标（points）
+	lastCursorX, lastCursorY int
+	cursorKnown              bool
+
+	// 列表行 hover
+	hoverRow int
+
+	// 搜索框 / 提示词列表（键盘 ↑↓ 的滚动跟随）
+	searchRef *core.Ref
+	listRef   *core.Ref
+
+	// 数据加载
+	reloading   bool
+	reloadAgain bool
+}
+
+var h = &hud{
+	pinPending: map[string]bool{},
+	pinSeq:     map[string]uint64{},
+	pinAcked:   map[string]uint64{},
+	hoverRow:   -1,
+	searchRef:  &core.Ref{},
+	listRef:    &core.Ref{},
+}
+
+func (a *hud) touch() {
+	if a.rev != nil {
+		a.rev.Update(func(n int) int { return n + 1 })
+	}
+}
+
+// setCollecting 切「收集卡 ↔ 主面板」：结构信号变了，视图那边才会重建那棵子树。
+func (a *hud) setCollecting(v bool) {
+	a.collecting = v
+	if a.collectingSig != nil {
+		a.collectingSig.Set(v)
+	}
+}
+
+// scrollToActiveNow 把选中的行滚到可视区中间（↑↓ 换选中 / 过滤后夹回时用）。
+// Ref 没挂到 List 上时（面板没展开 / 被收集卡挡着）ScrollToIndexAt 自己会空转，安全。
+func (a *hud) scrollToActiveNow() {
+	if a.listRef == nil {
+		return
+	}
+	a.listRef.ScrollToIndexAt(a.active, 0.5, 0, false)
+}
+
+// ---------- 应用入口 ----------
+
+func App(app *core.Scope) {
+	h.app = app
+	h.rev = core.NewSignal(app, 0)
+	h.themeSig = core.NewSignal(app, 0)
+	h.collectingSig = core.NewSignal(app, false)
+	h.chipsSig = core.NewSignal(app, 0)
+	h.reload()
+
+	// 浮标（收起态，44×44 图标 + 阴影边）
+	h.iconWin = desktop.OpenPanel(app, desktop.PanelOptions{
+		Width: winIconW, Height: winIconW,
+		Transparent: true,
+		NoActivate:  true,
+	}, IconView)
+
+	// 主面板（展开态）
+	h.panelWin = desktop.OpenPanel(app, desktop.PanelOptions{
+		Width: winPanelW, Height: winPanelH,
+		Transparent: true,
+	}, PanelView)
+
+	// 划词工具条（不抢焦点）
+	h.barWin = desktop.OpenPanel(app, desktop.PanelOptions{
+		Width: rocketWidth, Height: rocketHeight,
+		Transparent: true,
+		NoActivate:  true,
+	}, BarView)
+
+	// 初始位置：光标所在的显示器（有记住的位置就用记住的）
+	desktop.CursorPoint(app, func(pt core.Point, ok bool) {
+		pcx, pcy := 0, 0
+		if ok {
+			pcx, pcy = int(pt.X), int(pt.Y)
+			h.lastCursorX, h.lastCursorY, h.cursorKnown = pcx, pcy, true
+		}
+		ix, iy := h.initialIconPos(pcx, pcy)
+		h.iconPosX, h.iconPosY = ix, iy
+		if cfg := snapshotCfg(); cfg.UserW > 0 && cfg.UserH > 0 {
+			w, hh := h.clampPanelSize(cfg.UserW, cfg.UserH)
+			h.userResized, h.userW, h.userH = true, w, hh
+		}
+		h.setIconFrame()
+		h.iconWin.Show()
+		if snapshotCfg().DefaultExpanded {
+			h.expandPanelInactive()
+		}
+	})
+
+	h.installHotkeys()
+	h.setupTray()
+
+	// 全局指针：拖选文字（划词工具条）
+	desktop.WatchPointer(app, h.onGlobalPointer)
+
+	// 每 ~120ms 的 tick：悬停展开 / 离开收起 / 拖拽落位
+	go func() {
+		t := time.NewTicker(120 * time.Millisecond)
+		defer t.Stop()
+		for range t.C {
+			app.Post(h.tick)
+		}
+	}()
+
+	go pinWorker()
+	go trackForeground()
+	go watchConfig()
+
+	xinhelper.WaitQuit(func() { app.Post(quitApp) })
+	xinhelper.WaitVisibilityToggle(func() { app.Post(h.toggleHelperVisibility) })
+	xinhelper.WaitExpand(func() { app.Post(h.expandPanel) })
+}
+
+func quitApp() {
+	dbg("quit")
+	h.app.Quit() // 走 NSGo 的正常退出：托盘图标、窗口等一并 dispose（os.Exit 会留下幽灵托盘图标）
+}
+
+// ---------- 显示器 / 几何 ----------
+
+// workAreaAt 返回 (x,y) 所在显示器的工作区（不含任务栏）；不在任何屏幕上就取最近的。
+func (a *hud) workAreaAt(x, y int) rect {
+	var areas []rect
+	for _, d := range a.app.Env().Displays() {
+		b := d.VisibleFrame
+		areas = append(areas, rect{int(b.Origin.X), int(b.Origin.Y), int(b.Size.Width), int(b.Size.Height)})
+	}
+	if len(areas) == 0 {
+		return rect{0, 0, 1920, 1080}
+	}
+	for _, wa := range areas {
+		if wa.has(x, y) {
+			return wa
+		}
+	}
+	best, bestD := areas[0], math.MaxInt
+	for _, wa := range areas {
+		dx := wa.X + wa.W/2 - x
+		dy := wa.Y + wa.H/2 - y
+		if d := dx*dx + dy*dy; d < bestD {
+			bestD, best = d, wa
+		}
+	}
+	return best
+}
+
+// placePoint 按配置算浮标卡片（44×44）的左上角（贴边；默认右边缘、垂直居中）。
+func (a *hud) placePoint(wa rect, width, height int) (int, int) {
+	cfg := snapshotCfg()
+	switch cfg.Edge {
+	case "left":
+		return wa.X, wa.Y + int(float64(wa.H-height)*cfg.Y)
+	case "top":
+		return wa.X + (wa.W-width)/2, wa.Y
+	case "bottom":
+		return wa.X + (wa.W-width)/2, wa.Y + wa.H - height
+	default: // right
+		return wa.X + wa.W - width, wa.Y + int(float64(wa.H-height)*cfg.Y)
+	}
+}
+
+// iconPosOnScreen 浮标（卡片中心点）是否落在某块显示器的范围里。
+func (a *hud) iconPosOnScreen(x, y int) bool {
+	cx, cy := x+shadowPad+iconSize/2, y+shadowPad+iconSize/2
+	for _, d := range a.app.Env().Displays() {
+		b := d.Frame
+		if cx >= int(b.Origin.X) && cx < int(b.Origin.X+b.Size.Width) && cy >= int(b.Origin.Y) && cy < int(b.Origin.Y+b.Size.Height) {
+			return true
+		}
+	}
+	return false
+}
+
+// initialIconPos 浮标窗口（含阴影边）的启动位置：上次拖到的位置，否则按配置的边。
+func (a *hud) initialIconPos(cursorX, cursorY int) (int, int) {
+	if cfg := snapshotCfg(); cfg.IconX != nil && cfg.IconY != nil {
+		if a.iconPosOnScreen(*cfg.IconX, *cfg.IconY) {
+			return *cfg.IconX, *cfg.IconY
+		}
+		dbg("saved icon pos %d,%d is off-screen, falling back", *cfg.IconX, *cfg.IconY)
+	}
+	x, y := a.placePoint(a.workAreaAt(cursorX, cursorY), iconSize, iconSize)
+	return x - shadowPad, y - shadowPad
+}
+
+// clampPanelSize 把用户拉过的面板尺寸夹回可用范围。
+func (a *hud) clampPanelSize(w, hh int) (int, int) {
+	minW, minH := 300+2*shadowPad, 260+2*shadowPad
+	maxW, maxH := 0, 0
+	for _, d := range a.app.Env().Displays() {
+		b := d.VisibleFrame
+		if int(b.Size.Width) > maxW {
+			maxW = int(b.Size.Width)
+		}
+		if int(b.Size.Height) > maxH {
+			maxH = int(b.Size.Height)
+		}
+	}
+	if w < minW {
+		w = minW
+	}
+	if hh < minH {
+		hh = minH
+	}
+	if maxW > 0 && w > maxW {
+		w = maxW
+	}
+	if maxH > 0 && hh > maxH {
+		hh = maxH
+	}
+	return w, hh
+}
+
+// expandPoint 以浮标中心 (cx, cy) 为锚点算展开面板（卡片）的位置：浮标靠哪条边就贴哪条边。
+func (a *hud) expandPoint(cx, cy, w, hh int) (int, int) {
+	wa := a.workAreaAt(cx, cy)
+	dl := cx - wa.X
+	dr := wa.X + wa.W - cx
+	dt := cy - wa.Y
+	db := wa.Y + wa.H - cy
+	var x, y int
+	switch {
+	case dr <= dl && dr <= dt && dr <= db: // 右边
+		x = wa.X + wa.W - w
+		y = cy - hh/2
+	case dl <= dt && dl <= db: // 左边
+		x = wa.X
+		y = cy - hh/2
+	case dt <= db: // 上边
+		y = wa.Y
+		x = cx - w/2
+	default: // 下边
+		y = wa.Y + wa.H - hh
+		x = cx - w/2
+	}
+	if x < wa.X {
+		x = wa.X
+	}
+	if x+w > wa.X+wa.W {
+		x = wa.X + wa.W - w
+	}
+	if y < wa.Y {
+		y = wa.Y
+	}
+	if y+hh > wa.Y+wa.H {
+		y = wa.Y + wa.H - hh
+	}
+	return x, y
+}
+
+// ---------- 窗口操作 ----------
+
+func (a *hud) setIconFrame() {
+	if a.iconWin == nil {
+		return
+	}
+	a.iconWin.SetFrame(core.WindowFrame{
+		X: core.Points(a.iconPosX), Y: core.Points(a.iconPosY),
+		Width: winIconW, Height: winIconW, Move: true,
+	})
+}
+
+// expandPanel 展开面板：显示、聚焦、重读提示词。
+func (a *hud) expandPanel() { a.expandPanelWith(true) }
+
+// expandPanelInactive 悬停展开 / 默认展开：显示但不抢焦点。
+func (a *hud) expandPanelInactive() { a.expandPanelWith(false) }
+
+func (a *hud) expandPanelWith(activate bool) {
+	if a.panelWin == nil {
+		return
+	}
+	wasOpen := a.open
+	a.open = true
+	a.reloadAsync()
+	w, hh := winPanelW, winPanelH
+	if a.userResized {
+		w, hh = a.userW, a.userH
+	}
+	if !wasOpen {
+		// 浮标是「卡片 + 阴影边」的窗口：用卡片中心当锚点
+		cx := a.iconPosX + shadowPad + iconSize/2
+		cy := a.iconPosY + shadowPad + iconSize/2
+		x, y := a.expandPoint(cx, cy, w-2*shadowPad, hh-2*shadowPad)
+		a.panelWin.SetFrame(core.WindowFrame{
+			X: core.Points(x - shadowPad), Y: core.Points(y - shadowPad),
+			Width: core.Points(w), Height: core.Points(hh), Move: true,
+		})
+	}
+	a.iconWin.Hide()
+	a.panelWin.Show()
+	if activate {
+		a.panelWin.Focus()
+		if a.searchRef != nil {
+			a.searchRef.Focus()
+		}
+	}
+	// 按指针的实际位置初始化「指针进过面板」标记：悬停展开时指针往往还停在浮标上。
+	a.insideArmed = a.cursorKnown && a.pointerInPanel(a.lastCursorX, a.lastCursorY)
+	a.touch()
+	fr := a.panelWin.Frame()
+	dbg("expandPanel activate=%v frame=%.0f,%.0f,%.0f,%.0f cursor=%d,%d insideArmed=%v", activate, fr.X, fr.Y, fr.Width, fr.Height, a.lastCursorX, a.lastCursorY, a.insideArmed)
+}
+
+// collapsePanel 收起成 44×44 浮标（回到浮标原来的位置）。
+func (a *hud) collapsePanel() {
+	a.open = false
+	a.setCollecting(false)
+	a.query = ""
+	a.active = 0
+	a.keepOpen = false
+	a.insideArmed = false
+	a.hoverArmed = false // 鼠标还停在图标上的话，先移开才允许再次悬停展开
+	a.hoverSince = time.Time{}
+	a.touch()
+	if a.panelWin != nil {
+		a.panelWin.Hide()
+	}
+	if a.iconWin != nil && !a.helperHidden {
+		a.iconWin.Show()
+	}
+	dbg("collapsePanel")
+}
+
+func (a *hud) togglePanel() {
+	if a.open {
+		a.collapsePanel()
+	} else {
+		a.expandPanel()
+	}
+}
+
+// snapIconToEdge 松手后把浮标吸到所在显示器的工作区边缘，并夹在工作区内。
+func (a *hud) snapIconToEdge() {
+	cx, cy := a.iconPosX+shadowPad, a.iconPosY+shadowPad // 卡片左上角
+	wa := a.workAreaAt(cx+iconSize/2, cy+iconSize/2)
+	const snap = 40
+	if cx <= wa.X+snap {
+		cx = wa.X
+	} else if cx+iconSize >= wa.X+wa.W-snap {
+		cx = wa.X + wa.W - iconSize
+	}
+	if cy <= wa.Y+snap {
+		cy = wa.Y
+	} else if cy+iconSize >= wa.Y+wa.H-snap {
+		cy = wa.Y + wa.H - iconSize
+	}
+	if cx < wa.X {
+		cx = wa.X
+	}
+	if cx > wa.X+wa.W-iconSize {
+		cx = wa.X + wa.W - iconSize
+	}
+	if cy < wa.Y {
+		cy = wa.Y
+	}
+	if cy > wa.Y+wa.H-iconSize {
+		cy = wa.Y + wa.H - iconSize
+	}
+	a.iconPosX, a.iconPosY = cx-shadowPad, cy-shadowPad
+	a.setIconFrame()
+	dbg("snap icon -> %d,%d", a.iconPosX, a.iconPosY)
+}
+
+// scheduleLayoutSave 去抖后把浮标位置 / 面板尺寸写回 hud.json。
+func (a *hud) scheduleLayoutSave(delay time.Duration) {
+	a.app.AfterFunc(delay, saveLayout)
+}
+
+// saveLayout 把浮标位置与面板尺寸写回 hud.json（只改浮窗自己的字段）。
+func saveLayout() {
+	iconX, iconY := h.iconPosX, h.iconPosY
+	userW, userH := 0, 0
+	if h.userResized {
+		userW, userH = h.userW, h.userH
+	}
+	next, err := xinhelper.UpdateConfig(cfgPath, func(c *xinhelper.Config) {
+		x, y := iconX, iconY
+		c.IconX, c.IconY = &x, &y
+		if userW > 0 && userH > 0 {
+			c.UserW, c.UserH = userW, userH
+		}
+	})
+	if err != nil {
+		dbg("saveLayout: %v", err)
+		return
+	}
+	storeCfg(next)
+	dbg("layout saved: icon=%d,%d size=%dx%d", iconX, iconY, userW, userH)
+}
+
+// toggleHelperVisibility 托盘「提示词浮窗 — 显示/隐藏」：显示 / 隐藏浮动图标。
+func (a *hud) toggleHelperVisibility() {
+	if !a.helperHidden {
+		a.helperHidden = true
+		a.iconWin.Hide()
+		a.panelWin.Hide()
+		dbg("helper hidden")
+		return
+	}
+	if a.open {
+		a.collapsePanel()
+	}
+	a.helperHidden = false
+	a.iconWin.Show()
+	a.touch()
+	dbg("helper shown")
+}
+
+// ---------- tick：悬停展开 / 离开收起 / 拖拽落位 ----------
+
+func (a *hud) tick() {
+	desktop.CursorPoint(a.app, func(pt core.Point, ok bool) {
+		if !ok {
+			return
+		}
+		a.lastCursorX, a.lastCursorY, a.cursorKnown = int(pt.X), int(pt.Y), true
+		a.tickAt(int(pt.X), int(pt.Y))
+	})
+}
+
+func (a *hud) tickAt(px, py int) {
+	// 收起态：Windows 原生 WindowDrag 把浮标拖走之后，tick 读回位置；停住一会儿就吸边落盘。
+	if !a.open && !a.helperHidden && a.iconWin != nil {
+		fr := a.iconWin.Frame()
+		fx, fy := int(fr.X), int(fr.Y)
+		if fx != a.iconPosX || fy != a.iconPosY {
+			a.iconPosX, a.iconPosY = fx, fy
+			a.dragSettle = time.Now()
+		} else if !a.dragSettle.IsZero() && time.Since(a.dragSettle) >= 300*time.Millisecond {
+			a.dragSettle = time.Time{}
+			a.snapIconToEdge()
+			a.scheduleLayoutSave(400 * time.Millisecond)
+		}
+	}
+	if a.open {
+		if a.pointerInPanel(px, py) || a.onIconAnchor(px, py) {
+			a.insideArmed = true
+		} else if a.insideArmed && !a.keepOpen && !a.collecting {
+			fr := a.panelWin.Frame()
+			dbg("mouse left window -> collapse (px=%d py=%d frame=%.0f,%.0f,%.0f,%.0f)", px, py, fr.X, fr.Y, fr.Width, fr.Height)
+			a.collapsePanel()
+		}
+		return
+	}
+
+	if a.helperHidden {
+		return
+	}
+	if !snapshotCfg().HoverExpand {
+		a.hoverArmed = true
+		a.hoverSince = time.Time{}
+		return
+	}
+	if !a.onIconAnchor(px, py) {
+		a.hoverArmed = true
+		a.hoverSince = time.Time{}
+		return
+	}
+	if !a.hoverArmed {
+		return
+	}
+	if a.hoverSince.IsZero() {
+		a.hoverSince = time.Now()
+		return
+	}
+	if time.Since(a.hoverSince) >= 500*time.Millisecond {
+		a.hoverSince = time.Time{}
+		dbg("hover dwell expand")
+		a.expandPanelInactive()
+	}
+}
+
+// pointerInPanel 指针是不是在展开态面板的卡片范围里（窗口含四周阴影边，给 12px 容差）。
+func (a *hud) pointerInPanel(px, py int) bool {
+	if a.panelWin == nil {
+		return false
+	}
+	fr := a.panelWin.Frame()
+	const pad = 12
+	x0 := int(fr.X) + shadowPad - pad
+	y0 := int(fr.Y) + shadowPad - pad
+	x1 := int(fr.X+fr.Width) - shadowPad + pad
+	y1 := int(fr.Y+fr.Height) - shadowPad + pad
+	return px >= x0 && px <= x1 && py >= y0 && py <= y1
+}
+
+// onIconAnchor 指针是不是在「浮标卡片」的位置上（不是整个含阴影边的窗口）。
+func (a *hud) onIconAnchor(px, py int) bool {
+	x0, y0 := a.iconPosX+shadowPad, a.iconPosY+shadowPad
+	return px >= x0 && px < x0+iconSize && py >= y0 && py < y0+iconSize
+}
+
+// ---------- 全局指针（WatchPointer）：拖选 → 划词工具条 ----------
+
+func (a *hud) onGlobalPointer(ev desktop.PointerEvent) {
+	switch ev.Kind {
+	case core.PointerDown:
+		if ev.Button == core.MouseButtonLeft {
+			a.barDownX, a.barDownY = ev.Point.X, ev.Point.Y
+			a.barDragging, a.barArmed = false, true
+		}
+	case core.PointerDrag:
+		if a.barArmed {
+			dx := float64(ev.Point.X - a.barDownX)
+			dy := float64(ev.Point.Y - a.barDownY)
+			if dx*dx+dy*dy >= 64 { // 8px 阈值：小抖动不算拖选
+				a.barDragging = true
+			}
+		}
+	case core.PointerUp:
+		if ev.Button == core.MouseButtonLeft && a.barArmed {
+			a.barArmed = false
+			if a.barDragging {
+				a.barDragging = false
+				go onDragSelect()
+			}
+		}
+	}
+}
+
+// onDragSelect 拖选松手后：读选区 → 有字就在鼠标旁冒划词工具条。
+func onDragSelect() {
+	if !snapshotCfg().WordHandle {
+		return // 划词把手被关掉了（主程序托盘 / 设置里随时可关）
+	}
+	fg := xinhelper.ForegroundWindow()
+	if fg != 0 {
+		if xinhelper.WindowProcessID(fg) == uint32(os.Getpid()) {
+			return // 我们自己的窗口
+		}
+		if xinhelper.IsConsoleWindow(fg) {
+			return // 终端：Ctrl+C 是中断信号，不是复制
+		}
+	}
+	time.Sleep(40 * time.Millisecond)
+	text := xinhelper.ReadSelection(350*time.Millisecond, snapshotCfg().RestoreClipboard)
+	dbg("onDragSelect got %d chars", len(text))
+	if strings.TrimSpace(text) == "" {
+		return
+	}
+	showRocket(text)
+}
+
+// showRocket 在鼠标旁显示划词工具条（5 秒没人理就自己收起来）。
+func showRocket(text string) {
+	h.app.Post(func() {
+		h.barText = text
+		h.barSeq++
+		seq := h.barSeq
+		desktop.CursorPoint(h.app, func(pt core.Point, ok bool) {
+			if !ok {
+				return
+			}
+			x, y := int(pt.X)+12, int(pt.Y)+16
+			wa := h.workAreaAt(x, y)
+			if x+rocketWidth > wa.X+wa.W {
+				x = wa.X + wa.W - rocketWidth
+			}
+			if y+rocketHeight > wa.Y+wa.H {
+				y = wa.Y + wa.H - rocketHeight
+			}
+			if x < wa.X {
+				x = wa.X
+			}
+			if y < wa.Y {
+				y = wa.Y
+			}
+			h.barWin.SetFrame(core.WindowFrame{
+				X: core.Points(x), Y: core.Points(y),
+				Width: rocketWidth, Height: rocketHeight, Move: true,
+			})
+			h.barWin.Show()
+			h.touch()
+			h.app.AfterFunc(rocketLife, func() {
+				if h.barSeq == seq {
+					h.barWin.Hide()
+				}
+			})
+		})
+	})
+}
+
+// collectFromHotkey 全局收集快捷键（默认 Ctrl+Alt+S）：模拟 Ctrl+C 读选区 → 弹收纳卡。
+func collectFromHotkey() {
+	go func() {
+		// 快捷键是在按键按下那一刻回调的，先等 Ctrl/Alt 松开，否则 Ctrl+C 会变成 Ctrl+Alt+C
+		xinhelper.WaitKeysReleased(600 * time.Millisecond)
+		text := xinhelper.ReadSelection(400*time.Millisecond, snapshotCfg().RestoreClipboard)
+		dbg("collect hotkey: got %d chars", len(text))
+		if strings.TrimSpace(text) == "" {
+			return
+		}
+		h.app.Post(func() { showCollect(text) })
+	}()
+}
+
+// showCollect 展开窗口并显示「收纳卡」（收集来的文字）。
+func showCollect(text string) {
+	h.expandPanel()
+	h.keepOpen = true // 收纳卡是「从别处选中的文字」进来的，别因为鼠标不在窗口里就收掉
+	h.setCollecting(true)
+	h.addMode = false
+	h.cBody = text
+	h.cTitle = clipTitle(text)
+	h.cTags = ""
+	h.cCategory = snapshotCfg().ResolveCollectCategory()
+	h.touch()
+	dbg("showCollect: %d chars", len(text))
+}
+
+// ---------- 全局快捷键 ----------
+
+func (a *hud) installHotkeys() {
+	if a.hkScope != nil {
+		a.hkScope.Dispose()
+		a.hkScope = nil
+	}
+	a.hkScope = a.app.Child()
+	cfg := snapshotCfg()
+	type reg struct {
+		combo string
+		hk    *desktop.HotKey
+	}
+	var regs []reg
+	if k := strings.TrimSpace(cfg.ToggleHotkey); k != "" {
+		combo := k
+		hk := desktop.RegisterHotKey(a.hkScope, strings.ToLower(k), func() {
+			a.app.Post(a.togglePanel)
+		})
+		regs = append(regs, reg{combo, hk})
+	}
+	if k := strings.TrimSpace(cfg.CollectHotkey); k != "" {
+		combo := k
+		hk := desktop.RegisterHotKey(a.hkScope, strings.ToLower(k), func() {
+			collectFromHotkey()
+		})
+		regs = append(regs, reg{combo, hk})
+	}
+	if len(regs) == 0 {
+		hotkeyFailures = nil
+		writeHelperStatus()
+		return
+	}
+	a.hkScope.Effect(func() {
+		var failures []hotkeyFailure
+		for _, r := range regs {
+			if r.hk.State() == desktop.HotKeyTaken {
+				failures = append(failures, hotkeyFailure{Combo: r.combo, Detail: "taken"})
+			}
+		}
+		hotkeyFailures = failures
+		for _, f := range failures {
+			dbg("hotkey: %s: %s", f.Combo, f.Detail)
+		}
+		writeHelperStatus()
+		if h.rev != nil {
+			h.touch()
+		}
+	})
+}
+
+// ---------- 托盘（任务栏右下角图标 + 右键菜单） ----------
+
+func (a *hud) setupTray() {
+	desktop.NewTray(a.app, desktop.TrayOptions{
+		Icon:    iconPNG,
+		Tooltip: "Prompt Helper",
+		OnClick: func() { a.app.Post(a.togglePanel) },
+		Menu: func() []desktop.MenuItem {
+			cfg := snapshotCfg()
+			return []desktop.MenuItem{
+				// 勾选 = 显示中（和「划词助手」同款：勾着=开）
+				{Label: L("提示词浮窗", "Prompt window"), Checkable: true, Checked: !a.helperHidden, OnSelect: func() {
+					a.app.Post(a.toggleHelperVisibility)
+				}},
+				{Label: L("划词助手", "Selection helper"), Checkable: true, Checked: cfg.WordHandle, OnSelect: func() {
+					a.app.Post(a.toggleWordHandle)
+				}},
+				{Separator: true},
+				{Label: L("打开主窗口", "Open main window"), OnSelect: func() {
+					a.app.Post(func() { openMainWindow(false) })
+				}},
+				{Label: L("配置", "Settings"), OnSelect: func() {
+					a.app.Post(func() { openMainWindow(true) })
+				}},
+				{Separator: true},
+				{Label: L("退出", "Quit"), OnSelect: func() { a.app.Post(quitApp) }},
+			}
+		},
+	})
+}
+
+// mainExePath 主程序 exe：和 xin-helper.exe 同目录（安装包 / 便携包都是并排的）。
+func mainExePath() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	p := filepath.Join(filepath.Dir(exe), "xinskillvault.exe")
+	if _, err := os.Stat(p); err != nil {
+		return ""
+	}
+	return p
+}
+
+// openMainWindow 打开主窗口：拉起同目录的主程序 exe。
+//
+// 主程序是单实例的：已经在跑 → 「第二个实例」只会让已开着的窗口 Show + Focus；
+// 没在跑 → 新起一个。--show：即使设置里「启动时最小化到托盘」也要把窗口摆出来；
+// --settings：窗口出来后直接进「设置 → 浮动栏」。
+func openMainWindow(settings bool) {
+	p := mainExePath()
+	if p == "" {
+		dbg("openMainWindow: xinskillvault.exe not found next to xin-helper.exe")
+		return
+	}
+	cmd := exec.Command(p)
+	if settings {
+		cmd.Args = append(cmd.Args, "--settings")
+	} else {
+		cmd.Args = append(cmd.Args, "--show")
+	}
+	if err := cmd.Start(); err != nil {
+		dbg("openMainWindow: %v", err)
+	}
+}
+
+// toggleWordHandle 托盘 / 设置里切换划词把手开关，写回 hud.json。
+func (a *hud) toggleWordHandle() {
+	next, err := xinhelper.UpdateConfig(cfgPath, func(c *xinhelper.Config) {
+		c.WordHandle = !c.WordHandle
+	})
+	if err != nil {
+		dbg("toggleWordHandle: %v", err)
+		return
+	}
+	storeCfg(next)
+	a.touch()
+	dbg("wordHandle=%v", next.WordHandle)
+}
+
+// ---------- 后台循环 ----------
+
+// trackForeground 记住「上一个不是本进程的前台窗口」——插入前要靠它切回去。
+func trackForeground() {
+	t := time.NewTicker(120 * time.Millisecond)
+	defer t.Stop()
+	myPID := uint32(os.Getpid())
+	for range t.C {
+		fg := xinhelper.ForegroundWindow()
+		if fg == 0 {
+			continue
+		}
+		if xinhelper.WindowProcessID(fg) == myPID {
+			continue // 本进程自己的窗口（浮标 / 面板 / 划词工具条）不算
+		}
+		if lastForeground.Swap(fg) != fg {
+			dbg("foreground -> %d", fg)
+		}
+	}
+}
+
+// watchConfig 每秒看下 hud.json / 主程序 config.json 有没有被改。
+func watchConfig() {
+	last, lastMain := modTime(cfgPath), modTime(mainCfgPath)
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	for range t.C {
+		if mt := modTime(cfgPath); mt != last {
+			last = mt
+			next, err := xinhelper.LoadConfig(cfgPath)
+			if err != nil {
+				continue
+			}
+			prev := snapshotCfg()
+			storeCfg(next)
+			dbg("config reloaded: wordHandle=%v", next.WordHandle)
+			if next.ToggleHotkey != prev.ToggleHotkey || next.CollectHotkey != prev.CollectHotkey {
+				h.app.Post(h.installHotkeys)
+			}
+			h.app.Post(h.touch)
+		}
+		if mt := modTime(mainCfgPath); mt != lastMain {
+			lastMain = mt
+			mainCfg, err := config.Load(mainCfgPath, promptsRoot)
+			if err != nil {
+				dbg("config.json 读失败，语言/主题这次先不动: %v", err)
+				continue
+			}
+			dark := mainCfg.Theme == "night"
+			lang := mainCfg.Language
+			h.app.Post(func() {
+				changedLang := setHelperLanguage(lang)
+				setDarkTheme(dark)
+				if changedLang {
+					writeHelperStatus()
+					h.chipsSig.Update(func(n int) int { return n + 1 })
+				}
+				h.touch()
+			})
+		}
+	}
+}
+
+// modTime 文件修改时间（拿不到返回零值）。
+func modTime(path string) time.Time {
+	if path == "" {
+		return time.Time{}
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime()
+}
+
+// ---------- 数据：重读 / 过滤 / 置顶 / 插入 ----------
+
+func categoryOf(p xinhelper.Prompt) string {
+	if c := strings.TrimSpace(p.Category); c != "" {
+		return c
+	}
+	return "未分类"
+}
+
+func matchPrompt(p xinhelper.Prompt, q string) bool {
+	if strings.Contains(strings.ToLower(p.Title), q) || strings.Contains(strings.ToLower(p.Body), q) {
+		return true
+	}
+	for _, t := range p.Tags {
+		if strings.Contains(strings.ToLower(t), q) {
+			return true
+		}
+	}
+	return false
+}
+
+// reload 从磁盘重读提示词 + 置顶表，重算分类与过滤结果（同步；启动时用）。
+func (a *hud) reload() {
+	list, err := xinhelper.LoadPrompts(promptsRoot, loadPins())
+	if err != nil {
+		dbg("LoadPrompts: %v", err)
+	}
+	a.applyPrompts(list)
+}
+
+// reloadAsync 后台读盘再回到 UI 线程应用（展开面板时用，别卡住展开那一帧）。
+func (a *hud) reloadAsync() {
+	if a.reloading {
+		a.reloadAgain = true
+		return
+	}
+	a.reloading = true
+	acked := make(map[string]uint64, len(a.pinAcked))
+	for id, seq := range a.pinAcked {
+		acked[id] = seq
+	}
+	go func() {
+		list, err := xinhelper.LoadPrompts(promptsRoot, loadPins())
+		a.app.Post(func() {
+			a.reloading = false
+			if err != nil {
+				dbg("LoadPrompts: %v", err)
+			}
+			a.applyPrompts(list)
+			a.settlePins(acked)
+			a.touch()
+			if a.reloadAgain {
+				a.reloadAgain = false
+				a.reloadAsync()
+			}
+		})
+	}()
+}
+
+// applyPrompts 换上一份新读到的提示词，重算分类与过滤结果。
+func (a *hud) applyPrompts(list []xinhelper.Prompt) {
+	a.prompts = list
+	seen := map[string]bool{}
+	cats := make([]string, 0, 8)
+	for _, p := range list {
+		c := categoryOf(p)
+		if !seen[c] {
+			seen[c] = true
+			cats = append(cats, c)
+		}
+	}
+	a.cats = cats
+	// 选中的分类没了（分类改名 / 删掉）→ 回到「全部」，不然列表会空着
+	if a.catFilter != "" && !seen[a.catFilter] {
+		a.catFilter = ""
+	}
+	a.refilter()
+	if a.chipsSig != nil {
+		a.chipsSig.Update(func(n int) int { return n + 1 })
+	}
+}
+
+// refilter 按搜索词和分类筛选出 visible。
+func (a *hud) refilter() {
+	q := strings.ToLower(strings.TrimSpace(a.query))
+	out := make([]xinhelper.Prompt, 0, len(a.prompts))
+	for _, p := range a.prompts {
+		if a.catFilter != "" && categoryOf(p) != a.catFilter {
+			continue
+		}
+		if q != "" && !matchPrompt(p, q) {
+			continue
+		}
+		out = append(out, p)
+	}
+	a.visible = out
+	filterChanged := a.query != a.filterQuery || a.catFilter != a.filterCat
+	clamped := false
+	if a.active >= len(out) {
+		a.active = 0
+		clamped = true
+	}
+	if a.active < 0 {
+		a.active = 0
+		clamped = true
+	}
+	a.filterQuery, a.filterCat = a.query, a.catFilter
+	// 过滤结果换了，hover 行号就不能留着旧的（可能越界）
+	a.hoverRow = -1
+	if filterChanged || clamped {
+		a.scrollToActiveNow()
+	}
+}
+
+// insertPrompt 插入一条提示词：收起面板 → 送到前台窗口光标处。
+func (a *hud) insertPrompt(p xinhelper.Prompt) {
+	dbg("insertPrompt: %s", p.ID)
+	a.collapsePanel()
+	go insertText(p)
+}
+
+func insertText(p xinhelper.Prompt) {
+	target := lastForeground.Load()
+	dbg("insert: id=%s target=%d", p.ID, target)
+	if target != 0 {
+		ok := xinhelper.ActivateWindow(target)
+		time.Sleep(80 * time.Millisecond)
+		dbg("insert: activate=%v fgNow=%d", ok, xinhelper.ForegroundWindow())
+	}
+	if err := xinhelper.InsertText(p.Body, snapshotCfg().RestoreClipboard); err != nil {
+		dbg("insert: %v", err)
+	}
+}
+
+func (a *hud) insertActive() {
+	if a.active >= 0 && a.active < len(a.visible) {
+		a.insertPrompt(a.visible[a.active])
+	}
+}
+
+func (a *hud) moveActive(d int) {
+	n := len(a.visible)
+	if n == 0 {
+		return
+	}
+	prev := a.active
+	a.active += d
+	if a.active < 0 {
+		a.active = 0
+	}
+	if a.active >= n {
+		a.active = n - 1
+	}
+	if a.active != prev {
+		a.scrollToActiveNow()
+	}
+	dbg("moveActive %d -> %d/%d", prev, a.active, n)
+	a.touch()
+}
+
+// ---------- 置顶（乐观态 + 串行写库） ----------
+
+type pinWrite struct {
+	id     string
+	pinned bool
+	seq    uint64
+}
+
+var (
+	pinMu   sync.Mutex
+	pinList []pinWrite
+	pinWake = make(chan struct{}, 1)
+)
+
+func wakePinWorker() {
+	select {
+	case pinWake <- struct{}{}:
+	default:
+	}
+}
+
+// pinWorker 单 worker 串行消费 pinList：写库顺序 = 点击顺序。
+func pinWorker() {
+	for {
+		<-pinWake
+		for {
+			pinMu.Lock()
+			if len(pinList) == 0 {
+				pinMu.Unlock()
+				break
+			}
+			w := pinList[0]
+			pinList = pinList[1:]
+			pinMu.Unlock()
+			err := setPin(w.id, w.pinned)
+			h.app.Post(func() { h.finishPin(w.id, w.seq, err) })
+		}
+	}
+}
+
+// pinnedOf 一条提示词当前该显示的置顶态（pending 里有就用 pending）。
+func (a *hud) pinnedOf(p xinhelper.Prompt) bool {
+	if v, ok := a.pinPending[p.ID]; ok {
+		return v
+	}
+	return p.Pinned
+}
+
+// togglePin 点图钉：立刻翻转乐观态并排队写库。
+func (a *hud) togglePin(p xinhelper.Prompt) {
+	next := !a.pinnedOf(p)
+	a.pinPending[p.ID] = next
+	a.pinSeq[p.ID]++
+	seq := a.pinSeq[p.ID]
+	a.touch()
+	dbg("togglePin: %s -> %v (seq=%d)", p.ID, next, seq)
+	pinMu.Lock()
+	pinList = append(pinList, pinWrite{id: p.ID, pinned: next, seq: seq})
+	pinMu.Unlock()
+	wakePinWorker()
+}
+
+// finishPin 一次置顶写库的收尾（UI 线程）。
+//
+// 写成功：记下已写到的序号（重读回来时据此清 pending），然后重读列表；
+// 写失败：把这个 id 的 pending 撤掉并重画 —— 界面不能停在一个没落库的状态上。
+func (a *hud) finishPin(id string, seq uint64, err error) {
+	if err != nil {
+		if a.pinSeq[id] == seq { // 期间没再点过才撤；点过的话 pending 是更新的目标态
+			delete(a.pinPending, id)
+		}
+		a.touch()
+	} else {
+		a.pinAcked[id] = seq
+	}
+	a.reloadAsync() // 失败时也重读一次：把界面拉回库里的真实状态
+}
+
+// settlePins 重读回来后销掉已经落库的 pending。
+//
+// acked 是这次重读**开始之前**就已经写成功的序号快照：那一份 pins 一定包含这些写，
+// 所以对应的 pending 可以撤了（此后以 p.Pinned 为准）。比它新的点击还留着。
+func (a *hud) settlePins(acked map[string]uint64) {
+	for id, done := range acked {
+		if _, ok := a.pinPending[id]; !ok {
+			continue
+		}
+		if done >= a.pinSeq[id] {
+			delete(a.pinPending, id)
+		}
+	}
+}
+
+// loadPins 读置顶表（vault.db 的 prompt_pins）；读不到就当没置顶。
+func loadPins() map[string]string {
+	if dbPath == "" {
+		return map[string]string{}
+	}
+	conn, err := db.Open(dbPath)
+	if err != nil {
+		dbg("open db: %v", err)
+		return map[string]string{}
+	}
+	defer conn.Close()
+	return xinhelper.LoadPromptPins(conn)
+}
+
+// setPin 写一条置顶。
+func setPin(id string, pinned bool) error {
+	if dbPath == "" {
+		return nil
+	}
+	conn, err := db.Open(dbPath)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	return xinhelper.SetPromptPin(conn, id, pinned)
+}
+
+// ---------- 收集 / 添加卡片的动作 ----------
+
+// startAdd 打开「添加提示词」空卡片。
+func (a *hud) startAdd() {
+	a.setCollecting(true)
+	a.addMode = true
+	a.cTitle = ""
+	a.cTags = ""
+	a.cBody = ""
+	a.cCategory = snapshotCfg().ResolveCollectCategory()
+	a.touch()
+}
+
+// discardCollect 关掉收纳卡 / 添加卡并丢掉草稿字段。
+func (a *hud) discardCollect() {
+	a.setCollecting(false)
+	a.addMode = false
+	a.cTitle, a.cCategory, a.cTags, a.cBody = "", "", "", ""
+	a.collapsePanel()
+}
+
+// categoryOptions 分类下拉的选项：现有分类 + 当前值 / 默认值兜底。
+func (a *hud) categoryOptions() []string {
+	opts := append([]string{}, a.cats...)
+	cur := a.cCategory
+	if cur == "" {
+		cur = snapshotCfg().ResolveCollectCategory()
+	}
+	found := false
+	for _, o := range opts {
+		if o == cur {
+			found = true
+			break
+		}
+	}
+	if !found && cur != "" {
+		opts = append(opts, cur)
+	}
+	return opts
+}
+
+// saveCollect 保存收纳卡 / 添加卡：写 md、回写 lastCollectCategory、刷新列表并收起。
+func (a *hud) saveCollect() {
+	title := strings.TrimSpace(a.cTitle)
+	body := strings.TrimSpace(a.cBody)
+	if body == "" {
+		return
+	}
+	if title == "" {
+		title = clipTitle(body)
+	}
+	cat := strings.TrimSpace(a.cCategory)
+	if cat == "" {
+		cat = snapshotCfg().ResolveCollectCategory()
+	}
+	p, err := xinhelper.SavePrompt(promptsRoot, xinhelper.SavePromptInput{
+		Title: title, Category: cat, Tags: splitTags(a.cTags), Body: body,
+	})
+	if err != nil {
+		dbg("save collect: %v", err)
+		return
+	}
+	next, err := xinhelper.UpdateConfig(cfgPath, func(c *xinhelper.Config) {
+		c.LastCollectCategory = p.Category
+	})
+	if err != nil {
+		dbg("save lastCollectCategory: %v", err)
+	} else {
+		storeCfg(next)
+	}
+	a.setCollecting(false)
+	a.reloadAsync()
+	a.collapsePanel()
+	dbg("saved prompt: %s", p.ID)
+}
+
+// ---------- 划词工具条动作 ----------
+
+func (a *hud) barSave() {
+	a.barWin.Hide()
+	text := a.barText
+	a.barText = ""
+	if strings.TrimSpace(text) != "" {
+		showCollect(text)
+	}
+}
+
+func (a *hud) barCopy() {
+	a.barWin.Hide()
+	if a.barText != "" {
+		if err := xinhelper.SetClipboardText(a.barText); err != nil {
+			dbg("copy: %v", err)
+		}
+	}
+}
+
+func (a *hud) barClose() {
+	a.barWin.Hide()
+}
+
+// clipTitle 提示词文本的短格式（收纳卡标题）——与旧 JS 版一致。
+func clipTitle(s string) string {
+	t := strings.Join(strings.Fields(s), " ")
+	r := []rune(t)
+	if len(r) > 20 {
+		r = r[:20]
+	}
+	return strings.TrimSpace(string(r))
+}
+
+func splitTags(s string) []string {
+	parts := strings.FieldsFunc(s, func(r rune) bool { return r == ',' || r == '，' })
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}

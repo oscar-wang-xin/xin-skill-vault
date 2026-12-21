@@ -38,7 +38,7 @@ const feed = {
 
 const getRecommendations = vi.fn(async () => feed);
 const installFromURL = vi.fn(async () => ({ skillId: "sk_1", slug: "vetter", name: "vetter", version: "1.0.0", files: 3, bytes: 100 }));
-const openExternalURL = vi.fn(async () => true);
+const openExternalURL = vi.fn(async () => "ok" as const);
 
 vi.mock("@/services/vault", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/services/vault")>();

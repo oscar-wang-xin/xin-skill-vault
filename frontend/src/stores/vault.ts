@@ -14,7 +14,7 @@ import { t } from "@/i18n";
 import sampleData from "@/lib/sample-data";
 import { PRESET_AGENT_DIRS } from "@/lib/agent-scan";
 import { mergeAgentDirs, type AgentDirOverride } from "@/lib/agent-dirs";
-import { notifyVaultChanged, type VaultChangeScope } from "@/lib/vault-events";
+import { mergeVaultScopes, notifyVaultChanged, type VaultChangeScope } from "@/lib/vault-events";
 import type { Agent, AgentDir, MarketItem, Skill, SkillGroup } from "@/lib/types";
 import {
   distributeSkills,
@@ -73,6 +73,57 @@ import {
   writeAgentStorage,
 } from "@/stores/vault-support";
 
+/**
+ * 整量载入（refreshFromBackend）的闸门，按 store 实例隔离。
+ *
+ * 重入时不再「秒返回」：正在跑的那一轮结束后，如果期间有人要过强制扫描，
+ * 就再补跑一轮，等待者拿到的是补跑之后的结果——否则 LibraryView 会立刻弹
+ * 「扫描完成」，用的却是扫描前的数字。
+ */
+interface BackendLoadGate {
+  /** 正在跑的载入+扫描。 */
+  running: Promise<number> | null;
+  /** 期间有调用方要求强制扫描：这一轮结束后要再跑一次。 */
+  forceScan: boolean;
+  /** 等这一轮（含补跑）结束的调用方。 */
+  waiters: Array<(count: number) => void>;
+}
+
+/**
+ * 视图刷新的 in-flight / 脏标记，同样按 store 实例隔离。
+ *
+ * 放模块级会被 Pinia 重建后的实例继承：旧实例抛错留下的 pending 会让新实例多跑一轮，
+ * 旧 promise 也会被新实例当成「正在刷新」。挂在实例上（WeakMap）就不会串味。
+ */
+interface ViewRefreshGate {
+  /** 正在跑的那一轮；有值时并发调用只记脏标记。 */
+  inFlight: Promise<void> | null;
+  /** 下一轮要补刷的 scope（已合并）。 */
+  pending: VaultChangeScope | null;
+  /** 等「含自己 scope 的那一轮」跑完的调用方。 */
+  waiters: Array<() => void>;
+}
+
+const backendLoadGates = new WeakMap<object, BackendLoadGate>();
+const viewRefreshGates = new WeakMap<object, ViewRefreshGate>();
+
+function backendLoadGateOf(store: object): BackendLoadGate {
+  let gate = backendLoadGates.get(store);
+  if (!gate) {
+    gate = { running: null, forceScan: false, waiters: [] };
+    backendLoadGates.set(store, gate);
+  }
+  return gate;
+}
+
+function viewRefreshGateOf(store: object): ViewRefreshGate {
+  let gate = viewRefreshGates.get(store);
+  if (!gate) {
+    gate = { inFlight: null, pending: null, waiters: [] };
+    viewRefreshGates.set(store, gate);
+  }
+  return gate;
+}
 
 export const useVault = defineStore("vault", {
   state: () => ({
@@ -164,12 +215,22 @@ export const useVault = defineStore("vault", {
       this.persist();
     },
 
-    /** 从 Go 服务载入真实技能库；浏览器预览或服务不可用时保持现状。 */
+    /**
+     * 从 Go 服务载入真实技能库；浏览器预览或服务不可用时保持现状。
+     *
+     * 重入（启动扫描还没跑完就又点了刷新/导入）不「秒返回」：调用方 await 到的
+     * 是「这一轮 + 期间要求的补扫」都结束之后的结果，扫描完成提示才不会用旧数字。
+     */
     async refreshFromBackend(forceScan = true) {
       if (this.backendLoaded && !forceScan) return this.skills.length;
-      if (this.backendLoading) return this.skills.length;
-      this.backendLoading = true;
-      try {
+      const gate = backendLoadGateOf(this);
+      if (gate.running) {
+        // 需要强制扫描就记一笔，等这一轮结束后补跑；只要读、不扫描则直接跟着这一轮走。
+        gate.forceScan = gate.forceScan || forceScan;
+        return new Promise<number>((resolve) => gate.waiters.push(resolve));
+      }
+
+      const loadOnce = async (scan: boolean): Promise<number> => {
         const ping = await pingBackend();
         if (!ping?.ok) {
           if (import.meta.env.PROD) this.backendFailed = true;
@@ -190,7 +251,7 @@ export const useVault = defineStore("vault", {
             this.agentDirsBackendLoaded = true;
           }
         }
-        if (forceScan) await scanSkills();
+        if (scan) await scanSkills();
         const list = await listSkillsStrict({ limit: -1 });
         if (!list) return this.skills.length;
         this.replaceSkills(list);
@@ -205,14 +266,72 @@ export const useVault = defineStore("vault", {
         await this.refreshAudit();
         await this.refreshTagColors();
         return this.skills.length;
-      } finally {
-        this.backendLoading = false;
-      }
+      };
+
+      const task = (async (): Promise<number> => {
+        this.backendLoading = true;
+        let count = 0;
+        let scan = forceScan;
+        try {
+          for (;;) {
+            count = await loadOnce(scan);
+            // 期间有人要求强制扫描：这一轮结束后再真跑一次。
+            if (!gate.forceScan) break;
+            scan = gate.forceScan;
+            gate.forceScan = false;
+          }
+          return count;
+        } finally {
+          gate.forceScan = false;
+          gate.running = null;
+          this.backendLoading = false;
+          for (const resolve of gate.waiters.splice(0)) resolve(count);
+        }
+      })();
+      gate.running = task;
+      gate.forceScan = false;
+      return task;
     },
 
-    /** 只刷新事件对应的可见数据，不扫描文件系统。 */
+    /**
+     * 只刷新事件对应的可见数据，不扫描文件系统。
+     *
+     * 批量操作（导入 50 条、分发到 10 个 Agent）会在短时间内连发大量变更事件；
+     * 这里做 in-flight 合并：正在刷新时只记脏标记，等这一轮结束后用最新数据补一轮。
+     * 只要事件还在来，就一直是「一轮跑完再跑下一轮」，所以没有固定轮数上限；
+     * 事件停下之后最多再补一轮。并发调用不会各开一轮，这是收敛的关键。
+     *
+     * in-flight 期间的调用方拿到的是「含自己 scope 的那一轮结束时」的 promise，
+     * 而不是当前这一轮——否则 await 之后立刻读计数会读到旧值。
+     */
     async refreshViewData(scope: VaultChangeScope = "all") {
       if (!this.backendLoaded) return;
+      const gate = viewRefreshGateOf(this);
+      if (gate.inFlight) {
+        gate.pending = mergeVaultScopes(gate.pending, scope);
+        return new Promise<void>((resolve) => gate.waiters.push(resolve));
+      }
+      const task = (async () => {
+        let next: VaultChangeScope | null = scope;
+        try {
+          while (next) {
+            await this.reloadViewData(next);
+            next = gate.pending;
+            gate.pending = null;
+          }
+        } finally {
+          // 抛错也要清干净：脏标记留着会让下一个实例多跑一轮，等待者也会永远挂着。
+          gate.pending = null;
+          gate.inFlight = null;
+          for (const resolve of gate.waiters.splice(0)) resolve();
+        }
+      })();
+      gate.inFlight = task;
+      await task;
+    },
+
+    /** 单轮刷新；由 refreshViewData 串起来调用，页面不要直接调。 */
+    async reloadViewData(scope: VaultChangeScope) {
       if (scope === "projects") {
         await this.refreshProjects();
         return;
@@ -262,10 +381,17 @@ export const useVault = defineStore("vault", {
       return result;
     },
 
-    /** 从项目内 Agent 目录同步技能回技能库。 */
-    async importProjectSkill(request: ImportProjectSkillRequest): Promise<AgentSkillResult | null> {
+    /**
+     * 从项目内 Agent 目录同步技能回技能库。
+     *
+     * refresh=false 供批量循环使用：不在每条之后重拉整库，循环结束再统一刷新一次。
+     */
+    async importProjectSkill(
+      request: ImportProjectSkillRequest,
+      refresh = true,
+    ): Promise<AgentSkillResult | null> {
       const result = await importProjectSkillBackend(request);
-      if (result) {
+      if (result && refresh) {
         const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         notifyVaultChanged("all");
@@ -273,15 +399,26 @@ export const useVault = defineStore("vault", {
       return result;
     },
 
-    /** 从 Agent 目录导入/更新技能；成功后刷新技能库。 */
-    async importAgentSkill(request: AgentSkillRequest): Promise<AgentSkillResult | null> {
+    /**
+     * 从 Agent 目录导入/更新技能；成功后刷新技能库。
+     *
+     * 唯一实现：`agentActions` 里原先还有一份同名 action，被这里的同名属性覆盖，
+     * 改那边不会有任何效果，已删除。批量导入（技能库「从 Agent 导入」循环）传
+     * `refresh=false`：不在每条之后重拉整库 + 广播，循环结束统一刷一次。
+     */
+    async importAgentSkill(request: AgentSkillRequest, refresh = true): Promise<AgentSkillResult | null> {
       const result = await importAgentSkillBackend(request);
-      if (result) {
+      if (result && refresh) {
         const list = await listSkillsStrict({ limit: -1 });
         this.replaceSkills(list);
         notifyVaultChanged("all");
       }
       return result;
+    },
+
+    /** 批量操作收尾时广播一次变更，让其它页面共用同一次刷新。 */
+    broadcastVaultChange(scope: VaultChangeScope = "all") {
+      notifyVaultChanged(scope);
     },
 
     /** 用当前技能库的 agent 关系刷新各 Agent 计数。 */

@@ -21,7 +21,7 @@ const { settings, save } = inject<SettingsContext>("settingsCtx")!;
                   v-model="settings.agentImportMode"
                   class="input mode-select"
                   :aria-label="$t('settings.agent_skill_import_method')"
-                  @change="save($t('settings.saved_agent_import'))"
+                  @change="void save($t('settings.saved_agent_import'))"
                 >
                   <option value="ask">{{ $t("settings.ask_each_time") }}</option>
                   <option value="keep">{{ $t("settings.keep_the_original_skill") }}</option>

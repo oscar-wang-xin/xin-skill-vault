@@ -131,19 +131,29 @@ func (s *Service) RenamePromptCategory(req ipc.PromptCategoryRequest) ([]ipc.Pro
 		return nil, ipc.Wrap(ipc.CodeDB, "开始分类事务失败", err)
 	}
 	defer tx.Rollback()
+	// DB 写失败：把目录与 frontmatter 一起回滚回原名，别留「目录旧名、内容新名」的半截状态。
+	rollbackDir := func() {
+		_ = os.Rename(newDir, oldDir)
+		_ = rewritePromptCategory(oldDir, newName, oldName)
+	}
 	if _, err := tx.Exec("UPDATE prompts SET category = ? WHERE category = ?", newName, oldName); err != nil {
+		rollbackDir()
 		return nil, ipc.Wrap(ipc.CodeDB, "更新提示词分类失败", err)
 	}
 	if _, err := tx.Exec("UPDATE prompt_versions SET category = ? WHERE category = ?", newName, oldName); err != nil {
+		rollbackDir()
 		return nil, ipc.Wrap(ipc.CodeDB, "更新提示词版本分类失败", err)
 	}
 	if _, err := tx.Exec("UPDATE prompts SET file_path = REPLACE(file_path, ?, ?) WHERE file_path LIKE ?", oldDir, newDir, oldDir+string(os.PathSeparator)+"%"); err != nil {
+		rollbackDir()
 		return nil, ipc.Wrap(ipc.CodeDB, "更新提示词文件路径失败", err)
 	}
 	if _, err := tx.Exec("UPDATE prompt_versions SET file_path = REPLACE(file_path, ?, ?) WHERE file_path LIKE ?", oldDir, newDir, oldDir+string(os.PathSeparator)+"%"); err != nil {
+		rollbackDir()
 		return nil, ipc.Wrap(ipc.CodeDB, "更新提示词版本路径失败", err)
 	}
 	if err := tx.Commit(); err != nil {
+		rollbackDir()
 		return nil, ipc.Wrap(ipc.CodeDB, "提交分类失败", err)
 	}
 	return s.ListPromptCategories()
@@ -161,11 +171,20 @@ func (s *Service) DeletePromptCategory(name string) ([]ipc.PromptCategoryDTO, er
 	if err != nil {
 		return nil, ipc.Wrap(ipc.CodeInvalidArg, "分类名称不合法", err)
 	}
-	var count int
-	if err := s.conn.QueryRow("SELECT COUNT(*) FROM prompts WHERE category = ? OR category LIKE ?", name, name+"/%").Scan(&count); err != nil {
-		return nil, ipc.Wrap(ipc.CodeDB, "检查分类失败", err)
-	}
-	if count > 0 {
+	// 空不空看磁盘（文件是唯一数据源），不看索引：手工放进 .md 还没同步索引时，
+	// 按索引判空会把有内容的分类删掉。
+	hasPrompt := false
+	_ = filepath.WalkDir(dir, func(_ string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return nil
+		}
+		if !d.IsDir() && strings.EqualFold(filepath.Ext(d.Name()), ".md") {
+			hasPrompt = true
+			return fs.SkipAll
+		}
+		return nil
+	})
+	if hasPrompt {
 		return nil, ipc.NewError(ipc.CodeConflict, "分类里还有提示词，不能删除")
 	}
 	if err := os.Remove(dir); err != nil && !errors.Is(err, fs.ErrNotExist) {

@@ -37,35 +37,3 @@ type PromptScoreDTO struct {
 	Score int    `json:"score"`
 	Level string `json:"level"`
 }
-
-// LocalModelDTO 是探测到的一个本机模型运行时（Ollama / llama.cpp / LM Studio）。
-type LocalModelDTO struct {
-	ID      string   `json:"id"`
-	Name    string   `json:"name"`
-	BaseURL string   `json:"baseUrl"`
-	Models  []string `json:"models"`
-}
-
-// LocalModelStatusDTO 是一次探测的结果。
-//
-// Available 只是「有没有任一 provider 带模型」的便利字段：界面拿它决定
-// 「模型改写」按钮出不出现，不必自己遍历 Providers。
-type LocalModelStatusDTO struct {
-	Available bool            `json:"available"`
-	Providers []LocalModelDTO `json:"providers"`
-}
-
-// PromptLabPolishDTO 是一次「模型改写」的结果。
-//
-// Text 与 Review 永远是一对：采纳了就是新文本 + 新体检，没采纳就是原文 + 原文体检，
-// 前端不需要自己判断该不该回滚。Reason 是闸门的结论（ok / no_gain / vars_lost /
-// new_error / empty_reply / too_long）。
-type PromptLabPolishDTO struct {
-	Text     string             `json:"text"`
-	Review   PromptLabReviewDTO `json:"review"`
-	Accepted bool               `json:"accepted"`
-	Reason   string             `json:"reason,omitempty"`
-	Before   int                `json:"before"`
-	After    int                `json:"after"`
-	Model    string             `json:"model,omitempty"`
-}

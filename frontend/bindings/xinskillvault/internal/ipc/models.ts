@@ -137,9 +137,12 @@ export interface AgentSkillDeleteRequest {
 /**
  * AgentSkillDeleteResult 汇总一次 Agent 技能删除。
  * CascadedLinks 是随真实目录一起清理的其他 Agent 快捷方式路径。
+ * Errors 是级联清理时跳过或失败的条目：真实目录仍会被删掉，
+ * 但这些链接需要用户再看一眼。
  */
 export interface AgentSkillDeleteResult {
     "cascadedLinks"?: string[] | null;
+    "errors"?: ScanError[] | null;
 }
 
 /**
@@ -360,6 +363,11 @@ export interface CleanupReportDTO {
 export interface CleanupResultDTO {
     "moved": string[] | null;
     "failed": CleanupFailureDTO[] | null;
+
+    /**
+     * Skipped 是提交后被跳过的路径（扫描之后已经不存在了）——不是失败，但要让用户知道。
+     */
+    "skipped": string[] | null;
 }
 
 /**
@@ -680,6 +688,37 @@ export interface HealthReport {
 }
 
 /**
+ * HelperConfigDTO 是「设置 → 浮动栏」读写的 xin-helper 配置（~/.xin-skill-vault/hud.json）。
+ */
+export interface HelperConfigDTO {
+    "enabled": boolean;
+    "edge": string;
+    "y": number;
+    "defaultExpanded": boolean;
+    "hoverExpand": boolean;
+    "toggleHotkey": string;
+    "collectHotkey": string;
+    "collectCategoryMode": string;
+    "fixedCategory": string;
+    "wordHandle": boolean;
+    "restoreClipboard": boolean;
+    "autoStart": boolean;
+    "lastCollectCategory"?: string;
+}
+
+/**
+ * HelperStatusDTO 是 xin-helper 运行期写下的状态（~/.xin-skill-vault/hud-status.json）。
+ * 
+ * 它与 hud.json 分开：状态由浮窗自己刷新，主程序只读，不用抢着改配置。
+ */
+export interface HelperStatusDTO {
+    /**
+     * HotkeyError 是热键注册失败的原因；空表示热键可用。
+     */
+    "hotkeyError": string;
+}
+
+/**
  * ImportProjectSkillRequest 从项目内某个 Agent 目录同步技能回技能库。
  */
 export interface ImportProjectSkillRequest {
@@ -787,27 +826,6 @@ export interface ListSkillsRequest {
      * 默认 100，上限 500；-1 表示不分页
      */
     "limit": number;
-}
-
-/**
- * LocalModelDTO 是探测到的一个本机模型运行时（Ollama / llama.cpp / LM Studio）。
- */
-export interface LocalModelDTO {
-    "id": string;
-    "name": string;
-    "baseUrl": string;
-    "models": string[] | null;
-}
-
-/**
- * LocalModelStatusDTO 是一次探测的结果。
- * 
- * Available 只是「有没有任一 provider 带模型」的便利字段：界面拿它决定
- * 「模型改写」按钮出不出现，不必自己遍历 Providers。
- */
-export interface LocalModelStatusDTO {
-    "available": boolean;
-    "providers": LocalModelDTO[] | null;
 }
 
 /**
@@ -1140,23 +1158,13 @@ export interface PromptDTO {
      */
     "pinned"?: boolean;
     "pinnedAt"?: string;
-}
 
-/**
- * PromptLabPolishDTO 是一次「模型改写」的结果。
- * 
- * Text 与 Review 永远是一对：采纳了就是新文本 + 新体检，没采纳就是原文 + 原文体检，
- * 前端不需要自己判断该不该回滚。Reason 是闸门的结论（ok / no_gain / vars_lost /
- * new_error / empty_reply / too_long）。
- */
-export interface PromptLabPolishDTO {
-    "text": string;
-    "review": PromptLabReviewDTO;
-    "accepted": boolean;
-    "reason"?: string;
-    "before": number;
-    "after": number;
-    "model"?: string;
+    /**
+     * Score / Level 是 Prompt Lab 的体检结论（列表页分数徽章用），随列表一起下发，
+     * 省掉前端再调一次 ListPromptScores 引起的第二次全量列表。
+     */
+    "score": number;
+    "level": string;
 }
 
 /**

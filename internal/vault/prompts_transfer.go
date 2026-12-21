@@ -156,6 +156,13 @@ func (s *Service) ImportPrompts(req ipc.ImportPromptsRequest) (ipc.ImportPrompts
 			id = fresh
 		}
 
+		// ID 会被拼成 <id>-vN.md 写进提示词目录：清洗不过的条目直接跳过，
+		// 不能让一个被导入文件的 frontmatter 把文件写到目录之外。
+		if !safePromptID(id) {
+			out.Failed = append(out.Failed, entry.Name())
+			return nil
+		}
+
 		createdAt := parsed.CreatedAt
 		updatedAt := parsed.UpdatedAt
 		if createdAt == "" {

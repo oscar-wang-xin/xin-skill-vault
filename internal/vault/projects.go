@@ -61,6 +61,10 @@ func (s *Service) loadProjectRelationsBulk(projects []ipc.ProjectDTO) error {
 		}
 		agentsByProject[projectID] = append(agentsByProject[projectID], agentID)
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return ipc.Wrap(ipc.CodeDB, "遍历项目 Agent 失败", err)
+	}
 	if err := rows.Close(); err != nil {
 		return ipc.Wrap(ipc.CodeDB, "关闭项目 Agent 列表失败", err)
 	}
@@ -80,6 +84,10 @@ func (s *Service) loadProjectRelationsBulk(projects []ipc.ProjectDTO) error {
 		item.Agents = []string{}
 		skillsByProject[projectID] = append(skillsByProject[projectID], item)
 	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return ipc.Wrap(ipc.CodeDB, "遍历项目技能失败", err)
+	}
 	if err := rows.Close(); err != nil {
 		return ipc.Wrap(ipc.CodeDB, "关闭项目技能列表失败", err)
 	}
@@ -97,6 +105,10 @@ func (s *Service) loadProjectRelationsBulk(projects []ipc.ProjectDTO) error {
 		}
 		key := projectID + "" + skillID
 		skillAgents[key] = append(skillAgents[key], agentID)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return ipc.Wrap(ipc.CodeDB, "遍历项目技能 Agent 失败", err)
 	}
 	if err := rows.Close(); err != nil {
 		return ipc.Wrap(ipc.CodeDB, "关闭项目技能 Agent 列表失败", err)
@@ -136,6 +148,10 @@ func (s *Service) loadProjectRelations(p *ipc.ProjectDTO) error {
 		}
 		p.Agents = append(p.Agents, id)
 	}
+	if err := agents.Err(); err != nil {
+		agents.Close()
+		return ipc.Wrap(ipc.CodeDB, "遍历项目 Agent 失败", err)
+	}
 	agents.Close()
 
 	skills, err := s.conn.Query("SELECT skill_id, mode FROM project_skills WHERE project_id = ?", p.ID)
@@ -150,6 +166,10 @@ func (s *Service) loadProjectRelations(p *ipc.ProjectDTO) error {
 			return ipc.Wrap(ipc.CodeDB, "解析项目技能失败", err)
 		}
 		items = append(items, item)
+	}
+	if err := skills.Err(); err != nil {
+		skills.Close()
+		return ipc.Wrap(ipc.CodeDB, "遍历项目技能失败", err)
 	}
 	if err := skills.Close(); err != nil {
 		return ipc.Wrap(ipc.CodeDB, "关闭项目技能列表失败", err)
@@ -328,6 +348,50 @@ func (s *Service) projectSkillAgents(projectID, skillID string) ([]string, error
 	return out, rows.Err()
 }
 
+// projectDistributionSkills 读某个项目在某个 Agent 下已分发的技能。
+func (s *Service) projectDistributionSkills(projectID, agentID string) ([]string, error) {
+	rows, err := s.conn.Query(
+		"SELECT DISTINCT skill_id FROM project_distributions WHERE project_id = ? AND agent_id = ?",
+		projectID, agentID)
+	if err != nil {
+		return nil, ipc.Wrap(ipc.CodeDB, "读取项目分发失败", err)
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var skillID string
+		if err := rows.Scan(&skillID); err != nil {
+			return nil, ipc.Wrap(ipc.CodeDB, "解析项目分发失败", err)
+		}
+		out = append(out, skillID)
+	}
+	return out, rows.Err()
+}
+
+// projectRemovalLog 记录一轮多步移除里真正删掉的安装件数量。
+//
+// 「预检 → 执行 → 失败回报」这三段里，磁盘动作没有事务包住：前面的步骤成功、
+// 后面失败时磁盘已经少了一半，这时再说「未修改」就是假话。错误文案必须按这个
+// 计数来说，用户才知道要不要刷新、要不要重试。
+type projectRemovalLog struct {
+	removed int
+}
+
+// failure 生成与事实一致的错误：一件都没删才是「未修改」。
+func (l projectRemovalLog) failure(subject string, cause error) error {
+	if l.removed == 0 {
+		if cause != nil {
+			return ipc.Wrap(ipc.CodeIO, subject+"失败，项目和磁盘均未修改", cause)
+		}
+		return ipc.NewError(ipc.CodeIO, subject+"失败，项目和磁盘均未修改")
+	}
+	message := fmt.Sprintf("%s失败：已移除 %d 个安装件后中断，其余未修改，请刷新后重试", subject, l.removed)
+	if cause != nil {
+		return ipc.Wrap(ipc.CodeIO, message, cause)
+	}
+	return ipc.NewError(ipc.CodeIO, message)
+}
+
 // SetProjectAgents 替换项目绑定的 Agent；被移除的 Agent 会先清掉项目安装件和技能关系。
 func (s *Service) SetProjectAgents(id string, agentIDs []string) error {
 	s.beginOp()
@@ -348,6 +412,10 @@ func (s *Service) SetProjectAgents(id string, agentIDs []string) error {
 		}
 		old = append(old, agentID)
 	}
+	if err := oldRows.Err(); err != nil {
+		oldRows.Close()
+		return ipc.Wrap(ipc.CodeDB, "遍历项目 Agent 失败", err)
+	}
 	if err := oldRows.Close(); err != nil {
 		return ipc.Wrap(ipc.CodeDB, "关闭项目 Agent 列表失败", err)
 	}
@@ -355,34 +423,29 @@ func (s *Service) SetProjectAgents(id string, agentIDs []string) error {
 	for _, agentID := range dedupeStrings(agentIDs) {
 		next[agentID] = true
 	}
+	// 磁盘动作按 Agent 逐个执行，没有事务包住：前面的成功、后面失败时
+	// 磁盘已经改了一半，错误文案必须按实际删掉的数量来说。
+	removal := projectRemovalLog{}
 	for _, agentID := range old {
 		if next[agentID] {
 			continue
 		}
-		skillRows, err := s.conn.Query("SELECT DISTINCT skill_id FROM project_distributions WHERE project_id = ? AND agent_id = ?", id, agentID)
+		skillIDs, err := s.projectDistributionSkills(id, agentID)
 		if err != nil {
-			return ipc.Wrap(ipc.CodeDB, "读取项目分发失败", err)
+			return err
 		}
-		var skillIDs []string
-		for skillRows.Next() {
-			var skillID string
-			if err := skillRows.Scan(&skillID); err != nil {
-				skillRows.Close()
-				return ipc.Wrap(ipc.CodeDB, "解析项目分发失败", err)
-			}
-			skillIDs = append(skillIDs, skillID)
+		if len(skillIDs) == 0 {
+			continue
 		}
-		if err := skillRows.Close(); err != nil {
-			return ipc.Wrap(ipc.CodeDB, "关闭项目分发失败", err)
+		result, err := s.RemoveProjectDistribution(ipc.ProjectRemoveRequest{
+			ProjectID: id, SkillIDs: skillIDs, AgentID: agentID,
+		})
+		removal.removed += result.Removed
+		if err != nil {
+			return removal.failure("移除旧 Agent 分发", err)
 		}
-		if len(skillIDs) > 0 {
-			result, err := s.RemoveProjectDistribution(ipc.ProjectRemoveRequest{ProjectID: id, SkillIDs: skillIDs, AgentID: agentID})
-			if err != nil {
-				return err
-			}
-			if len(result.Errors) > 0 {
-				return ipc.NewError(ipc.CodeIO, "移除旧 Agent 分发失败，项目 Agent 未修改")
-			}
+		if len(result.Errors) > 0 {
+			return removal.failure("移除旧 Agent 分发", nil)
 		}
 	}
 	tx, err := s.conn.Begin()
@@ -432,6 +495,10 @@ func (s *Service) SetProjectSkills(id string, skills []ipc.ProjectSkillDTO) erro
 		}
 		oldSkills = append(oldSkills, skillID)
 	}
+	if err := oldRows.Err(); err != nil {
+		oldRows.Close()
+		return ipc.Wrap(ipc.CodeDB, "遍历项目技能失败", err)
+	}
 	if err := oldRows.Close(); err != nil {
 		return ipc.Wrap(ipc.CodeDB, "关闭项目技能失败", err)
 	}
@@ -441,6 +508,7 @@ func (s *Service) SetProjectSkills(id string, skills []ipc.ProjectSkillDTO) erro
 			next[item.SkillID] = true
 		}
 	}
+	removal := projectRemovalLog{}
 	var removed []string
 	for _, skillID := range oldSkills {
 		if !next[skillID] {
@@ -449,11 +517,12 @@ func (s *Service) SetProjectSkills(id string, skills []ipc.ProjectSkillDTO) erro
 	}
 	if len(removed) > 0 {
 		result, err := s.RemoveProjectDistribution(ipc.ProjectRemoveRequest{ProjectID: id, SkillIDs: removed})
+		removal.removed += result.Removed
 		if err != nil {
-			return err
+			return removal.failure("移除项目技能分发", err)
 		}
 		if len(result.Errors) > 0 {
-			return ipc.NewError(ipc.CodeIO, "移除项目技能分发失败，项目技能未修改")
+			return removal.failure("移除项目技能分发", nil)
 		}
 	}
 	// 技能仍保留在项目里，但支持的 Agent 变少时，也要清掉被移除 Agent 的安装件。
@@ -473,11 +542,12 @@ func (s *Service) SetProjectSkills(id string, skills []ipc.ProjectSkillDTO) erro
 			result, err := s.RemoveProjectDistribution(ipc.ProjectRemoveRequest{
 				ProjectID: id, SkillIDs: []string{item.SkillID}, AgentID: agentID,
 			})
+			removal.removed += result.Removed
 			if err != nil {
-				return err
+				return removal.failure("移除项目技能的部分 Agent 分发", err)
 			}
 			if len(result.Errors) > 0 {
-				return ipc.NewError(ipc.CodeIO, "移除项目技能的部分 Agent 分发失败，项目技能未修改")
+				return removal.failure("移除项目技能的部分 Agent 分发", nil)
 			}
 		}
 	}

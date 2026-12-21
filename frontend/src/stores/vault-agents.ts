@@ -10,7 +10,6 @@ import {
   deleteAgentSkill as deleteAgentSkillBackend,
   detectAgents,
   distributeSkills,
-  importAgentSkill as importAgentSkillBackend,
   linkAgentSkill as linkAgentSkillBackend,
   listSkillsStrict,
   removeDistribution,
@@ -24,8 +23,6 @@ import {
   type AgentSkillDeleteResult,
   type AgentSkillLinkRequest,
   type AgentSkillRepairLinkRequest,
-  type AgentSkillRequest,
-  type AgentSkillResult,
   type AgentSkillToggleRequest,
   type AgentSkillUnlinkRequest,
   type DistributeResult,
@@ -177,16 +174,9 @@ export const agentActions = {
     return result;
   },
 
-  /** 把 Agent 目录里的技能复制回技能库。 */
-  async importAgentSkill(this: VaultAgentsContext, request: AgentSkillRequest): Promise<AgentSkillResult | null> {
-    const result = await importAgentSkillBackend(request);
-    if (result) {
-      const list = await listSkillsStrict({ limit: -1 });
-      this.replaceSkills(list);
-      notifyVaultChanged("all");
-    }
-    return result;
-  },
+  // importAgentSkill 不在这里：stores/vault.ts 里有一份同名 action，展开后会被它覆盖，
+  // 两份定义只会让「改了没反应」。唯一实现与 refresh=false 的批量用法都写在
+  // stores/vault.ts 的 importAgentSkill 上（那边有注释说明）。
 
   /** 设置新分发的默认方式；同时写本地，后端由设置页保存。 */
   setDistributeMode(this: VaultAgentsContext, mode: "link" | "copy") {

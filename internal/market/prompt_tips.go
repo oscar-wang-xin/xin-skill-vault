@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"html"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -114,6 +116,7 @@ func ParsePromptTips(body []byte) (PromptTipFeed, error) {
 		tip.Category = strings.TrimSpace(tip.Category)
 		tip.Content = strings.TrimSpace(tip.Content)
 		tip.Summary = strings.TrimSpace(tip.Summary)
+		tip.Preview = SanitizePreviewField(tip.Preview)
 		// 标题与正文都缺的条目没有加入价值，直接丢弃。
 		if tip.Title == "" || tip.Content == "" {
 			continue
@@ -129,4 +132,35 @@ func ParsePromptTips(body []byte) (PromptTipFeed, error) {
 	}
 	feed.Tips = cleaned
 	return feed, nil
+}
+
+var (
+	previewDangerousTag = regexp.MustCompile("(?i)<\\s*(script|foreignObject|iframe|embed|object)\\b")
+	// 属性名前可以是空白，也可以是 `/`（`<svg/onload=…>` 这种写法 XML 合法、浏览器也认）。
+	previewEventHandler  = regexp.MustCompile("(?i)[\\s/]on[a-z]+\\s*=")
+	previewJavascriptURL = regexp.MustCompile("(?i)javascript\\s*:")
+)
+
+// SanitizePreviewField 对远程清单里的 preview 做保守清洗。
+//
+// preview 会在前端当 HTML 渲染（内联 SVG）或当图片地址用；清单来自远程、用户还能自配来源，
+// 不能信。只认 <svg 开头的内联 SVG、http(s) 图片地址、data:image；可疑内容
+// （脚本标签 / 事件属性 / javascript: 协议，含 HTML 实体编码过的）整段丢弃。
+func SanitizePreviewField(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return ""
+	}
+	lower := strings.ToLower(s)
+	if !(strings.HasPrefix(lower, "<svg") || strings.HasPrefix(lower, "https://") ||
+		strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "//") ||
+		strings.HasPrefix(lower, "data:image/")) {
+		return ""
+	}
+	decoded := html.UnescapeString(s)
+	if previewDangerousTag.MatchString(s) || previewEventHandler.MatchString(s) || previewJavascriptURL.MatchString(s) ||
+		previewDangerousTag.MatchString(decoded) || previewEventHandler.MatchString(decoded) || previewJavascriptURL.MatchString(decoded) {
+		return ""
+	}
+	return s
 }

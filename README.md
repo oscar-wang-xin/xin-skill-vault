@@ -57,6 +57,7 @@ Screenshots come from the running desktop app; the data shown is illustrative.
 | **Resources** | Two tabs: **Market** and **Recommended**. Market ships with `skills.sh` and supports custom static `index.json` sources, with descriptions, installs, stars, versions, search, filtering, card/list views, and real installs. Recommended reads a remote curated feed. |
 | **Prompts** | Two tabs: **Mine** and **Tips**. Mine supports hierarchical categories, tags, version history, Markdown preview, full-text search, import/export, and {{variables}} fill-in on copy with reusable value presets; Tips reads a remote feed of curated prompts you can copy or add to Mine in one click. |
 | **Prompt Lab** | Rule-based prompt review with a six-dimension score, deterministic rewrites you can adopt one by one, a template reorder, related examples, and an optional local-model rewrite; prompt cards show a score badge. |
+| **Floating window** | Prompt floating window (`xin-helper`, Windows only): a rocket icon docked to the right screen edge; `Ctrl+Alt+P` opens a panel of frequent prompts and clicking one inserts it at the cursor in any app; `Ctrl+Alt+S` or the rocket beside a text selection collects it into the prompt library; its UI language follows the main app's language setting (Chinese / English). |
 | **Projects** | Projects connect agents and skills with diffing, batch sync, backup, and trash. |
 | **Settings** | Storage usage, trash and log retention, daily auto backup, module visibility, portable mode, and the built-in guide. |
 
@@ -195,9 +196,15 @@ Enable, disable, or edit a path in **Settings → Agents**, or add a custom agen
 ### Prompt Lab
 
 - **Prompt Lab** (sidebar **Lab** group, shortcut `G R`) reviews a prompt and rewrites it: five rule groups, six-dimension scoring (0–100), per-item or one-click adoption, a template reorder that only rearranges existing sentences, and related examples from the prompt-tips feed and your own prompt library (collapsed by default).
-- An optional local model (detected in **Settings → Local model** — Ollama, llama.cpp or LM Studio, loopback only) rewrites one sentence; the result is re-checked and dropped when the score does not improve.
 - **Save as prompt** / **Save new version** opens a dialog for title, category and tags (or a version note). Drafts survive leaving the page; only **Clear** discards them. Prompt cards show a score badge, and **Review in Prompt Lab** opens a prompt with its current text.
 - The help button beside the notification bell at the top right opens the user guide.
+
+### Prompt floating window (xin-helper)
+
+- **xin-helper** is a standalone Windows app shipped with the Windows installer and portable zip. It docks a rocket icon to the right screen edge; `Ctrl+Alt+P` (configurable) toggles the prompt panel, and clicking a prompt inserts it at the cursor of the previously active window via clipboard + Ctrl+V, restoring the clipboard afterwards.
+- Select text in any app and press `Ctrl+Alt+S`, or click the small rocket that appears beside the selection, to open the collect card and save it as a new prompt. The category defaults to the last used one.
+- Closing the main app does not close the floating window. The floating window has its own tray icon in the notification area: left click shows / hides the panel, and its right-click menu has Prompt window (checked while shown), Selection helper (checked while on), Open main window, Settings and Quit. The **Quit** button at the bottom of the panel works too (the main app's tray menu → Quit exits both). Tune it in **Settings → Floating window** (Windows only).
+- Command line: `xin-helper.exe --force` starts the floating window even when `hud.json` says `enabled: false` (or the file does not exist yet) — for running the helper by hand while debugging. `--quit` tells a running instance to exit, `--version` prints its version. A `hud.json` that cannot be parsed is treated as enabled (the helper keeps running and logs it to `XINHELPER_LOG`) rather than silently exiting.
 
 ### Update notices
 
@@ -359,6 +366,7 @@ Most project documentation is currently written in Simplified Chinese.
 - [Prompt tips feed format](docs/prompt-tips.md)
 - [Update source format](docs/update-sources.md)
 - [Changelog](CHANGELOG.md)
+- [v0.6.0 release notes](docs/releases/v0.6.0.md)
 - [v0.5.5 release notes](docs/releases/v0.5.5.md)
 - [Older release notes](docs/releases/v0.2.5.md)
 - [Security policy](SECURITY.md)

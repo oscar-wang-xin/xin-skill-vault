@@ -52,6 +52,9 @@ type Service struct {
 	// 文件没变时直接用上次结果，避免每次列表都重新读取全文。
 	promptMu    sync.Mutex
 	promptCache map[string]promptCacheEntry
+	// promptLibGen 是提示词库的版本号：任何写操作与一次成功的磁盘同步都会 +1，
+	// 供 Prompt Lab 的语料缓存判断「还能不能复用上次那份列表」。
+	promptLibGen atomic.Uint64
 
 	marketBgAllowed bool
 	marketBgMu      sync.Mutex
@@ -406,6 +409,11 @@ func (s *Service) markMissingRequires(items []ipc.SkillDTO) {
 		if err := rows.Scan(&slug); err == nil {
 			known[slug] = true
 		}
+	}
+	if err := rows.Err(); err != nil {
+		// 只拿到半张 slug 表时会把它误报成「缺失依赖」，宁可什么都标。
+		slog.Warn("skill slug index incomplete", "error", err)
+		return
 	}
 	for i := range items {
 		for _, slug := range items[i].Requires {

@@ -4,11 +4,12 @@
  * 技巧预览图弹窗。
  *
  * 清单里的 preview 既可能是图片地址，也可能是内联 SVG 源码，
- * 所以按传入的 kind 分别渲染：svg 用 v-html，url 用 <img>。
+ * 所以按传入的 kind 分别渲染：svg 用 v-html（先过消毒），url 用 <img>。
  */
 import { computed, ref, watch } from "vue";
 
 import AppIcon from "@/components/AppIcon.vue";
+import { safePreviewHtml } from "@/lib/preview-media";
 import { useFocusTrap } from "@/composables/useFocusTrap";
 import type { PromptTipDTO } from "@/services/vault";
 
@@ -18,11 +19,13 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ close: [] }>();
 
-const open = computed(() => !!props.tip && props.kind !== "");
+/** 内联 SVG 是远程内容：v-html 只用消毒后的结果（见 lib/preview-media）。 */
+const svg = computed(() => (props.kind === "svg" ? safePreviewHtml(props.tip?.preview) : ""));
+const url = computed(() => (props.kind === "url" ? (props.tip?.preview || "").trim() : ""));
+// svg 消毒后什么都不剩时不弹窗，别给用户一块空白。
+const open = computed(() => !!props.tip && (props.kind === "svg" ? svg.value !== "" : props.kind !== ""));
 const modalEl = ref<HTMLElement | null>(null);
 useFocusTrap(open, modalEl);
-const svg = computed(() => (props.kind === "svg" ? (props.tip?.preview || "") : ""));
-const url = computed(() => (props.kind === "url" ? (props.tip?.preview || "").trim() : ""));
 
 const close = () => emit("close");
 

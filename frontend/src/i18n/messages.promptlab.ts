@@ -13,6 +13,7 @@ export const promptlabMessages = {
     en: "Check a prompt's structural completeness: what is missing, why it matters, and what gets added. Pure rule engine — no network, no model.",
   },
   "promptlab.load_from_library": { zh: "从提示词库载入", en: "Load from library" },
+  "promptlab.views_aria": { zh: "改写结果视图", en: "Rewrite views" },
   "promptlab.sample": { zh: "示例", en: "Sample" },
   "promptlab.sample_bad": { zh: "差 · 只有愿望", en: "Weak · wishes only" },
   "promptlab.sample_mid": { zh: "中 · 有格式没兜底", en: "Fair · format, no fallback" },
@@ -142,46 +143,6 @@ export const promptlabMessages = {
   "promptlab.suggest_library": { zh: "我的提示词", en: "My prompt" },
   "promptlab.suggest_copy": { zh: "复制", en: "Copy" },
   "promptlab.suggest_copied": { zh: "已复制到剪贴板", en: "Copied to clipboard" },
-
-  /* ---------- 本地模型（L2） ---------- */
-  "promptlab.local_model": { zh: "本地模型", en: "Local model" },
-  "promptlab.local_model_none": { zh: "未检测到本地模型", en: "No local model" },
-  "promptlab.local_model_none_tip": {
-    zh: "只探测本机 127.0.0.1 上的 Ollama / llama.cpp / LM Studio，不上传任何数据；不装也能用规则体检。",
-    en: "Only probes Ollama / llama.cpp / LM Studio on 127.0.0.1 — nothing is uploaded. The rule review works without it.",
-  },
-  "promptlab.model_rewrite": { zh: "模型改写", en: "Rewrite with model" },
-  "promptlab.model_rewriting": { zh: "改写中…", en: "Rewriting…" },
-  "promptlab.model_rewrite_tip": {
-    zh: "让本地模型按这条诊断改这一句，改完再过一遍闸门（占位符不丢、不多出错误、分数至少 +2）才采纳。",
-    en: "Let the local model rewrite this sentence for the finding, then gate it (placeholders kept, no new errors, score at least +2) before keeping it.",
-  },
-  "promptlab.polish_applied": { zh: "已改写：{before} → {after} 分", en: "Rewritten: {before} → {after}" },
-  "promptlab.polish_failed": { zh: "模型改写失败", en: "Rewrite failed" },
-  "promptlab.polish_reason_no_gain": {
-    zh: "分数没有提高（{before} → {after}），已保留原文",
-    en: "No score gain ({before} → {after}) — original kept",
-  },
-  "promptlab.polish_reason_new_error": {
-    zh: "改写引入了新的错误（{before} → {after}），已保留原文",
-    en: "The rewrite introduced a new error ({before} → {after}) — original kept",
-  },
-  "promptlab.polish_reason_vars_lost": {
-    zh: "改写丢了占位符（{before} → {after}），已保留原文",
-    en: "The rewrite dropped a placeholder ({before} → {after}) — original kept",
-  },
-  "promptlab.polish_reason_empty_reply": {
-    zh: "模型没有返回内容，已保留原文",
-    en: "The model returned nothing — original kept",
-  },
-  "promptlab.polish_reason_too_long": {
-    zh: "这一句太长，不适合交给模型，已保留原文",
-    en: "This sentence is too long for the model — original kept",
-  },
-  "promptlab.polish_rejected": {
-    zh: "改写未通过闸门（{before} → {after}），已保留原文",
-    en: "The rewrite did not pass the gate ({before} → {after}) — original kept",
-  },
 
   /* ---------- 主题标签（检索命中的主题） ---------- */
   "promptlab.topic.task": { zh: "任务目标", en: "Task" },

@@ -26,6 +26,8 @@ var ErrUnsupported = errors.New("trash: moving to the system trash is unavailabl
 type Result struct {
 	Moved  []string
 	Failed []Failure
+	// Skipped 是扫描之后已经不存在、因此被跳过的路径（不是失败，但要说出来）。
+	Skipped []string
 }
 
 // Failure records one path that could not be moved.

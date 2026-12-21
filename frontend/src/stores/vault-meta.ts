@@ -8,7 +8,7 @@ import { notifyVaultChanged } from "@/lib/vault-events";
 import { applyTagColors } from "@/lib/tags";
 import {
   listAudit,
-  listPrompts,
+  listPromptCount,
   listTagColors,
   setTagColor as setTagColorBackend,
   type AuditDTO,
@@ -45,9 +45,9 @@ export const metaActions = {
     return ok;
   },
 
-  /** 侧栏提示词角标；后端不可用时保持原值。 */
+  /** 侧栏提示词角标；只取条数，不拉提示词正文。后端不可用时保持原值。 */
   async refreshPromptCount(this: VaultMetaContext) {
-    const list = await listPrompts();
-    if (list !== null) this.promptsCount = list.length;
+    const count = await listPromptCount();
+    if (count !== null) this.promptsCount = count;
   },
 };

@@ -2,8 +2,11 @@
 import { t, type MessageKey } from "@/i18n";
 import { themeKey } from "@/lib/theme-keys";
 
-import { computed, onMounted, provide, reactive, ref } from "vue";
+import { computed, onMounted, provide, reactive, ref, watch } from "vue";
+import { useRoute } from "vue-router";
 import { confirmAction } from "@/lib/confirm";
+import { openExternalWithToast } from "@/lib/external-link";
+import { createSerializedSave } from "@/lib/serialized-save";
 
 import { useFocusTrap } from "@/composables/useFocusTrap";
 
@@ -14,7 +17,7 @@ import SettingsAgents from "@/components/settings/SettingsAgents.vue";
 import SettingsData from "@/components/settings/SettingsData.vue";
 import SettingsAbout from "@/components/settings/SettingsAbout.vue";
 import SettingsGeneral from "@/components/settings/SettingsGeneral.vue";
-import SettingsLocalModel from "@/components/settings/SettingsLocalModel.vue";
+import SettingsHelper from "@/components/settings/SettingsHelper.vue";
 import ViewHead from "@/components/ViewHead.vue";
 import TrashManager from "@/components/TrashManager.vue";
 import { APP_META } from "@/lib/app-meta";
@@ -24,70 +27,91 @@ import { APP_DIR_WIN, DB_FILE_WIN, VAULT_ROOT_WIN } from "@/lib/paths";
 import { useFeatureStore } from "@/stores/features";
 import { useUiStore, type Density, type DialogMode, type FontSize } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
-import { checkUpdate as checkUpdateBackend, downloadUpdate as downloadUpdateBackend, exportBackup as exportBackupBackend, exportDiagnostics as exportDiagnosticsBackend, getAppConfig, importBackup as importBackupBackend, listTrashPage, openExternalURL, openPath, restoreTrash, runUpdate as runUpdateBackend, saveAppConfig, serviceErrorText, type AppConfigDTO, type DownloadedUpdate, type TrashItemDTO, type UpdateInfo } from "@/services/vault";
+import { checkUpdate as checkUpdateBackend, downloadUpdate as downloadUpdateBackend, exportBackup as exportBackupBackend, exportDiagnostics as exportDiagnosticsBackend, getAppConfig, getRuntimePlatform, importBackup as importBackupBackend, listTrashPage, openPath, restoreTrash, runUpdate as runUpdateBackend, saveAppConfig, serviceErrorText, type AppConfigDTO, type DownloadedUpdate, type TrashItemDTO, type UpdateInfo } from "@/services/vault";
 
 const ui = useUiStore();
 const vault = useVault();
 const features = useFeatureStore();
 
-type SectionId = "general" | "appearance" | "distribute" | "agents" | "localmodel" | "data" | "about";
+type SectionId = "general" | "appearance" | "distribute" | "agents" | "helper" | "data" | "about";
 
 /** 设置分区与顺序 */
-const sections: { id: SectionId; key: MessageKey; icon: string }[] = [
+const allSections: { id: SectionId; key: MessageKey; icon: string }[] = [
   { id: "general", key: "settings.general", icon: "settings" },
   { id: "appearance", key: "settings.appearance", icon: "palette" },
   { id: "distribute", key: "settings.distribution_strategy", icon: "distribute" },
   { id: "agents", key: "settings.agent", icon: "plug" },
-  { id: "localmodel", key: "settings.local_model", icon: "sparkles" },
+  { id: "helper", key: "settings.helper", icon: "helper" },
   { id: "data", key: "settings.data_and_backup", icon: "database" },
   { id: "about", key: "settings.about", icon: "info" },
 ];
 
 const active = ref<SectionId>("appearance");
 
+// 浮动栏（xin-helper）只支持 Windows：其它平台把「设置 → 浮动栏」整个藏掉。
+const helperSupported = ref(/Windows/i.test(navigator.userAgent));
+void getRuntimePlatform().then((p) => {
+  if (!p) return;
+  helperSupported.value = p === "windows";
+  if (!helperSupported.value && active.value === "helper") active.value = "appearance";
+});
+const sections = computed(() => allSections.filter((s) => s.id !== "helper" || helperSupported.value));
+
+const route = useRoute();
+/** 路由上的 ?section=helper 之类的值（托盘「配置」用它直达某个分区） */
+const sectionFromRoute = (): SectionId | null => {
+  const s = typeof route.query.section === "string" ? route.query.section : "";
+  return sections.value.some((x) => x.id === s) ? (s as SectionId) : null;
+};
+watch(
+  () => route.query.section,
+  () => {
+    const s = sectionFromRoute();
+    if (s) active.value = s;
+  },
+);
+
 /** 设置页没有保存按钮：任何改动都即时写回，并给一条统一的 toast 反馈 */
 const configReady = ref(false);
 
-/** 保存全部设置；返回是否成功，供需要「先落盘再继续」的调用方判断。 */
-const save = async (text = t("settings.saved")): Promise<boolean> => {
-  if (!configReady.value) {
-    ui.toast(t("settings.settings_are_still_loading_please_try_again_later"), "warn");
-    return false;
-  }
-  const cfg: AppConfigDTO = {
-    promptRoot: settings.promptRoot,
-    language: settings.language,
-    startupBehavior: settings.startup,
-    closeBehavior: settings.close,
-    autoCheckUpdate: toggles.autoUpdate,
-    theme: ui.theme,
-    fontSize: ui.fontSize,
-    density: ui.density,
-    motion: ui.motion,
-    dialogMode: ui.dialogMode,
-    linkMode: vault.linkMode,
-    distributeMode: settings.mode,
-    conflictBehavior: settings.conflict,
-    driftBehavior: settings.drift,
-    ignoreRules: settings.ignore,
-    batchAbort: toggles.batchAbort,
-    agentImportMode: settings.agentImportMode,
-    updateRepo: settings.updateRepo,
-    updateMirrors: splitLines(settings.updateMirrors),
-    updateManifests: splitLines(settings.updateManifests),
-    marketAutoRefresh: toggles.marketRefresh,
-    marketRefreshMinutes: settings.marketRefreshMinutes,
-    logRetentionDays: settings.logRetentionDays,
-    trashRetentionDays: settings.trashRetentionDays,
-    backupDir: settings.backupDir.trim(),
-    backupKeep: settings.backupKeep,
-    autoBackupDaily: settings.autoBackupDaily,
-    recommendUrl: settings.recommendUrl,
-    promptTipsUrl: settings.promptTipsUrl,
-    disableRecommend: settings.disableRecommend,
-    disablePromptTips: settings.disablePromptTips,
-  };
-  const saved = await saveAppConfig(cfg);
+/** 用当前本地状态拼一份完整配置；「跟随系统」时写回用户手动选的主题，不写系统主题。 */
+const buildConfig = (): AppConfigDTO => ({
+  promptRoot: settings.promptRoot,
+  language: settings.language,
+  startupBehavior: settings.startup,
+  closeBehavior: settings.close,
+  autoCheckUpdate: toggles.autoUpdate,
+  theme: ui.themeMode === "system" ? ui.manualTheme : ui.theme,
+  fontSize: ui.fontSize,
+  density: ui.density,
+  motion: ui.motion,
+  dialogMode: ui.dialogMode,
+  linkMode: vault.linkMode,
+  distributeMode: settings.mode,
+  conflictBehavior: settings.conflict,
+  driftBehavior: settings.drift,
+  ignoreRules: settings.ignore,
+  batchAbort: toggles.batchAbort,
+  agentImportMode: settings.agentImportMode,
+  updateRepo: settings.updateRepo,
+  updateMirrors: splitLines(settings.updateMirrors),
+  updateManifests: splitLines(settings.updateManifests),
+  marketAutoRefresh: toggles.marketRefresh,
+  marketRefreshMinutes: settings.marketRefreshMinutes,
+  logRetentionDays: settings.logRetentionDays,
+  trashRetentionDays: settings.trashRetentionDays,
+  backupDir: settings.backupDir.trim(),
+  backupKeep: settings.backupKeep,
+  autoBackupDaily: settings.autoBackupDaily,
+  recommendUrl: settings.recommendUrl,
+  promptTipsUrl: settings.promptTipsUrl,
+  disableRecommend: settings.disableRecommend,
+  disablePromptTips: settings.disablePromptTips,
+});
+
+/** 写一次配置；返回是否成功，失败时给 toast。 */
+const writeConfig = async (text: string): Promise<boolean> => {
+  const saved = await saveAppConfig(buildConfig());
   if (saved) {
     features.apply(saved);
     vault.setDistributeMode(settings.mode === "copy" ? "copy" : "link");
@@ -95,6 +119,19 @@ const save = async (text = t("settings.saved")): Promise<boolean> => {
   }
   ui.toast(saved ? text : t("settings.save_failed", { error: serviceErrorText(t("settings.backend_is_unavailable")) }), saved ? "ok" : "warn");
   return !!saved;
+};
+
+// 连续改设置会并发发出多份「整份配置」写：完成顺序不保证，旧快照后落盘就会盖掉新状态。
+// 串行化本身收在 lib/serialized-save（可以单测），这里只决定「写什么、怎么写」。
+const serializedSave = createSerializedSave<string>(writeConfig);
+
+/** 保存全部设置；返回是否成功，供需要「先落盘再继续」的调用方判断。 */
+const save = (text = t("settings.saved")): Promise<boolean> => {
+  if (!configReady.value) {
+    ui.toast(t("settings.settings_are_still_loading_please_try_again_later"), "warn");
+    return Promise.resolve(false);
+  }
+  return serializedSave.run(text);
 };
 
 /* ---------------- 外观：主题 / 密度即时生效 ---------------- */
@@ -110,13 +147,13 @@ const fontOptions = ["12", "13", "14"];
 const pickTheme = (id: string) => {
   // applyTheme 默认按手动处理：点主题卡就是退出「跟随系统」。
   ui.applyTheme(id);
-  save(t("settings.saved_theme", { name: t(themeKey(id)) }));
+  void save(t("settings.saved_theme", { name: t(themeKey(id)) }));
 };
 
 const onThemeMode = (mode: "manual" | "system") => {
   if (mode === ui.themeMode) return;
   ui.setThemeMode(mode);
-  save(
+  void save(
     mode === "system"
       ? t("settings.follow_system_theme_on")
       : t("settings.follow_system_theme_off"),
@@ -126,7 +163,7 @@ const onThemeMode = (mode: "manual" | "system") => {
 const pickDensity = (id: Density) => {
   ui.applyDensity(id);
   const option = densityOptions.find((item) => item.id === id);
-  save(t("settings.saved_density", { label: option ? t(option.key) : id }));
+  void save(t("settings.saved_density", { label: option ? t(option.key) : id }));
 };
 
 /* ---------------- 通用 ---------------- */
@@ -139,7 +176,7 @@ const toggles = reactive({
 
 const flip = (key: keyof typeof toggles, labelKey: MessageKey) => {
   toggles[key] = !toggles[key];
-  save(
+  void save(
     t("settings.saved_toggle", {
       label: t(labelKey),
       state: t(toggles[key] ? "settings.on" : "settings.off"),
@@ -174,7 +211,7 @@ const settings = reactive({
 
 const pickLinkMode = async (mode: "junction" | "symlink") => {
   const ok = await vault.setLinkMode(mode);
-  save(ok ? t("settings.saved_link_mode", { mode: mode === "symlink" ? "Symlink" : "Junction" }) : t("settings.failed_to_save_the_link_method_has_not_changed"));
+  void save(ok ? t("settings.saved_link_mode", { mode: mode === "symlink" ? "Symlink" : "Junction" }) : t("settings.failed_to_save_the_link_method_has_not_changed"));
 };
 
 const loadConfig = async () => {
@@ -219,6 +256,8 @@ const loadConfig = async () => {
 };
 
 onMounted(() => {
+  const s0 = sectionFromRoute();
+  if (s0) active.value = s0;
   void loadConfig();
   void loadTrashStats();
 });
@@ -238,12 +277,12 @@ const closeOptions: { id: string; key: MessageKey }[] = [
 const onFontSize = (e: Event) => {
   const size = Number((e.target as HTMLSelectElement).value) as FontSize;
   ui.applyFontSize(size);
-  save(t("settings.saved_font_size", { size }));
+  void save(t("settings.saved_font_size", { size }));
 };
 
 const onMotion = () => {
   ui.applyMotion(!ui.motion);
-  save(t("settings.saved_motion", { state: t(ui.motion ? "settings.on" : "settings.off") }));
+  void save(t("settings.saved_motion", { state: t(ui.motion ? "settings.on" : "settings.off") }));
 };
 
 /** 弹窗模式：modal 必须显式关闭；backdrop 允许点空白关闭。 */
@@ -256,7 +295,7 @@ const pickDialogMode = (mode: DialogMode) => {
   if (ui.dialogMode === mode) return;
   ui.applyDialogMode(mode);
   const option = dialogModeOptions.find((item) => item.id === mode);
-  save(t("settings.saved_dialog_mode", { label: option ? t(option.key) : mode }));
+  void save(t("settings.saved_dialog_mode", { label: option ? t(option.key) : mode }));
 };
 
 const openDonate = () => { donateOpen.value = true; };
@@ -299,8 +338,11 @@ const updateNote = computed(() => {
 });
 
 const openGiteeMirror = async () => {
-  const ok = await openExternalURL("https://gitee.com/xin-shu/xin-skill-vault/releases/new");
-  if (!ok) ui.toast(t("settings.gitee_failed", { error: serviceErrorText(t("settings.please_check_the_system_browser")) }), "warn");
+  await openExternalWithToast(
+    "https://gitee.com/xin-shu/xin-skill-vault/releases/new",
+    (text, tone) => ui.toast(text, tone ?? "warn"),
+    t("settings.gitee_failed", { error: serviceErrorText(t("settings.please_check_the_system_browser")) }),
+  );
 };
 
 const checkUpdate = async () => {
@@ -318,8 +360,11 @@ const checkUpdate = async () => {
   if (info.hasUpdate) {
     ui.toast(t("settings.update_found", { version: info.latest ?? "", source: info.source ? ` (${info.source})` : "" }), "info");
     if (!info.downloadUrl && info.url) {
-      const opened = await openExternalURL(info.url);
-      if (!opened) ui.toast(t("settings.update_page_failed", { error: serviceErrorText(t("settings.please_check_the_system_browser")) }), "warn");
+      await openExternalWithToast(
+        info.url,
+        (text, tone) => ui.toast(text, tone ?? "warn"),
+        t("settings.update_page_failed", { error: serviceErrorText(t("settings.please_check_the_system_browser")) }),
+      );
     }
     return;
   }
@@ -508,7 +553,7 @@ provide("settingsCtx", {
 
         <SettingsAgents v-else-if="active === 'agents'" />
 
-        <SettingsLocalModel v-else-if="active === 'localmodel'" />
+        <SettingsHelper v-else-if="active === 'helper'" />
 
         <SettingsData v-else-if="active === 'data'" />
 

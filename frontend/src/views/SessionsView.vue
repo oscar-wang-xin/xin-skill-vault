@@ -9,7 +9,7 @@
  * 列表用 ag-table + ag-row，勾选用自定义 checkbox，保证主题、拟态和
  * 窄窗规则跟其他页一致。
  */
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import AgentGlyph from "@/components/AgentGlyph.vue";
 import AppIcon from "@/components/AppIcon.vue";
@@ -17,6 +17,7 @@ import ViewHead from "@/components/ViewHead.vue";
 import { t } from "@/i18n";
 import { copyText } from "@/lib/clipboard";
 import { confirmAction } from "@/lib/confirm";
+import { useTablistKeys } from "@/composables/useTablistKeys";
 import {
   deleteSessions,
   listSessions,
@@ -24,6 +25,7 @@ import {
   runCleanup,
   scanCleanup,
   searchSessions,
+  serviceErrorText,
   type CleanupInfoDTO,
   type CleanupItemDTO,
   type SessionDTO,
@@ -34,6 +36,7 @@ import {
 import { useUiStore } from "@/stores/ui";
 
 const ui = useUiStore();
+const { onTablistKeydown } = useTablistKeys();
 
 type Tab = "sessions" | "cleanup";
 const tab = ref<Tab>("sessions");
@@ -90,7 +93,10 @@ async function loadSessions() {
   loadingSessions.value = true;
   const rep = await listSessions();
   loadingSessions.value = false;
-  if (!rep) return;
+  if (!rep) {
+    ui.toast(t("sessions.load_failed", { error: serviceErrorText(t("sessions.backend_unavailable")) }), "warn");
+    return;
+  }
   sessions.value = rep.sessions ?? [];
   missingSources.value = rep.missing ?? [];
   unsupported.value = rep.unsupported ?? [];
@@ -136,22 +142,69 @@ function toggleAll() {
   selected.value = allChecked.value ? new Set() : new Set(shown.value.map((s) => s.path));
 }
 
+/** 搜索扫描全部会话原文，很贵：输入防抖 320ms，回车立刻搜。 */
+const SEARCH_DEBOUNCE_MS = 320;
+let searchTimer: number | undefined;
+// 先搜 foo 再搜 foobar，若 foo 后返回就会覆盖新结果与命中统计，所以每次都带序号。
+let searchSeq = 0;
+
+const resetSearch = () => {
+  hits.value = [];
+  searching.value = false;
+  searchInfo.value = { query: "", files: 0, scanned: 0, ms: 0, truncated: false };
+};
+
 async function doSearch() {
   const q = query.value.trim();
   if (q.length < 2) return;
+  const seq = ++searchSeq;
   searching.value = true;
   const res = await searchSessions(q);
+  // 过期结果直接丢掉：但「正在搜」的开关只能由最新那次请求来关，
+  // 否则会把仍在跑的新搜索的转圈提前灭掉（以前这里提前 return，searching 就永远卡在 true）。
+  if (seq !== searchSeq) return;
   searching.value = false;
-  if (!res) return;
+  // 词已经改了、只是防抖还没发下一次：留着旧结果没意义，等下一次搜索覆盖。
+  if (query.value.trim() !== q) return;
+  if (!res) {
+    ui.toast(t("sessions.search_failed", { error: serviceErrorText(t("sessions.backend_unavailable")) }), "warn");
+    return;
+  }
   hits.value = res.hits ?? [];
   searchInfo.value = { query: q, files: res.files, scanned: res.scanned, ms: res.tookMs, truncated: res.truncated };
 }
 
-function clearSearch() {
-  query.value = "";
-  hits.value = [];
-  searchInfo.value = { query: "", files: 0, scanned: 0, ms: 0, truncated: false };
+/** 回车立即搜，并取消还在排队的防抖搜索。 */
+function searchNow() {
+  if (searchTimer) window.clearTimeout(searchTimer);
+  searchTimer = undefined;
+  void doSearch();
 }
+
+function clearSearch() {
+  if (searchTimer) window.clearTimeout(searchTimer);
+  searchTimer = undefined;
+  query.value = "";
+  resetSearch();
+}
+
+watch(query, (value) => {
+  if (searchTimer) window.clearTimeout(searchTimer);
+  searchTimer = undefined;
+  if (value.trim().length < 2) {
+    // 查询词不到两个字：退出搜索态，但不动用户正在输入的字符。
+    if (searchInfo.value.query) resetSearch();
+    return;
+  }
+  searchTimer = window.setTimeout(() => {
+    searchTimer = undefined;
+    void doSearch();
+  }, SEARCH_DEBOUNCE_MS);
+});
+
+onBeforeUnmount(() => {
+  if (searchTimer) window.clearTimeout(searchTimer);
+});
 
 async function removeSessions(paths: string[]) {
   if (!paths.length) return;
@@ -170,7 +223,10 @@ async function removeSessions(paths: string[]) {
   });
   if (!ok) return;
   const res = await deleteSessions(paths);
-  if (!res) return;
+  if (!res) {
+    ui.toast(t("sessions.delete_request_failed", { error: serviceErrorText(t("sessions.backend_unavailable")) }), "warn");
+    return;
+  }
   const moved = res.moved ?? [];
   const failed = res.failed ?? [];
   if (moved.length) ui.toast(t("sessions.deleted"), "ok");
@@ -207,7 +263,10 @@ async function loadCleanup() {
   const rep = await scanCleanup();
   loadingCleanup.value = false;
   cleanupLoaded.value = true;
-  if (!rep) return;
+  if (!rep) {
+    ui.toast(t("sessions.cleanup_scan_failed", { error: serviceErrorText(t("sessions.backend_unavailable")) }), "warn");
+    return;
+  }
   items.value = rep.items ?? [];
   infos.value = rep.infos ?? [];
   reclaim.value = rep.reclaim ?? 0;
@@ -242,7 +301,10 @@ async function cleanPicked() {
   });
   if (!ok) return;
   const res = await runCleanup(paths);
-  if (!res) return;
+  if (!res) {
+    ui.toast(t("sessions.cleanup_run_failed", { error: serviceErrorText(t("sessions.backend_unavailable")) }), "warn");
+    return;
+  }
   const moved = res.moved ?? [];
   const failed = res.failed ?? [];
   if (moved.length) ui.toast(t("sessions.clean_done"), "ok");
@@ -311,13 +373,13 @@ onMounted(loadSessions);
     </ViewHead>
 
     <div class="res-tabbar">
-      <div class="res-tabs" role="tablist">
+      <div class="res-tabs" role="tablist" :aria-label="$t('sessions.tabs_aria')" @keydown="onTablistKeydown">
         <button
           class="res-tab"
           :class="{ active: tab === 'sessions' }"
           type="button"
           role="tab"
-          :aria-selected="tab === 'sessions'"
+          :aria-selected="tab === 'sessions'" :tabindex="tab === 'sessions' ? 0 : -1"
           @click="tab = 'sessions'"
         >
           <AppIcon name="sessions" :size="13" /> {{ $t("sessions.tab_sessions") }}
@@ -327,7 +389,7 @@ onMounted(loadSessions);
           :class="{ active: tab === 'cleanup' }"
           type="button"
           role="tab"
-          :aria-selected="tab === 'cleanup'"
+          :aria-selected="tab === 'cleanup'" :tabindex="tab === 'cleanup' ? 0 : -1"
           @click="tab = 'cleanup'"
         >
           <AppIcon name="trash" :size="13" /> {{ $t("sessions.tab_cleanup") }}
@@ -368,12 +430,14 @@ onMounted(loadSessions);
               class="input"
               :placeholder="$t('sessions.search_placeholder')"
               :data-tip="$t('sessions.search_tip')"
-              @keydown.enter.prevent="doSearch"
+              @keydown.enter.prevent="searchNow"
             />
           </div>
           <button v-if="query" class="btn sm ghost" type="button" @click="clearSearch">
             {{ $t("sessions.search_clear") }}
           </button>
+          <!-- 搜索是全量扫原文，很慢：给个进行中的反馈，别让用户以为点了没反应 -->
+          <span v-if="searching" class="muted ss-searching" role="status">{{ $t("sessions.searching") }}</span>
           <span class="grow" />
 
           <template v-if="!searchInfo.query">
@@ -412,7 +476,13 @@ onMounted(loadSessions);
                 <span class="mono">{{ h.project }}</span>
                 <span class="ss-dot">·</span>
                 <span>{{ fmtDate(h.updated) }}</span>
-                <button class="icon-btn sm" type="button" :data-tip="$t('sessions.open_dir')" @click="reveal(h.path)">
+                <button
+                  class="icon-btn sm"
+                  type="button"
+                  :data-tip="$t('sessions.open_dir')"
+                  :aria-label="$t('sessions.open_dir')"
+                  @click="reveal(h.path)"
+                >
                   <AppIcon name="folder" :size="13" />
                 </button>
               </div>
@@ -487,17 +557,25 @@ onMounted(loadSessions);
                       class="icon-btn sm"
                       type="button"
                       :data-tip="$t('sessions.copy_resume')"
+                      :aria-label="$t('sessions.copy_resume')"
                       @click.stop="copyResume(s)"
                     >
                       <AppIcon name="terminal" :size="13" />
                     </button>
-                    <button class="icon-btn sm" type="button" :data-tip="$t('sessions.open_dir')" @click.stop="reveal(s.path)">
+                    <button
+                      class="icon-btn sm"
+                      type="button"
+                      :data-tip="$t('sessions.open_dir')"
+                      :aria-label="$t('sessions.open_dir')"
+                      @click.stop="reveal(s.path)"
+                    >
                       <AppIcon name="folder" :size="13" />
                     </button>
                     <button
                       class="icon-btn sm ss-danger"
                       type="button"
                       :data-tip="$t('sessions.delete')"
+                      :aria-label="$t('sessions.delete')"
                       @click.stop="removeSessions([s.path])"
                     >
                       <AppIcon name="trash" :size="13" />
@@ -601,10 +679,16 @@ onMounted(loadSessions);
             <span class="ss-size">{{ fmtSize(item.size) }}</span>
             <span class="ss-files">{{ $t("sessions.items_count", { count: item.files }) }}</span>
             <div class="ss-actions">
-              <button class="icon-btn sm" type="button" :data-tip="item.evidence" @click.stop>
+              <button class="icon-btn sm" type="button" :data-tip="item.evidence" :aria-label="item.evidence" @click.stop>
                 <AppIcon name="eye" :size="13" />
               </button>
-              <button class="icon-btn sm" type="button" :data-tip="$t('sessions.open_dir')" @click.stop="reveal(item.path)">
+              <button
+                class="icon-btn sm"
+                type="button"
+                :data-tip="$t('sessions.open_dir')"
+                :aria-label="$t('sessions.open_dir')"
+                @click.stop="reveal(item.path)"
+              >
                 <AppIcon name="folder" :size="13" />
               </button>
             </div>
@@ -633,7 +717,13 @@ onMounted(loadSessions);
             <span class="ss-size muted">{{ info.size ? fmtSize(info.size) : $t("sessions.size_unknown") }}</span>
             <span class="r-desc ss-reason">{{ info.reason }}</span>
             <div class="ss-actions">
-              <button class="icon-btn sm" type="button" @click="reveal(info.path)">
+              <button
+                class="icon-btn sm"
+                type="button"
+                :data-tip="$t('sessions.open_dir')"
+                :aria-label="$t('sessions.open_dir')"
+                @click="reveal(info.path)"
+              >
                 <AppIcon name="folder" :size="13" />
               </button>
             </div>
@@ -703,6 +793,12 @@ onMounted(loadSessions);
 
 .ss-select {
   gap: 6px;
+}
+
+/* 搜索中提示：占位固定，别让工具栏在出现/消失时抖一下 */
+.ss-searching {
+  font-size: 12px;
+  white-space: nowrap;
 }
 
 .ss-select .checkbox {

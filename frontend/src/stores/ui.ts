@@ -28,6 +28,15 @@ const root = document.documentElement;
 export const useUiStore = defineStore("ui", () => {
   /* 主题 / 密度默认值；拟态已废弃，固定使用扁平风格 */
   const theme = ref<string>(localStorage.getItem("xsv2-theme") || "mech-gray");
+  /**
+   * 用户手动选的主题。
+   *
+   * 「跟随系统」会把生效主题换成 night/mech-gray，这里单独记一份用户的选择，
+   * 退出跟随时还原；否则用户选的主题会被系统模式永久覆盖。
+   */
+  const manualTheme = ref<string>(
+    localStorage.getItem("xsv2-theme-manual") || localStorage.getItem("xsv2-theme") || "mech-gray",
+  );
   /** 主题来源：manual = 用户选定；system = 跟随系统深浅色。 */
   const themeMode = ref<"manual" | "system">(
     localStorage.getItem("xsv2-theme-mode") === "system" ? "system" : "manual",
@@ -52,20 +61,24 @@ export const useUiStore = defineStore("ui", () => {
     theme.value = id;
     root.dataset.theme = id;
     if (opts.manual !== false) {
+      manualTheme.value = id;
       localStorage.setItem("xsv2-theme", id);
+      localStorage.setItem("xsv2-theme-manual", id);
       themeMode.value = "manual";
       localStorage.setItem("xsv2-theme-mode", "manual");
     }
   };
 
-  /** 跟随系统：深色用 night，浅色用 mech-gray；其余主题仍是手动选择。 */
+  /** 跟随系统：深色用 night，浅色用 mech-gray；用户手动选的主题另存一份，退出跟随时还原。 */
   const setThemeMode = (mode: "manual" | "system") => {
     themeMode.value = mode;
     localStorage.setItem("xsv2-theme-mode", mode);
-    applyTheme(mode === "system" && systemDark.value ? "night" : theme.value, { manual: false });
     if (mode === "system") {
       applyTheme(systemDark.value ? "night" : "mech-gray", { manual: false });
+      return;
     }
+    // 退出跟随：回到用户手动选的那个主题（没有被系统分支覆盖过）。
+    applyTheme(manualTheme.value || theme.value, { manual: false });
   };
   const applyDensity = (d: Density) => {
     density.value = d;
@@ -114,7 +127,7 @@ export const useUiStore = defineStore("ui", () => {
   if (themeMode.value === "system") {
     applyTheme(systemDark.value ? "night" : "mech-gray", { manual: false });
   } else {
-    applyTheme(theme.value, { manual: false });
+    applyTheme(manualTheme.value, { manual: false });
   }
   // 系统深浅色变化时立刻切；只在跟随模式下生效。
   darkQuery?.addEventListener?.("change", (event: MediaQueryListEvent) => {
@@ -171,6 +184,8 @@ export const useUiStore = defineStore("ui", () => {
 
   return {
     theme,
+    /** 用户手动选的主题（跟随时也保留，设置页保存配置时写这个值）。 */
+    manualTheme,
     themeMode,
     setThemeMode,
     themes,

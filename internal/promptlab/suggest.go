@@ -77,14 +77,23 @@ const (
 
 // Suggest 按当前文本的体检结果，从语料里挑出最相关的至多 limit 条。
 //
-// 做法：先用 reviewCore 拿 findings，把每条 finding 的规则翻成主题，
-// 再用主题的查询词对语料跑 BM25。同一主题下每个文档的正分**相加**聚合
-// （对多个主题都沾边的条目确实更该推），Topic 记「单主题得分最高」的那一个；
-// 没有正分的不返回。按分数降序、同分按 ID 升序，截断到 limit。
+// Searcher 把一份语料的 BM25 索引缓存下来，供多次查询复用。
 //
-// 空文本 / 空语料 / limit <= 0 / 体检干净，都安全返回空切片（不是 nil）。
-func Suggest(text string, docs []SuggestionDoc, limit int) []Suggestion {
-	if limit <= 0 || len(docs) == 0 || isBlank(text) {
+// 「边输入边体检」会反复检索同一份提示词库；索引只与语料有关，
+// 语料没变就不该每次重新分词。
+type Searcher struct {
+	idx  bm25Index
+	docs []SuggestionDoc
+}
+
+// NewSearcher 为一份语料建好索引；之后可以并发地多次 Search（索引只读）。
+func NewSearcher(docs []SuggestionDoc) *Searcher {
+	return &Searcher{idx: newBM25Index(docs), docs: docs}
+}
+
+// Search 与 Suggest 的结果完全一致，只是复用已建好的索引。
+func (s *Searcher) Search(text string, limit int) []Suggestion {
+	if s == nil || limit <= 0 || len(s.docs) == 0 || isBlank(text) {
 		return []Suggestion{}
 	}
 	topics := suggestionTopicsFor(reviewCore(text).Findings)
@@ -92,8 +101,8 @@ func Suggest(text string, docs []SuggestionDoc, limit int) []Suggestion {
 		return []Suggestion{}
 	}
 
-	index := newBM25Index(docs)
-
+	index := s.idx
+	docs := s.docs
 	type acc struct {
 		score float64 // 所有主题的贡献之和
 		best  float64 // 单主题最大贡献
@@ -101,13 +110,13 @@ func Suggest(text string, docs []SuggestionDoc, limit int) []Suggestion {
 	}
 	accs := make([]acc, len(docs))
 	for _, spec := range topics {
-		for i, s := range index.score(termFreq(tokenize(spec.query))) {
-			if s <= 0 {
+		for i, score := range index.score(termFreq(tokenize(spec.query))) {
+			if score <= 0 {
 				continue
 			}
-			accs[i].score += s
-			if s > accs[i].best {
-				accs[i].best = s
+			accs[i].score += score
+			if score > accs[i].best {
+				accs[i].best = score
 				accs[i].topic = spec.key
 			}
 		}
@@ -140,6 +149,18 @@ func Suggest(text string, docs []SuggestionDoc, limit int) []Suggestion {
 		out = out[:limit]
 	}
 	return out
+}
+
+// Suggest 是「一份语料只查一次」的便捷入口。
+//
+// 做法：先用 reviewCore 拿 findings，把每条 finding 的规则翻成主题，
+// 再用主题的查询词对语料跑 BM25。同一主题下每个文档的正分**相加**聚合
+// （对多个主题都沾边的条目确实更该推），Topic 记「单主题得分最高」的那一个；
+// 没有正分的不返回。按分数降序、同分按 ID 升序，截断到 limit。
+//
+// 空文本 / 空语料 / limit <= 0 / 体检干净，都安全返回空切片（不是 nil）。
+func Suggest(text string, docs []SuggestionDoc, limit int) []Suggestion {
+	return NewSearcher(docs).Search(text, limit)
 }
 
 // suggestionTopicsFor 把 findings 翻成去重后的主题列表。

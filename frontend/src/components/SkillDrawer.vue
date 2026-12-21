@@ -11,12 +11,14 @@ import { confirmAction } from "@/lib/confirm";
 import { promptAction } from "@/lib/prompt";
 
 import { useFocusTrap } from "@/composables/useFocusTrap";
+import { useTablistKeys } from "@/composables/useTablistKeys";
 
 import { skillName, sourceLabel, updatedLabel } from "@/lib/skill-view";
 import type { Skill } from "@/lib/types";
 import { loadMarketUpdates, type MarketUpdate } from "@/lib/market-updates";
 import { renderMarkdown } from "@/lib/markdown";
-import { getSkillVersionContent, openExternalURL, type SkillVersion } from "@/services/vault";
+import { openExternalWithToast } from "@/lib/external-link";
+import { getSkillVersionContent, type SkillVersion } from "@/services/vault";
 import { TAG_PALETTE } from "@/lib/tags";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
@@ -25,6 +27,7 @@ import AgentGlyph from "@/components/AgentGlyph.vue";
 
 const ui = useUiStore();
 const vault = useVault();
+const { onTablistKeydown } = useTablistKeys();
 const router = useRouter();
 const skill = computed<Skill | null>(() => ui.drawerSkill);
 
@@ -254,8 +257,13 @@ const requestClose = () => {
 
 const openSource = async () => {
   if (!sourceURL.value) return;
-  const ok = await openExternalURL(sourceURL.value);
-  if (!ok) ui.toast(t("drawer.unable_to_open_the_source_address_please_check_the_system_browse"), "warn");
+  // SKILL.md 里的 source 可能写成 http://：那会被协议校验拦下，
+  // 此时提示要说清是「只允许 https」并给出地址，而不是让用户去查浏览器。
+  await openExternalWithToast(
+    sourceURL.value,
+    (text, tone) => ui.toast(text, tone ?? "warn"),
+    t("drawer.unable_to_open_the_source_address_please_check_the_system_browse"),
+  );
 };
 
 const checkSkillUpdate = async () => {
@@ -534,20 +542,20 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
         </div>
       </div>
 
-      <div class="tabs ins-tabs" role="tablist" :aria-label="$t('drawer.skill_details_partition')">
-        <button class="tab" :class="{ active: tab === 'overview' }" type="button" role="tab" :aria-selected="tab === 'overview'" @click="tab = 'overview'">
+      <div class="tabs ins-tabs" role="tablist" :aria-label="$t('drawer.skill_details_partition')" @keydown="onTablistKeydown">
+        <button class="tab" :class="{ active: tab === 'overview' }" type="button" role="tab" :aria-selected="tab === 'overview'" :tabindex="tab === 'overview' ? 0 : -1" @click="tab = 'overview'">
           <AppIcon name="overview" :size="11" /> {{ $t("drawer.overview") }}
         </button>
-        <button v-if="!agentContext" class="tab" :class="{ active: tab === 'distribution' }" type="button" role="tab" :aria-selected="tab === 'distribution'" @click="tab = 'distribution'">
+        <button v-if="!agentContext" class="tab" :class="{ active: tab === 'distribution' }" type="button" role="tab" :aria-selected="tab === 'distribution'" :tabindex="tab === 'distribution' ? 0 : -1" @click="tab = 'distribution'">
           <AppIcon name="distribute" :size="11" /> {{ $t("drawer.distribution_status") }}
         </button>
-        <button v-if="!agentContext" class="tab" :class="{ active: tab === 'md' }" type="button" role="tab" :aria-selected="tab === 'md'" @click="tab = 'md'">
+        <button v-if="!agentContext" class="tab" :class="{ active: tab === 'md' }" type="button" role="tab" :aria-selected="tab === 'md'" :tabindex="tab === 'md' ? 0 : -1" @click="tab = 'md'">
           <AppIcon name="file" :size="11" /> SKILL.md
         </button>
-        <button v-if="!agentContext" class="tab" :class="{ active: tab === 'versions' }" type="button" role="tab" :aria-selected="tab === 'versions'" @click="tab = 'versions'">
+        <button v-if="!agentContext" class="tab" :class="{ active: tab === 'versions' }" type="button" role="tab" :aria-selected="tab === 'versions'" :tabindex="tab === 'versions' ? 0 : -1" @click="tab = 'versions'">
           <AppIcon name="clock" :size="11" /> {{ $t("drawer.version") }}
         </button>
-        <button v-if="showVaultMeta" class="tab note-tab" :class="{ active: tab === 'notes' }" type="button" role="tab" :aria-selected="tab === 'notes'" @click="tab = 'notes'">
+        <button v-if="showVaultMeta" class="tab note-tab" :class="{ active: tab === 'notes' }" type="button" role="tab" :aria-selected="tab === 'notes'" :tabindex="tab === 'notes' ? 0 : -1" @click="tab = 'notes'">
           <AppIcon name="note" :size="11" /> {{ $t("drawer.note") }}
           <span v-if="hasNote" class="tab-dot" :data-tip="$t('drawer.there_are_remarks')" :aria-label="$t('drawer.there_are_remarks')"></span>
         </button>

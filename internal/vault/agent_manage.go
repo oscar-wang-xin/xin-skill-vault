@@ -121,70 +121,154 @@ func (s *Service) DeleteAgentSkill(req ipc.AgentSkillDeleteRequest) (ipc.AgentSk
 		if _, altErr := os.Lstat(alt); altErr == nil {
 			target = alt
 		} else {
-			// 目录已经不在了：把残留的分发关系一起清掉，避免界面一直显示「已分发」却无法操作。
+			// 目录已经不在了：把残留的分发关系一起清掉，避免界面一直显示「已分发」却无法操作；
+			// 别的 Agent 里指向它的链接也成了死链，顺带级联（此前这里直接 return，级联永远轮不到）。
+			if plan, planErrs, perr := s.planCascadeAgentLinks(req.AgentID, target, slug); perr == nil {
+				removedLinks, linkErrs := s.runCascadeAgentLinks(plan, planErrs, slug)
+				result.CascadedLinks = removedLinks
+				result.Errors = append(result.Errors, linkErrs...)
+			}
 			_ = s.deleteAgentSkillRelation(req.AgentID, slug)
 			return result, ipc.NewError(ipc.CodeNotFound,
 				fmt.Sprintf("该技能在 Agent 目录中已不存在，已清理分发记录：%s", slug))
 		}
 	}
-	// 真实目录被删掉后，其他 Agent 里指向它的快捷方式会变成死链；先清掉它们。
-	removedLinks := s.cascadeAgentLinks(req.AgentID, target, slug)
+	// 真实目录被删掉后，其他 Agent 里指向它的快捷方式会变成死链；先算出
+	// 该清理哪些链接（此刻目标还在，Lstat/Readlink 的判定都可靠），但真正的
+	// 删除要等目标目录删成功之后再做——否则目标删失败时，其他 Agent 里仍然
+	// 有效的链接与分发记录已经被删掉且无法回滚。
+	plan, planErrs, err := s.planCascadeAgentLinks(req.AgentID, target, slug)
+	if err != nil {
+		return result, err
+	}
 	if err := removeAgentSkillPath(target); err != nil {
 		return result, ipc.Wrap(ipc.CodeIO, "删除 Agent 技能失败", err)
 	}
 	if err := s.deleteAgentSkillRelation(req.AgentID, slug); err != nil {
+		// 目标目录已经删掉了：链接级联该做还得做（错误照常返回，但别让别的 Agent 留死链）。
+		removedLinks, linkErrs := s.runCascadeAgentLinks(plan, planErrs, slug)
+		result.CascadedLinks = removedLinks
+		result.Errors = append(result.Errors, linkErrs...)
 		return result, err
 	}
+	removedLinks, linkErrs := s.runCascadeAgentLinks(plan, planErrs, slug)
+	result.Errors = append(result.Errors, linkErrs...)
 	s.audit("agent.skill_delete", "sk_"+slug, req.AgentID,
-		fmt.Sprintf("deleted=%s cascaded=%d", slug, len(removedLinks)))
+		fmt.Sprintf("deleted=%s cascaded=%d failed=%d", slug, len(removedLinks), len(linkErrs)))
 	result.CascadedLinks = removedLinks
 	return result, nil
 }
 
-// cascadeAgentLinks 删除指向 target 的 Agent 快捷方式（不含 sourceAgentID 自己），
-// 返回被清理的路径。只在删除真实目录时调用；链接本身没有下游，不需要级联。
-func (s *Service) cascadeAgentLinks(sourceAgentID, target, slug string) []string {
+// cascadeLink 是一条待清理的级联链接：谁的分发记录、链接在磁盘上的位置、
+// 以及它所属 Agent 的根目录（删除前要再校验一次路径归属）。
+type cascadeLink struct {
+	agentID   string
+	link      string
+	agentRoot string
+}
+
+// planCascadeAgentLinks 找出其他 Agent 中指向 target 的快捷方式（不含 sourceAgentID 自己）。
+//
+// 只处理 mode=link 且真的指向 target 的条目：copy 模式是用户自己的真实副本，
+// 删掉不可恢复，绝不能因为同名就被连带删除。判定前一律过 validateRemovalTarget，
+// 与 RemoveDistribution 走同一套路径校验。只在删除真实目录时调用；链接本身没有下游。
+//
+// 这里只判定、不改动任何东西：Target 此时还在，isLinkPath / fsx.IsLinkTo 的
+// 判定都建立在真实存在的目录上；链接成为死链之后这两个判定不一定还成立，
+// 所以真正的删除交给 runCascadeAgentLinks，在目标目录删成功之后执行。
+//
+// 返回值：计划删除的链接、判定阶段就跳过的条目明细、以及读取分发关系本身的失败
+// （关系读不到时级联没有执行，调用方必须知道，不能当成「没有下游」）。
+func (s *Service) planCascadeAgentLinks(sourceAgentID, target, slug string) ([]cascadeLink, []ipc.ScanError, error) {
 	if isLinkPath(target) {
-		return nil
+		return nil, nil, nil
 	}
-	rows, err := s.conn.Query(
-		"SELECT agent_id, target_path FROM skill_agents WHERE skill_id IN (SELECT id FROM skills WHERE slug = ?)",
-		slug,
-	)
+	rows, err := s.conn.Query(`
+SELECT sa.agent_id, sa.target_path, sa.mode, COALESCE(a.path, '')
+FROM skill_agents sa
+LEFT JOIN agents a ON a.id = sa.agent_id
+WHERE sa.skill_id IN (SELECT id FROM skills WHERE slug = ?)`, slug)
 	if err != nil {
-		return nil
+		return nil, nil, ipc.Wrap(ipc.CodeDB, "读取 Agent 分发关系失败", err)
 	}
-	type rel struct{ agentID, path string }
+	type rel struct{ agentID, path, mode, agentPath string }
 	var rels []rel
 	for rows.Next() {
 		var item rel
-		if err := rows.Scan(&item.agentID, &item.path); err != nil {
-			continue
+		if err := rows.Scan(&item.agentID, &item.path, &item.mode, &item.agentPath); err != nil {
+			rows.Close()
+			return nil, nil, ipc.Wrap(ipc.CodeDB, "解析 Agent 分发关系失败", err)
 		}
 		rels = append(rels, item)
 	}
-	_ = rows.Close()
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, nil, ipc.Wrap(ipc.CodeDB, "遍历 Agent 分发关系失败", err)
+	}
+	rows.Close()
 
-	var removed []string
+	var plan []cascadeLink
+	var failures []ipc.ScanError
 	for _, item := range rels {
 		if item.agentID == sourceAgentID || item.path == "" {
 			continue
 		}
-		if _, err := os.Lstat(item.path); err != nil {
+		// 只有链接才跟着真实目录一起走；copy 是别的 Agent 自己的副本，不能连带删。
+		if item.mode != "link" {
 			continue
 		}
-		if err := removeAgentSkillPath(item.path); err != nil {
+		link := filepath.Clean(item.path)
+		if _, err := os.Lstat(link); err != nil {
+			// 链接已经不在了：只是残留的关系记录，不是失败。
 			continue
 		}
-		removed = append(removed, item.path)
+		if !isLinkPath(link) || !fsx.IsLinkTo(link, target) {
+			failures = append(failures, ipc.ScanError{
+				Path: link, Message: "目标不是指向被删除目录的链接，已跳过",
+			})
+			continue
+		}
+		agentRoot := filepath.Clean(item.agentPath)
+		if agentRoot == "" || agentRoot == "." {
+			failures = append(failures, ipc.ScanError{Path: link, Message: "Agent 根目录不在记录里，已跳过"})
+			continue
+		}
+		if err := validateRemovalTarget(agentRoot, s.paths.Skills, s.paths.AppDir, link, slug); err != nil {
+			failures = append(failures, ipc.ScanError{Path: link, Message: err.Error()})
+			continue
+		}
+		plan = append(plan, cascadeLink{agentID: item.agentID, link: link, agentRoot: agentRoot})
+	}
+	return plan, failures, nil
+}
+
+// runCascadeAgentLinks 执行 planCascadeAgentLinks 的判定：摘掉链接并删掉对应的分发记录。
+// 必须在目标目录已经删除之后调用——目标删失败时链接与记录都要原样留着。
+//
+// 此时链接已经指向一个不存在的目录（死链），所以这里不再重新判定「它是不是
+// 指向目标的链接」，而是直接用计划里已经校验过的路径；路径可能在两次调用之间
+// 被外部改动，因此删除前再过一次 validateRemovalTarget。
+func (s *Service) runCascadeAgentLinks(plan []cascadeLink, failures []ipc.ScanError, slug string) ([]string, []ipc.ScanError) {
+	removed := make([]string, 0, len(plan))
+	for _, item := range plan {
+		if err := validateRemovalTarget(item.agentRoot, s.paths.Skills, s.paths.AppDir, item.link, slug); err != nil {
+			failures = append(failures, ipc.ScanError{Path: item.link, Message: err.Error()})
+			continue
+		}
+		if err := os.Remove(item.link); err != nil && !os.IsNotExist(err) {
+			failures = append(failures, ipc.ScanError{Path: item.link, Message: err.Error()})
+			continue
+		}
+		removed = append(removed, item.link)
 		if _, err := s.conn.Exec(
 			"DELETE FROM skill_agents WHERE agent_id = ? AND skill_id IN (SELECT id FROM skills WHERE slug = ?)",
 			item.agentID, slug,
 		); err != nil {
+			failures = append(failures, ipc.ScanError{Path: item.link, Message: "清理分发记录失败：" + err.Error()})
 			continue
 		}
 	}
-	return removed
+	return removed, failures
 }
 
 // LinkAgentSkill 删除 Agent 本地副本，改为指向技能库同名 Skill 的链接。

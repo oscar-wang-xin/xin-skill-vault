@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -62,6 +63,11 @@ func (s *Service) DownloadUpdate(req ipc.DownloadUpdateRequest) (ipc.DownloadedU
 	expected := normalizeSHA256(req.SHA256)
 	if strings.TrimSpace(req.SHA256) != "" && expected == "" {
 		return result, ipc.NewError(ipc.CodeInvalidArg, "更新包 SHA-256 格式不正确")
+	}
+	// 没有校验值就根本不下载：下载完再「跳过校验」等于整条更新链零校验，
+	// 只要发布的元数据缺了 SHA256SUMS 资产，任何被替换的二进制都会被执行。
+	if expected == "" && checksumURL == "" {
+		return result, ipc.NewError(ipc.CodeInvalidArg, "缺少更新包校验值，已拒绝下载")
 	}
 	dir := filepath.Join(s.paths.AppDir, "updates")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -132,7 +138,11 @@ func (s *Service) DownloadUpdate(req ipc.DownloadUpdateRequest) (ipc.DownloadedU
 			return result, ipc.Wrap(ipc.CodeDownload, "读取更新校验文件失败", err)
 		}
 	}
-	if expected != "" && !strings.EqualFold(expected, actual) {
+	if expected == "" {
+		// 两个来源都没给出校验值：宁可失败，也不落盘一个没校验过的安装包。
+		return result, ipc.NewError(ipc.CodeDownload, "缺少更新包校验值，已拒绝保存")
+	}
+	if !strings.EqualFold(expected, actual) {
 		return result, ipc.NewError(ipc.CodeDownload, "更新包校验失败：SHA-256 不匹配")
 	}
 	dest := filepath.Join(dir, name)
@@ -140,9 +150,57 @@ func (s *Service) DownloadUpdate(req ipc.DownloadUpdateRequest) (ipc.DownloadedU
 	if err := os.Rename(partName, dest); err != nil {
 		return result, ipc.Wrap(ipc.CodeIO, "保存更新包失败", err)
 	}
+	// 校验记录跟安装包一起落盘：RunUpdate 执行前要按它复核一遍，
+	// 防止「下载完到运行前」这段窗口里文件被替换。
+	if err := writeUpdateSidecar(dest, updateSidecar{Name: name, SHA256: actual}); err != nil {
+		_ = os.Remove(dest)
+		return result, ipc.Wrap(ipc.CodeIO, "写入更新包校验记录失败", err)
+	}
 	result = ipc.DownloadedUpdate{Path: dest, Name: name, Size: size}
 	emitUpdateProgress("ready", size, size)
 	return result, nil
+}
+
+// updateSidecar 是下载时记下的校验记录，跟安装包放同一个目录。
+type updateSidecar struct {
+	Name   string `json:"name"`
+	SHA256 string `json:"sha256"`
+}
+
+func updateSidecarPath(packagePath string) string { return packagePath + ".sha256" }
+
+func writeUpdateSidecar(packagePath string, record updateSidecar) error {
+	return writeJSONCache(updateSidecarPath(packagePath), record)
+}
+
+// readUpdateSidecar 读校验记录；文件不存在或内容不合法都算失败。
+func readUpdateSidecar(packagePath string) (updateSidecar, error) {
+	var record updateSidecar
+	raw, err := os.ReadFile(updateSidecarPath(packagePath))
+	if err != nil {
+		return record, err
+	}
+	if err := json.Unmarshal(raw, &record); err != nil {
+		return record, err
+	}
+	if record.Name == "" || normalizeSHA256(record.SHA256) == "" {
+		return record, fmt.Errorf("校验记录不完整")
+	}
+	return record, nil
+}
+
+// hashFileSHA256 计算整个文件的 SHA-256，用于运行安装包前的复核。
+func hashFileSHA256(path string) (string, error) {
+	file, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer file.Close()
+	digest := sha256.New()
+	if _, err := io.Copy(digest, file); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(digest.Sum(nil)), nil
 }
 
 // RunUpdate 运行已下载的安装包；只接受应用更新目录内的 exe/msi。
@@ -160,6 +218,22 @@ func (s *Service) RunUpdate(path string) error {
 	}
 	if _, err := os.Stat(raw); err != nil {
 		return ipc.Wrap(ipc.CodeIO, "更新包不存在", err)
+	}
+	// 复核下载时记下的哈希：路径合法只保证「在更新目录里」，
+	// 不保证这个文件还是当初校验过的那个。
+	record, err := readUpdateSidecar(raw)
+	if err != nil {
+		return ipc.Wrap(ipc.CodePermission, "更新包缺少校验记录，请重新下载", err)
+	}
+	if record.Name != filepath.Base(raw) {
+		return ipc.NewError(ipc.CodePermission, "更新包校验记录与文件名不匹配，已拒绝运行")
+	}
+	sum, err := hashFileSHA256(raw)
+	if err != nil {
+		return ipc.Wrap(ipc.CodeIO, "读取更新包失败", err)
+	}
+	if !strings.EqualFold(sum, record.SHA256) {
+		return ipc.NewError(ipc.CodePermission, "更新包已被改动，校验失败，已拒绝运行")
 	}
 	if runtime.GOOS != "windows" {
 		return ipc.NewError(ipc.CodeUnsupported, "当前平台不支持运行安装包")
@@ -223,14 +297,15 @@ func writeUpdateScript(packagePath string) (string, error) {
 	if err != nil {
 		return "", ipc.Wrap(ipc.CodeIO, "无法定位当前程序", err)
 	}
-	lower := strings.ToLower(packagePath)
-	var install string
-	if strings.HasSuffix(lower, ".msi") {
-		install = fmt.Sprintf(`start "" /wait msiexec /i "%s" /qn`, packagePath)
-	} else {
-		install = fmt.Sprintf(`start "" /wait "%s" /S`, packagePath)
+	install, err := updateInstallCommand(packagePath)
+	if err != nil {
+		return "", err
 	}
-	script := fmt.Sprintf("@echo off\r\ntimeout /t 2 /nobreak >nul\r\n%s\r\nstart \"\" \"%s\"\r\ndel \"%%~f0\"\r\n", install, current)
+	restart, err := batchSafePath(current)
+	if err != nil {
+		return "", err
+	}
+	script := buildUpdateScript(install, restart, os.Getpid(), updateWaitSeconds)
 	file, err := os.CreateTemp(filepath.Dir(packagePath), ".apply-update-*.cmd")
 	if err != nil {
 		return "", ipc.Wrap(ipc.CodeIO, "创建更新脚本失败", err)
@@ -248,6 +323,64 @@ func writeUpdateScript(packagePath string) (string, error) {
 	return name, nil
 }
 
+// updateWaitSeconds 是脚本等旧进程退出的上限：超时后照样继续安装，
+// 不能让用户永远卡在等待里。
+const updateWaitSeconds = 60
+
+// updateInstallCommand 拼出静默安装命令；路径先过 batchSafePath。
+func updateInstallCommand(packagePath string) (string, error) {
+	safe, err := batchSafePath(packagePath)
+	if err != nil {
+		return "", err
+	}
+	lower := strings.ToLower(packagePath)
+	if strings.HasSuffix(lower, ".msi") {
+		return fmt.Sprintf(`start "" /wait msiexec /i "%s" /qn`, safe), nil
+	}
+	return fmt.Sprintf(`start "" /wait "%s" /S`, safe), nil
+}
+
+// batchSafePath 把路径处理成能安全写进 .cmd 脚本的形式。
+//
+// `%` 在批处理里是变量前缀，写成 `%%` 才是字面量；`!`（延迟展开）、双引号与
+// 换行没有可靠的字面写法，直接拒绝——宁可报错，也不要生成一个会装错东西的脚本。
+func batchSafePath(path string) (string, error) {
+	if path == "" {
+		return "", ipc.NewError(ipc.CodeInvalidArg, "更新路径为空")
+	}
+	if strings.ContainsAny(path, "!\r\n\"") {
+		return "", ipc.NewError(ipc.CodeInvalidArg, "路径含有无法写进更新脚本的字符")
+	}
+	return strings.ReplaceAll(path, "%", "%%"), nil
+}
+
+// buildUpdateScript 拼出「等旧进程退出 → 静默安装 → 重启应用 → 自删」的批处理。
+//
+// 等的是当前进程的 PID，而不是固定睡几秒：旧进程还占着数据库与文件锁时
+// 就开始覆盖安装会把更新装坏；旧进程退得快时固定睡眠又让用户白等。
+func buildUpdateScript(install, restart string, pid, waitSeconds int) string {
+	var b strings.Builder
+	b.WriteString("@echo off\r\n")
+	b.WriteString("setlocal enabledelayedexpansion\r\n")
+	fmt.Fprintf(&b, "set \"oldpid=%d\"\r\n", pid)
+	b.WriteString("set /a spins=0\r\n")
+	b.WriteString(":waitold\r\n")
+	// tasklist 的 CSV 输出里 PID 是独立的引号字段，用 ,PID, 精确匹配，
+	// 否则 PID 123 会命中 12345 这种前缀相同的进程。
+	b.WriteString("tasklist /FI \"PID eq !oldpid!\" /NH /FO CSV 2>nul | " +
+		"findstr /R /C:\",!oldpid!,\" >nul\r\n")
+	b.WriteString("if errorlevel 1 goto apply\r\n")
+	fmt.Fprintf(&b, "if !spins! GEQ %d goto apply\r\n", waitSeconds)
+	b.WriteString("set /a spins+=1\r\n")
+	b.WriteString("timeout /t 1 /nobreak >nul\r\n")
+	b.WriteString("goto waitold\r\n")
+	b.WriteString(":apply\r\n")
+	b.WriteString(install + "\r\n")
+	fmt.Fprintf(&b, "start \"\" \"%s\"\r\n", restart)
+	b.WriteString("del \"%~f0\"\r\n")
+	return b.String()
+}
+
 func normalizeSHA256(raw string) string {
 	value := strings.ToLower(strings.TrimSpace(raw))
 	if len(value) != 64 {
@@ -263,7 +396,20 @@ func fetchUpdateChecksum(ctx context.Context, checksumURL, assetName string) (st
 	if !isUpdateURL(checksumURL) {
 		return "", fmt.Errorf("unsupported checksum URL")
 	}
-	client := &http.Client{Timeout: 15 * time.Second}
+	client := &http.Client{
+		Timeout: 15 * time.Second,
+		// 校验文件也会被重定向，逐跳校验与下载安装包同一套规则：
+		// 否则可以把它引到明文地址上，再喂一个「看起来对」的哈希。
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return fmt.Errorf("重定向次数过多")
+			}
+			if !isUpdateURL(req.URL.String()) {
+				return fmt.Errorf("重定向到了不安全的校验文件地址")
+			}
+			return nil
+		},
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, checksumURL, nil)
 	if err != nil {
 		return "", err

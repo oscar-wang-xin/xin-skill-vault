@@ -168,3 +168,117 @@ func TestVersionOf(t *testing.T) {
 		t.Fatalf("versionOf2 = %q", got)
 	}
 }
+
+// 后端必须自己重算保留策略：Item.Keep 只是给界面置灰用的，
+// 直接提交「最新版本」那条路径时删除要被拒。
+func TestDeleteRefusesKeptNewestVersion(t *testing.T) {
+	root := t.TempDir()
+	writeVersionDir(t, root, "0.1.0-x", 10)
+	writeVersionDir(t, root, "0.2.0-x", 20)
+	rules := []Rule{versionedRule(root, 1)} // 只保留最新的 0.2.0-x
+
+	newest := filepath.Join(root, "0.2.0-x")
+	oldest := filepath.Join(root, "0.1.0-x")
+
+	if _, err := Delete(rules, []string{newest}); err == nil {
+		t.Fatal("expected Delete to refuse the version covered by the keep policy")
+	}
+	if _, err := os.Stat(newest); err != nil {
+		t.Fatalf("the kept version must be untouched: %v", err)
+	}
+
+	// 同一批里「可删 + 不可删」也要整体拒绝，不能删了一半才报错。
+	if _, err := Delete(rules, []string{oldest, newest}); err == nil {
+		t.Fatal("expected Delete to refuse the whole batch")
+	}
+	if _, err := os.Stat(oldest); err != nil {
+		t.Fatalf("a refused batch must not delete anything: %v", err)
+	}
+}
+
+// 版本型规则里，不属于任何版本的路径也要拒。
+func TestDeleteRefusesPathInsideVersionDir(t *testing.T) {
+	root := t.TempDir()
+	writeVersionDir(t, root, "0.1.0-x", 10)
+	writeVersionDir(t, root, "0.2.0-x", 20)
+	rules := []Rule{versionedRule(root, 1)}
+
+	nested := filepath.Join(root, "0.1.0-x", "payload.bin")
+	if _, err := Delete(rules, []string{nested}); err == nil {
+		t.Fatal("expected a file inside a version dir to be refused")
+	}
+}
+
+// inspectTarget 的结果要与 Scan 一致：谁被保留、谁被挡住。
+func TestInspectTargetMatchesScan(t *testing.T) {
+	root := t.TempDir()
+	writeVersionDir(t, root, "0.1.0-x", 10)
+	writeVersionDir(t, root, "0.2.0-x", 20)
+	rule := versionedRule(root, 1)
+
+	rep, err := Scan([]Rule{rule})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scans := map[string][]Item{}
+	for _, item := range rep.Items {
+		got, err := inspectTarget(rule, item.Path, scans)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Keep != item.Keep {
+			t.Fatalf("%s: inspect Keep = %v, scan Keep = %v", item.Path, got.Keep, item.Keep)
+		}
+		if got.Blocked != item.Blocked {
+			t.Fatalf("%s: inspect Blocked = %q, scan Blocked = %q", item.Path, got.Blocked, item.Blocked)
+		}
+	}
+	// 一批里多个版本只扫一次：缓存按规则 ID 存一条。
+	if len(scans) != 1 {
+		t.Fatalf("expected one cached scan, got %d", len(scans))
+	}
+	if got := len(scans[rule.ID]); got != len(rep.Items) {
+		t.Fatalf("cached scan has %d items, scan returned %d", got, len(rep.Items))
+	}
+}
+
+// 目标在扫描之后消失（用户手动删了/改名了）：跳过它，而不是让整批失败。
+func TestDeleteSkipsVanishedTarget(t *testing.T) {
+	root := t.TempDir()
+	writeVersionDir(t, root, "0.1.0-x", 10)
+	writeVersionDir(t, root, "0.2.0-x", 20)
+	rules := []Rule{versionedRule(root, 1)} // 只保留最新的 0.2.0-x
+
+	oldest := filepath.Join(root, "0.1.0-x")
+	vanished := filepath.Join(root, "0.0.9-x") // 从来没存在过，等价于「刚被删掉」
+
+	res, err := Delete(rules, []string{vanished, oldest})
+	if err != nil {
+		t.Fatalf("a vanished target must not fail the batch: %v", err)
+	}
+	if len(res.Failed) != 0 {
+		t.Fatalf("unexpected failures: %v", res.Failed)
+	}
+	if _, err := os.Stat(oldest); !os.IsNotExist(err) {
+		t.Fatalf("the remaining target must be gone: %v", err)
+	}
+}
+
+// 缓存不能削弱保留策略：同一批里先扫出的 Keep 依然生效。
+func TestDeleteCachesScanPerRule(t *testing.T) {
+	root := t.TempDir()
+	writeVersionDir(t, root, "0.1.0-x", 10)
+	writeVersionDir(t, root, "0.2.0-x", 20)
+	writeVersionDir(t, root, "0.3.0-x", 30)
+	rules := []Rule{versionedRule(root, 2)} // 保留 0.3.0-x 与 0.2.0-x
+
+	if _, err := Delete(rules, []string{
+		filepath.Join(root, "0.1.0-x"),
+		filepath.Join(root, "0.3.0-x"),
+	}); err == nil {
+		t.Fatal("expected the kept version to refuse the batch")
+	}
+	if _, err := os.Stat(filepath.Join(root, "0.1.0-x")); err != nil {
+		t.Fatalf("a refused batch must not delete anything: %v", err)
+	}
+}
