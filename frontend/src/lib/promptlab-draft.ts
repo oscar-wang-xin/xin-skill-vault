@@ -10,7 +10,7 @@
 export interface PromptLabDraft {
   text: string;
   origin: string;
-  loaded: { id: string; title: string; category: string; tags: string[] } | null;
+  loaded: { id: string; title: string; category: string; tags: string[]; tag: string } | null;
   loadedBody: string;
   saveForm: { title: string; category: string; tags: string; note: string };
   mode: "origin" | "result" | "diff";
@@ -37,6 +37,7 @@ export function loadPromptLabDraft(): PromptLabDraft | null {
               title: typeof loaded.title === "string" ? loaded.title : "",
               category: typeof loaded.category === "string" ? loaded.category : "",
               tags: Array.isArray(loaded.tags) ? loaded.tags.filter((tag) => typeof tag === "string") : [],
+              tag: typeof loaded.tag === "string" ? loaded.tag : "",
             }
           : null,
       loadedBody: typeof data.loadedBody === "string" ? data.loadedBody : "",

@@ -79,7 +79,7 @@ useFocusTrap(saveOpen, savePanel);
 const undoStack = ref<string[]>([]);
 const textarea = ref<HTMLTextAreaElement | null>(null);
 
-const loaded = ref<{ id: string; title: string; category: string; tags: string[] } | null>(null);
+const loaded = ref<{ id: string; title: string; category: string; tags: string[]; tag: string } | null>(null);
 /** 载入时那个版本的正文：用来判断「另存为新版本」会不会生成同内容版本。 */
 const loadedBody = ref("");
 const library = ref<PromptDTO[]>([]);
@@ -487,6 +487,7 @@ function usePrompt(prompt: PromptDTO): void {
     title: prompt.title,
     category: prompt.category,
     tags: [...(prompt.tags ?? [])],
+    tag: prompt.versions?.[0]?.tag ?? "",
   };
   loadedBody.value = prompt.body;
   saveForm.value = {
@@ -559,6 +560,7 @@ async function doSave(): Promise<void> {
         title: saved.title,
         category: saved.category,
         tags: [...(saved.tags ?? [])],
+        tag: saved.versions?.[0]?.tag ?? "",
       };
       loadedBody.value = body;
       // 版本说明只对这一次保存有效；留着会让下次「保存」误以为有改动。
@@ -589,6 +591,7 @@ async function doSave(): Promise<void> {
       title: created.title,
       category: created.category,
       tags: [...(created.tags ?? [])],
+      tag: created.versions?.[0]?.tag ?? "",
     };
     loadedBody.value = body;
     // 后端会规范化标题 / 分类 / 标签；表单跟着它走，下次打开不会显示旧输入。
@@ -601,6 +604,57 @@ async function doSave(): Promise<void> {
     saveOpen.value = false;
     void loadLibrary();
     ui.toast(t("promptlab.saved_prompt", { title: created.title }));
+  } finally {
+    saving.value = false;
+  }
+}
+
+/**
+ * 直接覆盖保存：把当前正文写回这条提示词正在显示的那个版本。
+ * 不弹表单、不新增版本（后端 UpdatePrompt 不带 tag 时覆盖「展示版本」：置顶优先，否则最新）。
+ */
+async function saveCurrent(): Promise<void> {
+  if (saving.value) return;
+  const previous = loaded.value;
+  if (!previous?.id) return;
+  if (isEmpty.value) {
+    ui.toast(t("promptlab.save_needs_body"), "warn");
+    return;
+  }
+  const body = text.value;
+  if (body === loadedBody.value) {
+    ui.toast(t("promptlab.save_current_unchanged"), "warn");
+    return;
+  }
+  saving.value = true;
+  try {
+    const saved = await updatePrompt({
+      id: previous.id,
+      title: previous.title,
+      category: previous.category,
+      body,
+      tags: previous.tags,
+      note: "",
+      // 覆盖「当时载入的那一版」：从提示词库某个版本交接来的就带它的 tag；
+      // 不带会让后端覆盖展示版本，用户若编辑的是旧版本就会盖错。
+      tag: previous.tag || undefined,
+      newVersion: false,
+    });
+    if (!saved) {
+      ui.toast(t("promptlab.save_failed", { reason: serviceErrorText(t("promptlab.save_failed_unknown")) }), "danger");
+      return;
+    }
+    loaded.value = {
+      id: saved.id,
+      title: saved.title,
+      category: saved.category,
+      tags: [...(saved.tags ?? [])],
+      tag: saved.versions?.[0]?.tag ?? previous.tag,
+    };
+    loadedBody.value = body;
+    saveForm.value.note = "";
+    void loadLibrary(); // 「从提示词库载入」菜单里的那份列表跟着更新
+    ui.toast(t("promptlab.saved_current"), "ok");
   } finally {
     saving.value = false;
   }
@@ -676,6 +730,7 @@ onMounted(async () => {
         title: handoff.title,
         category: handoff.category,
         tags: handoff.tags,
+        tag: handoff.tag ?? "",
       };
       loadedBody.value = handoff.body;
       saveForm.value = {
@@ -1013,9 +1068,20 @@ onBeforeUnmount(() => {
       <button class="btn" type="button" :disabled="isEmpty" @click="copyCurrent">
         <AppIcon name="copy" :size="14" /> {{ $t("promptlab.copy") }}
       </button>
-      <button class="btn primary" type="button" :disabled="isEmpty" @click="openSaveDialog">
+      <template v-if="canSaveAsVersion">
+        <button class="btn save-new-version" type="button" :disabled="isEmpty || saving" @click="openSaveDialog">
+          <AppIcon name="check" :size="14" />
+          {{ $t("promptlab.save_new_version") }}
+        </button>
+        <!-- 直接覆盖当前版本（不新增版本、不弹表单）——主按钮 -->
+        <button class="btn primary" type="button" :disabled="isEmpty || saving" @click="saveCurrent">
+          <AppIcon name="check" :size="14" />
+          {{ $t("promptlab.save") }}
+        </button>
+      </template>
+      <button v-else class="btn primary" type="button" :disabled="isEmpty || saving" @click="openSaveDialog">
         <AppIcon name="check" :size="14" />
-        {{ canSaveAsVersion ? $t("promptlab.save_new_version") : $t("promptlab.save_as_prompt") }}
+        {{ $t("promptlab.save_as_prompt") }}
       </button>
       <div class="grow"></div>
     </div>

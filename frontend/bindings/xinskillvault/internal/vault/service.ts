@@ -1047,7 +1047,7 @@ export function ToggleHelperVisibility(): $CancellablePromise<void> {
 }
 
 /**
- * ToggleWordHandle 主程序托盘「划词助手」：切换划词把手开关，返回切换后的状态。
+ * ToggleWordHandle 主程序托盘「划词助手」：切换划词助手开关，返回切换后的状态。
  */
 export function ToggleWordHandle(): $CancellablePromise<boolean> {
     return $Call.ByID(2795981485);

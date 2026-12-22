@@ -430,7 +430,7 @@ export const settingsMessages = {
   },
   "settings.helper_collect_last": { zh: "上次使用过的", en: "Last used" },
   "settings.helper_collect_fixed": { zh: "固定分类", en: "Fixed category" },
-  "settings.helper_word_handle": { zh: "划词把手", en: "Selection handle" },
+  "settings.helper_word_handle": { zh: "划词助手", en: "Selection helper" },
   "settings.helper_word_handle_desc": {
     zh: "选中文字后旁边冒一个小火箭，点它收进提示词库",
     en: "Show a small rocket beside selected text; click it to collect",

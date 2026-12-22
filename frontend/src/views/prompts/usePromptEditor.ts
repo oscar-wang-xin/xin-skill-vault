@@ -410,6 +410,8 @@ export function usePromptEditor(data: PromptData) {
     }
     handOffToPromptLab({
       promptId: editId.value || "",
+      // 右栏选中的是哪一版就带上哪一版的 tag：PromptLab 的「保存」按它覆盖，不会盖到别的版本。
+      tag: currentVersions.value[versionIdx.value]?.tag || "",
       title: draft.value.title.trim(),
       body: draft.value.body,
       category: draft.value.category || UNCATEGORIZED,

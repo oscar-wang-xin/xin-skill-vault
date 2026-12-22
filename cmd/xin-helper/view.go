@@ -624,6 +624,13 @@ func collectContent(cx *core.Scope) core.Node {
 			core.View{
 				Style: core.Style{Direction: core.Row, Gap: 8, JustifyContent: core.JustifyEnd, Padding: core.Edges{Top: 6}},
 				Children: []core.Node{
+					// 保存失败 / 正文为空时的提示（平时是空串，不占位）
+					core.View{
+						Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter},
+						Children: []core.Node{
+							core.Text{ContentFunc: func() string { h.rev.Get(); return h.cErr }, Style: core.Style{FontSize: 11, Color: colWarning}},
+						},
+					},
 					core.View{
 						Style:   core.Style{Padding: core.Symmetric(4, 12), CornerRadius: 8, Background: colHover, Hover: &core.Style{Background: colBorder}},
 						OnPress: func(core.PressEvent) { h.discardCollect() },

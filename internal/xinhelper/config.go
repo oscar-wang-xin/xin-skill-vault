@@ -62,7 +62,7 @@ func ConfigPath(appDir string) string { return filepath.Join(appDir, FileName) }
 // DefaultConfig 返回设计稿（2026-12-20）里定下的默认值。
 //
 // 默认：右边缘、收起成图标、悬停展开、Ctrl+Alt+P / Ctrl+Alt+S、
-// 收集分类用「上次使用过的」、划词把手开、插入后恢复剪贴板。
+// 收集分类用「上次使用过的」、划词助手开、插入后恢复剪贴板。
 func DefaultConfig() Config {
 	return Config{
 		Enabled:             false,

@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { t } from "@/i18n";
 import { PROMPT_LAB_DRAFT_KEY } from "@/lib/promptlab-draft";
+import { handOffToPromptLab } from "@/lib/promptlab-handoff";
 
 const toast = vi.fn();
 
@@ -485,7 +486,7 @@ describe("prompt lab view", () => {
     await wrapper.find(".pl-menu-item").trigger("click");
     await flushPromises();
 
-    await wrapper.find(".pl-actions .btn.primary").trigger("click");
+    await wrapper.find(".pl-actions .btn.save-new-version").trigger("click");
     expect(wrapper.find(".pl-save-modal .btn.primary").attributes("disabled")).toBeDefined();
     expect(wrapper.find(".pl-save-hint").text()).toBe(t("promptlab.save_unchanged"));
 
@@ -710,7 +711,7 @@ describe("prompt lab view", () => {
 
     await typeInto(wrapper, TEXT);
 
-    await wrapper.find(".pl-actions .btn.primary").trigger("click");
+    await wrapper.find(".pl-actions .btn.save-new-version").trigger("click");
     await flushPromises();
     const note = document.body.querySelector<HTMLInputElement>(".pl-save-modal input");
     expect(note).not.toBeNull();
@@ -726,11 +727,80 @@ describe("prompt lab view", () => {
     );
 
     // 再打开保存：说明已清空、正文没变，按钮应提示「没有改动」并禁用。
-    await wrapper.find(".pl-actions .btn.primary").trigger("click");
+    await wrapper.find(".pl-actions .btn.save-new-version").trigger("click");
     await flushPromises();
     expect(document.body.querySelector<HTMLInputElement>(".pl-save-modal input")?.value).toBe("");
     expect(document.body.querySelector(".pl-save-modal .pl-save-hint")).not.toBeNull();
     expect(document.body.querySelector<HTMLButtonElement>(".pl-save-modal .btn.primary")?.disabled).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("overwrites the current version from the primary Save button without a dialog", async () => {
+    listPrompts.mockResolvedValue([
+      { id: "p1", title: "库里的标题", category: "写作", tags: ["x"], body: "库里的正文内容。" },
+    ]);
+    updatePrompt.mockResolvedValue({
+      id: "p1",
+      title: "库里的标题",
+      category: "写作",
+      tags: ["x"],
+      body: "优化后的正文。",
+    });
+
+    const wrapper = mount(PromptLabView);
+    await flushPromises();
+    await wrapper.findAll(".vh-actions .btn")[0].trigger("click");
+    await flushPromises();
+    await wrapper.find(".pl-menu-item").trigger("click");
+    await flushPromises();
+
+    // 载入提示词后：主按钮 =「保存」——直接覆盖当前版本，不弹表单、不新增版本。
+    await typeInto(wrapper, "优化后的正文。");
+    await wrapper.find(".pl-actions .btn.primary").trigger("click");
+    await flushPromises();
+
+    expect(document.body.querySelector(".pl-save-modal")).toBeNull();
+    expect(updatePrompt).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "p1", body: "优化后的正文。", note: "", newVersion: false }),
+    );
+    expect(toast).toHaveBeenCalledWith(t("promptlab.saved_current"), "ok");
+
+    // 已经存过：再点「保存」不发请求，只提示没有改动。
+    await wrapper.find(".pl-actions .btn.primary").trigger("click");
+    await flushPromises();
+    expect(updatePrompt).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledWith(t("promptlab.save_current_unchanged"), "warn");
+    wrapper.unmount();
+  });
+
+  it("saves the handed-off version by tag instead of the displayed one", async () => {
+    // 从提示词库带某个版本交接进来（例如右栏选中的 v1，不是展示版本）
+    handOffToPromptLab({
+      promptId: "p1",
+      tag: "v1",
+      title: "旧版标题",
+      body: "旧版正文",
+      category: "写作",
+      tags: ["x"],
+    });
+    updatePrompt.mockResolvedValue({
+      id: "p1",
+      title: "旧版标题",
+      category: "写作",
+      tags: ["x"],
+      body: "改过的旧版正文",
+      versions: [{ tag: "v1" }],
+    });
+
+    const wrapper = mount(PromptLabView);
+    await flushPromises();
+    await typeInto(wrapper, "改过的旧版正文");
+    await wrapper.find(".pl-actions .btn.primary").trigger("click");
+    await flushPromises();
+
+    expect(updatePrompt).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "p1", tag: "v1", newVersion: false }),
+    );
     wrapper.unmount();
   });
 });

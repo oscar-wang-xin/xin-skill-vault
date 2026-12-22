@@ -459,7 +459,7 @@ func ReadSelection(timeout time.Duration, restoreClipboard bool) string {
 // IsConsoleWindow 该窗口是不是控制台（conhost / Windows Terminal）。
 //
 // 终端里拖选文字松手 = 我们注入 Ctrl+C = SIGINT，会把正在跑的命令打断，
-// 所以划词把手遇到控制台窗口直接不干活。
+// 所以划词助手遇到控制台窗口直接不干活。
 func IsConsoleWindow(hwnd uintptr) bool {
 	if hwnd == 0 {
 		return false

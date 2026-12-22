@@ -14,10 +14,12 @@ const SINGULAR: Record<string, string> = {
   assets: "asset",
   backups: "backup",
   categories: "category",
+  characters: "character",
   changes: "change",
   checks: "check",
   copies: "copy",
   days: "day",
+  differences: "difference",
   directories: "directory",
   downloads: "download",
   duplicates: "duplicate",
@@ -29,8 +31,10 @@ const SINGULAR: Record<string, string> = {
   findings: "finding",
   folders: "folder",
   groups: "group",
+  hits: "hit",
   hours: "hour",
   installs: "install",
+  issues: "issue",
   items: "item",
   lines: "line",
   links: "link",
@@ -40,6 +44,7 @@ const SINGULAR: Record<string, string> = {
   notes: "note",
   options: "option",
   parts: "part",
+  points: "point",
   processes: "process",
   projects: "project",
   prompts: "prompt",
@@ -48,6 +53,7 @@ const SINGULAR: Record<string, string> = {
   repositories: "repository",
   results: "result",
   rows: "row",
+  sessions: "session",
   skills: "skill",
   snapshots: "snapshot",
   sources: "source",
@@ -56,6 +62,8 @@ const SINGULAR: Record<string, string> = {
   successes: "success",
   tags: "tag",
   targets: "target",
+  tips: "tip",
+  tokens: "token",
   updates: "update",
   versions: "version",
   warnings: "warning",
@@ -80,10 +88,11 @@ export function t(key: MessageKey, params?: Record<string, string | number>): st
       text = text.split(`{${name}}`).join(String(value));
     }
   }
+  // 任一参数是 1 就做单数化 —— 不限于名为 count 的参数（还有 {agents} / {files} / {diffs} 这类）。
   if (
     locale.value === "en" &&
-    params?.count !== undefined &&
-    englishPlural.select(Number(params.count)) === "one"
+    params &&
+    Object.values(params).some((v) => englishPlural.select(Number(v)) === "one")
   ) {
     text = singularize(text);
   }

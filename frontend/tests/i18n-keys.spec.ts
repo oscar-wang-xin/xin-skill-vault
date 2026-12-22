@@ -45,6 +45,15 @@ describe("i18n messages", () => {
     expect(t("agents.skill_count", { count: 1 })).toBe("1 skill");
     expect(t("agents.skill_count", { count: 2 })).toBe("2 skills");
     expect(t("agents.scan_detected", { count: 1, names: "A", more: "" })).toBe("Scan complete: 1 Agent detected: A");
+    // 参数名不是 count 的计数文案（{agents}/{skills}、{diffs}）也要单数化
+    expect(t("agents.page_summary", { agents: 1, skills: 3 })).toBe(
+      "1 Agent · 3 skills · pick an Agent on the left and manage its directory on the right",
+    );
+    expect(t("library.scan_finished", { diffs: 1, same: 2, extra: "" })).toBe("Scan complete: 1 difference · 2 in sync");
+    // 原先 SINGULAR 表里缺的词
+    expect(t("sessions.page_summary", { count: 1, size: "2 KB" })).toBe("1 session · 2 KB");
+    expect(t("promptlab.chars", { count: 1 })).toBe("1 character");
+    expect(t("prompts.tips_count", { count: 1 })).toBe("1 tip");
     locale.value = previous;
   });
 

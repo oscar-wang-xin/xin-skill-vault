@@ -196,7 +196,7 @@ Enable, disable, or edit a path in **Settings → Agents**, or add a custom agen
 ### Prompt Lab
 
 - **Prompt Lab** (sidebar **Lab** group, shortcut `G R`) reviews a prompt and rewrites it: five rule groups, six-dimension scoring (0–100), per-item or one-click adoption, a template reorder that only rearranges existing sentences, and related examples from the prompt-tips feed and your own prompt library (collapsed by default).
-- **Save as prompt** / **Save new version** opens a dialog for title, category and tags (or a version note). Drafts survive leaving the page; only **Clear** discards them. Prompt cards show a score badge, and **Review in Prompt Lab** opens a prompt with its current text.
+- **Save as prompt** / **Save as new version** opens a dialog for title, category and tags (or a version note). A prompt loaded from the library also gets a **Save** button that overwrites the displayed version in place (no dialog, no new version). Drafts survive leaving the page; only **Clear** discards them. Prompt cards show a score badge, and **Review in Prompt Lab** opens a prompt with its current text.
 - The help button beside the notification bell at the top right opens the user guide.
 
 ### Prompt floating window (xin-helper)
@@ -256,7 +256,7 @@ Put skills in `data/skills`. Copy the whole folder to another machine and keep w
 4. Open **Resources → Market** to search for and install new skills; return to the vault to inspect them.
 5. Use **Settings → Data & Backup** for migration or backups.
 
-The full manual is **[docs/help.md](docs/help.md)** (Chinese only) — installation, interface, vault, market, distribution, prompts, settings, backup and FAQ, also available as **[HTML](docs/help.html)**. The in-app copy opens from the **?** button beside the notification bell (or **Settings → About → User guide**).
+The full manual is **[docs/help.md](docs/help.md)** (Chinese only) — installation and startup, interface and shortcuts, vault, market, agents and distribution, prompts, projects, sessions and cleanup, trash, settings, data, backup and migration, FAQ, also available as **[HTML](docs/help.html)**. The in-app copy opens from the **?** button beside the notification bell (or **Settings → About → User guide**).
 
 The interface supports Simplified Chinese and English. Switch languages in **Settings → General → Language**; the change applies immediately, including the floating panel and the main app's tray menu.
 
@@ -366,6 +366,7 @@ Most project documentation is currently written in Simplified Chinese.
 - [Prompt tips feed format](docs/prompt-tips.md)
 - [Update source format](docs/update-sources.md)
 - [Changelog](CHANGELOG.md)
+- [v0.6.4 release notes](docs/releases/v0.6.4.md)
 - [v0.6.3 release notes](docs/releases/v0.6.3.md)
 - [v0.6.2 release notes](docs/releases/v0.6.2.md)
 - [v0.6.1 release notes](docs/releases/v0.6.1.md)

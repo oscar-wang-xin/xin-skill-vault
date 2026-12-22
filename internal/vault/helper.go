@@ -238,7 +238,7 @@ func (s *Service) ToggleHelperVisibility() {
 	}()
 }
 
-// ToggleWordHandle 主程序托盘「划词助手」：切换划词把手开关，返回切换后的状态。
+// ToggleWordHandle 主程序托盘「划词助手」：切换划词助手开关，返回切换后的状态。
 func (s *Service) ToggleWordHandle() bool {
 	cfg := s.GetHelperConfig()
 	on := !cfg.WordHandle

@@ -155,6 +155,7 @@ type hud struct {
 
 	// 收集 / 添加卡片的字段
 	cTitle, cCategory, cTags, cBody string
+	cErr                            string // 保存失败时的提示（显示在卡片按钮行左侧）
 
 	// 几何（points）
 	iconPosX, iconPosY int // 浮标窗口（含阴影边）在屏幕上的位置
@@ -506,6 +507,7 @@ func (a *hud) expandPanelWith(activate bool) {
 func (a *hud) collapsePanel() {
 	a.open = false
 	a.setCollecting(false)
+	a.addMode = false
 	a.query = ""
 	a.active = 0
 	a.keepOpen = false
@@ -787,7 +789,7 @@ func (a *hud) onGlobalPointer(ev desktop.PointerEvent) {
 // onDragSelect 拖选松手后：读选区 → 有字就在鼠标旁冒划词工具条。
 func onDragSelect() {
 	if !snapshotCfg().WordHandle {
-		return // 划词把手被关掉了（主程序托盘 / 设置里随时可关）
+		return // 划词助手被关掉了（主程序托盘 / 设置里随时可关）
 	}
 	fg := xinhelper.ForegroundWindow()
 	if fg != 0 {
@@ -869,6 +871,7 @@ func showCollect(text string) {
 	h.cBody = text
 	h.cTitle = clipTitle(text)
 	h.cTags = ""
+	h.cErr = ""
 	h.cCategory = snapshotCfg().ResolveCollectCategory()
 	h.touch()
 	dbg("showCollect: %d chars", len(text))
@@ -1336,6 +1339,7 @@ func (a *hud) startAdd() {
 	a.cTitle = ""
 	a.cTags = ""
 	a.cBody = ""
+	a.cErr = ""
 	a.cCategory = snapshotCfg().ResolveCollectCategory()
 	a.touch()
 }
@@ -1344,7 +1348,7 @@ func (a *hud) startAdd() {
 func (a *hud) discardCollect() {
 	a.setCollecting(false)
 	a.addMode = false
-	a.cTitle, a.cCategory, a.cTags, a.cBody = "", "", "", ""
+	a.cTitle, a.cCategory, a.cTags, a.cBody, a.cErr = "", "", "", "", ""
 	a.collapsePanel()
 }
 
@@ -1373,6 +1377,8 @@ func (a *hud) saveCollect() {
 	title := strings.TrimSpace(a.cTitle)
 	body := strings.TrimSpace(a.cBody)
 	if body == "" {
+		a.cErr = L("正文不能为空", "Body cannot be empty")
+		a.touch()
 		return
 	}
 	if title == "" {
@@ -1387,8 +1393,11 @@ func (a *hud) saveCollect() {
 	})
 	if err != nil {
 		dbg("save collect: %v", err)
+		a.cErr = L("保存失败，请重试", "Could not save. Please try again.")
+		a.touch()
 		return
 	}
+	a.cErr = ""
 	next, err := xinhelper.UpdateConfig(cfgPath, func(c *xinhelper.Config) {
 		c.LastCollectCategory = p.Category
 	})
@@ -1421,10 +1430,12 @@ func (a *hud) barCopy() {
 			dbg("copy: %v", err)
 		}
 	}
+	a.barText = ""
 }
 
 func (a *hud) barClose() {
 	a.barWin.Hide()
+	a.barText = ""
 }
 
 // clipTitle 提示词文本的短格式（收纳卡标题）——与旧 JS 版一致。

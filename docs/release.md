@@ -31,7 +31,9 @@ wails3 task common:update:build-assets
 
 ## 2. 更新文档
 
-- 更新 `CHANGELOG.md`。
+- 更新 `CHANGELOG.md`：把 `[Unreleased]` 段改为 `[<version>] - YYYY-MM-DD`。
+- 更新 `frontend/src/lib/app-meta.ts` 的 `releaseNotes` / `releaseNotesEn`（总览页的「本版更新」）。
+- 在 `README.md` / `README.zh-CN.md` 的发布说明列表最上面加 v`<version>` 的链接。
 - 更新 `docs/releases/<version>.md` 发布说明。这份说明**每次都要**包含以下三节，不能因为本版只改代码就省掉：
   - 「安装」表：每个安装包对应的系统与架构。
   - 「平台验证」表：Windows 写清在实机上验证了什么；macOS 与 Linux 明写**未在真机验证**。

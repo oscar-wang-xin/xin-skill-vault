@@ -20,7 +20,7 @@ func TestDefaultConfigMatchesDesign(t *testing.T) {
 		t.Error("默认应为收起成图标")
 	}
 	if !c.HoverExpand || !c.WordHandle || !c.RestoreClipboard {
-		t.Error("悬停展开 / 划词把手 / 插入后恢复剪贴板 默认都应开")
+		t.Error("悬停展开 / 划词助手 / 插入后恢复剪贴板 默认都应开")
 	}
 	if c.ToggleHotkey != "Ctrl+Alt+P" || c.CollectHotkey != "Ctrl+Alt+S" {
 		t.Errorf("默认快捷键不对：%q / %q", c.ToggleHotkey, c.CollectHotkey)
