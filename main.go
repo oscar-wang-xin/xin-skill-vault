@@ -218,9 +218,6 @@ func main() {
 		}
 	})
 
-	// 启动时：hud.json 里 enabled=true 就把 xin-helper 拉起来
-	vaultService.StartHelperOnBoot()
-
 	if err := app.Run(); err != nil {
 		logger.Error("application exited", "error", err)
 		os.Exit(1)

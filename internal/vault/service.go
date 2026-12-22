@@ -91,6 +91,9 @@ func (s *Service) ServiceStartup(_ context.Context, _ application.ServiceOptions
 	}
 	s.marketBgAllowed = true
 	s.startMarketBackground(true)
+	// 启用了提示词浮窗就把它拉起来。必须在这里调（s.paths 已就位）：main() 里 app.Run()
+	// 之前调时 s.paths 还是零值，helperConfigFile() 会变成相对路径的 hud.json，读不到而静默跳过。
+	s.StartHelperOnBoot()
 	return nil
 }
 
