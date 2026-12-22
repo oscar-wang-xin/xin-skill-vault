@@ -4,9 +4,9 @@ package main
 
 import (
 	"fmt"
+	"io/fs"
 	"math"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -34,7 +34,12 @@ const (
 	panelHeight  = 582 // 360 / 0.618 ≈ 582.5：黄金分割比例
 	rocketWidth  = 222
 	rocketHeight = 38
-	rocketLife   = 5 * time.Second
+	// 划词工具条：卡片 222×38，窗口四周再留 barPad 给阴影和边框（和面板的 shadowPad 同理，
+	// 阴影画在窗口内才不会被窗口边缘裁掉）
+	barPad     = 12
+	barWinW    = rocketWidth + 2*barPad
+	barWinH    = rocketHeight + 2*barPad
+	rocketLife = 5 * time.Second
 	// 鼠标在浮标上要停留多久才自动展开（原 500ms 太短：鼠标路过或正准备按住拖动就展开了）
 	hoverDwell = 1000 * time.Millisecond
 
@@ -110,7 +115,7 @@ func writeHelperStatus() {
 	if cfgPath == "" {
 		return
 	}
-	st := xinhelper.Status{HotkeyError: hotkeyFailureCombos(hotkeyFailures)}
+	st := xinhelper.Status{HotkeyError: hotkeyFailureCombos(hotkeyFailures), Hidden: h.helperHidden}
 	if err := xinhelper.SaveStatus(xinhelper.StatusPath(filepath.Dir(cfgPath)), st); err != nil {
 		dbg("save hud-status: %v", err)
 	}
@@ -237,6 +242,7 @@ func App(app *core.Scope) {
 	h.themeSig = core.NewSignal(app, 0)
 	h.collectingSig = core.NewSignal(app, false)
 	h.chipsSig = core.NewSignal(app, 0)
+	h.helperHidden = snapshotCfg().Hidden // 上次被藏起来了 → 这次启动仍保持隐藏
 	h.reload()
 
 	// 浮标（收起态，44×44 图标 + 阴影边）
@@ -254,7 +260,7 @@ func App(app *core.Scope) {
 
 	// 划词工具条（不抢焦点）
 	h.barWin = desktop.OpenPanel(app, desktop.PanelOptions{
-		Width: rocketWidth, Height: rocketHeight,
+		Width: barWinW, Height: barWinH,
 		Transparent: true,
 		NoActivate:  true,
 	}, BarView)
@@ -273,14 +279,16 @@ func App(app *core.Scope) {
 			h.userResized, h.userW, h.userH = true, w, hh
 		}
 		h.setIconFrame()
-		h.iconWin.Show()
-		if snapshotCfg().DefaultExpanded {
-			h.expandPanelInactive()
+		if !h.helperHidden {
+			h.iconWin.Show()
+			if snapshotCfg().DefaultExpanded {
+				h.expandPanelInactive()
+			}
 		}
 	})
 
 	h.installHotkeys()
-	h.setupTray()
+	writeHelperStatus() // 让主程序托盘知道浮窗现在显示着（Hidden=false）
 
 	// 全局指针：拖选文字（划词工具条）
 	desktop.WatchPointer(app, h.onGlobalPointer)
@@ -582,12 +590,15 @@ func saveLayout() {
 	dbg("layout saved: icon=%d,%d size=%dx%d", iconX, iconY, userW, userH)
 }
 
-// toggleHelperVisibility 托盘「提示词浮窗 — 显示/隐藏」：显示 / 隐藏浮动图标。
+// toggleHelperVisibility 主程序托盘「提示词浮窗」：显示 / 隐藏浮动图标。
+// 变完写一次 hud-status.json，主程序托盘的勾选（每 2 秒轮询）才能跟上。
 func (a *hud) toggleHelperVisibility() {
 	if !a.helperHidden {
 		a.helperHidden = true
 		a.iconWin.Hide()
 		a.panelWin.Hide()
+		writeHelperStatus()
+		a.persistHidden(true)
 		dbg("helper hidden")
 		return
 	}
@@ -597,7 +608,47 @@ func (a *hud) toggleHelperVisibility() {
 	a.helperHidden = false
 	a.iconWin.Show()
 	a.touch()
+	writeHelperStatus()
+	a.persistHidden(false)
 	dbg("helper shown")
+}
+
+// inRect 点 (p) 是否落在窗口矩形内（坐标都是 screen points）。
+func inRect(f core.WindowFrame, p core.Point) bool {
+	return float64(p.X) >= float64(f.X) && float64(p.X) <= float64(f.X+f.Width) &&
+		float64(p.Y) >= float64(f.Y) && float64(p.Y) <= float64(f.Y+f.Height)
+}
+
+// applyHiddenFromConfig 外部（主程序）改了 hud.json 的 hidden 时，把浮标显示状态跟过去。
+//
+// 正常的托盘切换是命名事件 → toggleHelperVisibility 自己改；这条是兜底（直接改配置文件、
+// 或主程序清了 hidden 而 helper 还在跑）。
+func (a *hud) applyHiddenFromConfig(hidden bool) {
+	if a.helperHidden == hidden {
+		return
+	}
+	a.helperHidden = hidden
+	if hidden {
+		a.collapsePanel() // helperHidden=true 时它不会再把浮标显示出来
+		a.iconWin.Hide()
+	} else if !a.open {
+		a.iconWin.Show()
+	}
+	a.hoverArmed = false
+	a.hoverSince = time.Time{}
+	writeHelperStatus()
+	a.touch()
+	dbg("hidden (config) -> %v", hidden)
+}
+
+// persistHidden 把「浮标显示 / 隐藏」记进 hud.json：下次启动按这个状态来，而不是默认显示。
+func (a *hud) persistHidden(hidden bool) {
+	next, err := xinhelper.UpdateConfig(cfgPath, func(c *xinhelper.Config) { c.Hidden = hidden })
+	if err != nil {
+		dbg("persist hidden: %v", err)
+		return
+	}
+	storeCfg(next)
 }
 
 // ---------- tick：悬停展开 / 离开收起 / 拖拽落位 ----------
@@ -705,6 +756,12 @@ func (a *hud) onGlobalPointer(ev desktop.PointerEvent) {
 	switch ev.Kind {
 	case core.PointerDown:
 		if ev.Button == core.MouseButtonLeft {
+			// 在别处按一下 = 原来的选区没了 → 划词工具条立刻收起（不等 5 秒自动隐藏）。
+			// 点工具条自己不会进到这里（WatchPointer 按 WindowFromPoint 的 PID 过滤掉本进程窗口）；
+			// 这里再按工具条矩形兜一道，万一窗口刚 Show 还没成为命中目标也不会把自己点没了。
+			if a.barWin != nil && a.barWin.Visible() && !inRect(a.barWin.Frame(), ev.Point) {
+				a.barClose()
+			}
 			a.barDownX, a.barDownY = ev.Point.X, ev.Point.Y
 			a.barDragging, a.barArmed = false, true
 		}
@@ -775,8 +832,8 @@ func showRocket(text string) {
 				y = wa.Y
 			}
 			h.barWin.SetFrame(core.WindowFrame{
-				X: core.Points(x), Y: core.Points(y),
-				Width: rocketWidth, Height: rocketHeight, Move: true,
+				X: core.Points(x - barPad), Y: core.Points(y - barPad),
+				Width: barWinW, Height: barWinH, Move: true,
 			})
 			h.barWin.Show()
 			h.touch()
@@ -868,86 +925,6 @@ func (a *hud) installHotkeys() {
 	})
 }
 
-// ---------- 托盘（任务栏右下角图标 + 右键菜单） ----------
-
-func (a *hud) setupTray() {
-	desktop.NewTray(a.app, desktop.TrayOptions{
-		Icon:    iconPNG,
-		Tooltip: "Prompt Helper",
-		OnClick: func() { a.app.Post(a.togglePanel) },
-		Menu: func() []desktop.MenuItem {
-			cfg := snapshotCfg()
-			return []desktop.MenuItem{
-				// 勾选 = 显示中（和「划词助手」同款：勾着=开）
-				{Label: L("提示词浮窗", "Prompt window"), Checkable: true, Checked: !a.helperHidden, OnSelect: func() {
-					a.app.Post(a.toggleHelperVisibility)
-				}},
-				{Label: L("划词助手", "Selection helper"), Checkable: true, Checked: cfg.WordHandle, OnSelect: func() {
-					a.app.Post(a.toggleWordHandle)
-				}},
-				{Separator: true},
-				{Label: L("打开主窗口", "Open main window"), OnSelect: func() {
-					a.app.Post(func() { openMainWindow(false) })
-				}},
-				{Label: L("配置", "Settings"), OnSelect: func() {
-					a.app.Post(func() { openMainWindow(true) })
-				}},
-				{Separator: true},
-				{Label: L("退出", "Quit"), OnSelect: func() { a.app.Post(quitApp) }},
-			}
-		},
-	})
-}
-
-// mainExePath 主程序 exe：和 xin-helper.exe 同目录（安装包 / 便携包都是并排的）。
-func mainExePath() string {
-	exe, err := os.Executable()
-	if err != nil {
-		return ""
-	}
-	p := filepath.Join(filepath.Dir(exe), "xinskillvault.exe")
-	if _, err := os.Stat(p); err != nil {
-		return ""
-	}
-	return p
-}
-
-// openMainWindow 打开主窗口：拉起同目录的主程序 exe。
-//
-// 主程序是单实例的：已经在跑 → 「第二个实例」只会让已开着的窗口 Show + Focus；
-// 没在跑 → 新起一个。--show：即使设置里「启动时最小化到托盘」也要把窗口摆出来；
-// --settings：窗口出来后直接进「设置 → 浮动栏」。
-func openMainWindow(settings bool) {
-	p := mainExePath()
-	if p == "" {
-		dbg("openMainWindow: xinskillvault.exe not found next to xin-helper.exe")
-		return
-	}
-	cmd := exec.Command(p)
-	if settings {
-		cmd.Args = append(cmd.Args, "--settings")
-	} else {
-		cmd.Args = append(cmd.Args, "--show")
-	}
-	if err := cmd.Start(); err != nil {
-		dbg("openMainWindow: %v", err)
-	}
-}
-
-// toggleWordHandle 托盘 / 设置里切换划词把手开关，写回 hud.json。
-func (a *hud) toggleWordHandle() {
-	next, err := xinhelper.UpdateConfig(cfgPath, func(c *xinhelper.Config) {
-		c.WordHandle = !c.WordHandle
-	})
-	if err != nil {
-		dbg("toggleWordHandle: %v", err)
-		return
-	}
-	storeCfg(next)
-	a.touch()
-	dbg("wordHandle=%v", next.WordHandle)
-}
-
 // ---------- 后台循环 ----------
 
 // trackForeground 记住「上一个不是本进程的前台窗口」——插入前要靠它切回去。
@@ -969,12 +946,51 @@ func trackForeground() {
 	}
 }
 
-// watchConfig 每秒看下 hud.json / 主程序 config.json 有没有被改。
+// promptsFingerprint 给「提示词库」拍一个指纹：promptRoot 下所有 .md 的 路径+大小+mtime，
+// 外加 vault.db（及 -wal）的 大小+mtime —— 卡片置顶表 prompt_pins 在那里。
+//
+// 主程序新增 / 编辑 / 删除提示词、切换置顶版本，或者别处直接改了 md 文件，指纹都会变；
+// watchConfig 每秒比一次，变了就让浮窗重读（面板已展开时列表当场更新，不用等重新展开）。
+var promptsFPWarnOnce sync.Once
+
+func promptsFingerprint() string {
+	var b strings.Builder
+	if err := filepath.WalkDir(promptsRoot, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(strings.ToLower(d.Name()), ".md") {
+			return nil
+		}
+		if info, e := d.Info(); e == nil {
+			fmt.Fprintf(&b, "%s|%d|%d\n", path, info.Size(), info.ModTime().UnixNano())
+		}
+		return nil
+	}); err != nil {
+		// 目录读不了（被删 / 路径写错）→ 指纹只剩 vault.db 那两行，md 怎么变都不会触发重读。
+		// 只记第一次：这条每秒都会走到。
+		promptsFPWarnOnce.Do(func() { dbg("promptsFingerprint: %v", err) })
+	}
+	if dbPath != "" {
+		for _, p := range []string{dbPath, dbPath + "-wal"} {
+			if info, err := os.Stat(p); err == nil {
+				fmt.Fprintf(&b, "%s|%d|%d\n", p, info.Size(), info.ModTime().UnixNano())
+			}
+		}
+	}
+	return b.String()
+}
+
+// watchConfig 每秒看下 hud.json / 主程序 config.json / 提示词库有没有被改。
 func watchConfig() {
 	last, lastMain := modTime(cfgPath), modTime(mainCfgPath)
+	lastPrompts := promptsFingerprint()
 	t := time.NewTicker(time.Second)
 	defer t.Stop()
 	for range t.C {
+		// 提示词库变了（主程序新增 / 编辑 / 删除、切置顶版本，或外部改了 md）→ 重读列表
+		if sig := promptsFingerprint(); sig != lastPrompts {
+			lastPrompts = sig
+			dbg("prompts changed → reload")
+			h.app.Post(h.reloadAsync)
+		}
 		if mt := modTime(cfgPath); mt != last {
 			last = mt
 			next, err := xinhelper.LoadConfig(cfgPath)
@@ -986,6 +1002,10 @@ func watchConfig() {
 			dbg("config reloaded: wordHandle=%v", next.WordHandle)
 			if next.ToggleHotkey != prev.ToggleHotkey || next.CollectHotkey != prev.CollectHotkey {
 				h.app.Post(h.installHotkeys)
+			}
+			if next.Hidden != prev.Hidden {
+				hidden := next.Hidden
+				h.app.Post(func() { h.applyHiddenFromConfig(hidden) })
 			}
 			h.app.Post(h.touch)
 		}
@@ -1084,6 +1104,7 @@ func (a *hud) reloadAsync() {
 
 // applyPrompts 换上一份新读到的提示词，重算分类与过滤结果。
 func (a *hud) applyPrompts(list []xinhelper.Prompt) {
+	dbg("applyPrompts: %d prompts", len(list))
 	a.prompts = list
 	seen := map[string]bool{}
 	cats := make([]string, 0, 8)
@@ -1130,8 +1151,11 @@ func (a *hud) refilter() {
 		clamped = true
 	}
 	a.filterQuery, a.filterCat = a.query, a.catFilter
-	// 过滤结果换了，hover 行号就不能留着旧的（可能越界）
-	a.hoverRow = -1
+	// hover 行号越界了（过滤结果换了、列表变短）才清掉；否则保留 ——
+	// 后台 reload（提示词库变了）不该把鼠标正停着的那行高亮弄没
+	if filterChanged || a.hoverRow >= len(out) {
+		a.hoverRow = -1
+	}
 	if filterChanged || clamped {
 		a.scrollToActiveNow()
 	}

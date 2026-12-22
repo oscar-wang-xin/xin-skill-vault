@@ -26,7 +26,10 @@ type Prompt struct {
 	// PinnedAt 是置顶时间（与主程序共用 vault.db 的 prompt_pins），空 = 没置顶。
 	PinnedAt string `json:"pinnedAt,omitempty"`
 	Version  int    `json:"version"`
-	Body     string `json:"body"`
+	// VersionPinned 是文件 frontmatter 里的 pinned：提示词管理里设为「默认展示」的那个版本。
+	// 和 Pinned（卡片置顶，来自 vault.db 的 prompt_pins）是两件事，别混。
+	VersionPinned bool   `json:"versionPinned,omitempty"`
+	Body          string `json:"body"`
 }
 
 type promptMeta struct {
@@ -40,7 +43,9 @@ type promptMeta struct {
 
 var versionSuffix = regexp.MustCompile(`-v(\d+)$`)
 
-// LoadPrompts 扫描 root 下所有 *.md，同一个 id 取版本号最高的一份，置顶优先。
+// LoadPrompts 扫描 root 下所有 *.md：同一个 id 优先取「版本置顶」的那份（frontmatter
+// pinned: true，提示词管理里设为默认展示的版本），没有置顶版本时取版本号最高的。
+// 卡片置顶优先（来自 pins）照旧影响排序。
 //
 // 目录结构：<root>/<分类>/<id>-v<N>.md。读不到 root 时返回空列表（不报错）。
 // pins 是卡片置顶表（prompt_id → 置顶时间，见 LoadPromptPins），为空则没有置顶。
@@ -57,7 +62,7 @@ func LoadPrompts(root string, pins map[string]string) ([]Prompt, error) {
 		if !ok {
 			return nil
 		}
-		if cur, exists := best[p.ID]; !exists || p.Version > cur.Version {
+		if cur, exists := best[p.ID]; !exists || preferPromptVersion(p, cur) {
 			best[p.ID] = p
 		}
 		return nil
@@ -85,6 +90,15 @@ func LoadPrompts(root string, pins map[string]string) ([]Prompt, error) {
 		return out[i].ID < out[j].ID
 	})
 	return out, nil
+}
+
+// preferPromptVersion 报告 a 是否该替换 b，成为这条提示词的展示版本：
+// 版本置顶的优先；都置顶（或都没置顶）时取版本号大的。
+func preferPromptVersion(a, b Prompt) bool {
+	if a.VersionPinned != b.VersionPinned {
+		return a.VersionPinned
+	}
+	return a.Version > b.Version
 }
 
 // parsePromptFile 解析一份提示词 md（frontmatter + 正文）。解析失败返回 false。
@@ -133,13 +147,14 @@ func parsePromptFile(path string) (Prompt, bool) {
 		tags = []string{}
 	}
 	return Prompt{
-		ID:       id,
-		Title:    title,
-		Category: category,
-		Tags:     tags,
-		Pinned:   meta.Pinned,
-		Version:  version,
-		Body:     strings.TrimSpace(body),
+		ID:            id,
+		Title:         title,
+		Category:      category,
+		Tags:          tags,
+		Pinned:        meta.Pinned,
+		Version:       version,
+		VersionPinned: meta.Pinned,
+		Body:          strings.TrimSpace(body),
 	}, true
 }
 

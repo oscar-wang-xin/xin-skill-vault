@@ -48,6 +48,15 @@ var (
 	colAccentSoft  = core.RGB(0xE8EEF9)
 	colWarning     = core.RGB(0xB45309)
 	colOnAccent    = core.RGB(0xFFFFFF)
+
+	// 拟物按钮（划词工具条）：上浅下深的微渐变、顶部内高光、悬停边框略深、按下渐变倒置
+	colBtnTop         = core.RGB(0xFFFFFF)
+	colBtnBottom      = core.RGB(0xEDEFF2)
+	colBtnTopHover    = core.RGB(0xFFFFFF)
+	colBtnBottomHover = core.RGB(0xE7EAEE)
+	colBtnHi          = core.RGBA(0xFFFFFF, 0.85)
+	colBorderStrong   = core.RGB(0xD6D9DE)
+	colBarBorder      = core.RGB(0xC9CED6)
 )
 
 var (
@@ -55,6 +64,9 @@ var (
 )
 
 func setDarkTheme(dark bool) {
+	if dark == darkTheme {
+		return // 没变就不 bump themeSig（否则每次重读 config.json 都白重建一次面板：丢焦点、滚动归零）
+	}
 	darkTheme = dark
 	if dark {
 		colBg = core.RGB(0x14161A)
@@ -69,6 +81,13 @@ func setDarkTheme(dark bool) {
 		colAccentSoft = core.RGB(0x1F3350)
 		colWarning = core.RGB(0xE0A44A)
 		colOnAccent = core.RGB(0xFFFFFF)
+		colBtnTop = core.RGB(0x2B3038)
+		colBtnBottom = core.RGB(0x22262D)
+		colBtnTopHover = core.RGB(0x333941)
+		colBtnBottomHover = core.RGB(0x262B33)
+		colBtnHi = core.RGBA(0xFFFFFF, 0.07)
+		colBorderStrong = core.RGB(0x3A414B)
+		colBarBorder = core.RGB(0x454D59)
 	} else {
 		colBg = core.RGB(0xF6F7F8)
 		colSurface = core.RGB(0xFFFFFF)
@@ -82,6 +101,13 @@ func setDarkTheme(dark bool) {
 		colAccentSoft = core.RGB(0xE8EEF9)
 		colWarning = core.RGB(0xB45309)
 		colOnAccent = core.RGB(0xFFFFFF)
+		colBtnTop = core.RGB(0xFFFFFF)
+		colBtnBottom = core.RGB(0xEDEFF2)
+		colBtnTopHover = core.RGB(0xFFFFFF)
+		colBtnBottomHover = core.RGB(0xE7EAEE)
+		colBtnHi = core.RGBA(0xFFFFFF, 0.85)
+		colBorderStrong = core.RGB(0xD6D9DE)
+		colBarBorder = core.RGB(0xC9CED6)
 	}
 	if h.themeSig != nil {
 		h.themeSig.Update(func(n int) int { return n + 1 })
@@ -379,14 +405,19 @@ func listNode() core.Node {
 					s := core.Style{Direction: core.Row, AlignItems: core.AlignCenter}
 					i := idx()
 					switch {
+					case i == h.active: // 键盘选中优先于 hover：↑↓ 移到鼠标停着的那行也看得出选中
+						s.Background = colAccentSoft
 					case i == h.hoverRow:
 						s.Background = colHover
-					case i == h.active:
-						s.Background = colAccentSoft
 					}
 					return s
 				},
-				OnMouseEnter: func(core.MouseEvent) { h.hoverRow = idx(); h.touch() },
+				OnMouseEnter: func(core.MouseEvent) {
+					if h.hoverRow != idx() {
+						h.hoverRow = idx()
+						h.touch()
+					}
+				},
 				OnMouseLeave: func(core.MouseEvent) {
 					if h.hoverRow == idx() {
 						h.hoverRow = -1
@@ -394,8 +425,9 @@ func listNode() core.Node {
 					}
 				},
 				Children: []core.Node{
-					// 主体（序号 + 标题 + 分类）：点一下 = 插入该提示词
+					// 主体（序号 + 标题 + 分类）：点一下 = 插入该提示词；鼠标停一会儿显示正文
 					core.View{
+						Tooltip: rowTooltip(idx),
 						Style: core.Style{
 							FlexGrow: 1, Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8,
 							Padding: core.Symmetric(14, 10),
@@ -472,6 +504,38 @@ func listNode() core.Node {
 				},
 			}
 			return row
+		},
+	}
+}
+
+// rowTooltip 鼠标停在行上时显示的正文。
+//
+// 显示的是「提示词管理里置顶的那个版本」的内容：LoadPrompts 对同一个 id 的多份版本
+// 优先挑 frontmatter pinned: true 的那份（见 xinhelper.preferPromptVersion），
+// 所以这里的 Body 不是简单取版本号最高的一份。
+func rowTooltip(idx func() int) core.Node {
+	return core.View{
+		Style: core.Style{
+			MaxWidth:     core.Pt(320),
+			Padding:      core.Symmetric(8, 10),
+			Background:   colSurface,
+			CornerRadius: 8,
+			BorderWidth:  1,
+			BorderColor:  colBorder,
+			Shadows:      []core.BoxShadow{ui.Shadow(0, 6, 18, -6, core.RGBA(0x000000, 0.22))},
+		},
+		Children: []core.Node{
+			core.Text{
+				ContentFunc: func() string {
+					h.rev.Get()
+					if i := idx(); i >= 0 && i < len(h.visible) {
+						return h.visible[i].Body
+					}
+					return ""
+				},
+				Style:    core.Style{FontSize: 11.5, Color: colText},
+				MaxLines: 12, EllipsizeMode: core.EllipsizeTail,
+			},
 		},
 	}
 }
@@ -591,35 +655,92 @@ func BarView(cx *core.Scope) core.Node {
 	})
 }
 
+// barButtonStyle 工具条上「拟物」小按钮的底。
+//
+// 上浅下深的微渐变 + 1px 描边 + 顶部一道内高光 + 一点点外投影；悬停边框略深，
+// 按下渐变倒置再叠一层内阴影 —— 看上去像真的凸起来 / 被按下去。
+// w/h > 0 时按钮是固定尺寸（图标按钮），固定尺寸就不再加内边距。
+func barButtonStyle(w, h int) core.Style {
+	s := core.Style{
+		Padding:        core.Symmetric(3, 9),
+		CornerRadius:   7,
+		AlignItems:     core.AlignCenter,
+		JustifyContent: core.JustifyCenter,
+		BorderWidth:    1,
+		BorderColor:    colBorder,
+		Gradients:      []core.Gradient{core.LinearGradient(180, colBtnTop, colBtnBottom)},
+		Shadows: []core.BoxShadow{
+			ui.Shadow(0, 1, 2, 0, core.RGBA(0x000000, 0.08)),
+			{Offset: core.Point{X: 0, Y: 1}, Blur: core.Points(1), Color: colBtnHi, Inset: true},
+		},
+		Hover: &core.Style{
+			BorderColor: colBorderStrong,
+			Gradients:   []core.Gradient{core.LinearGradient(180, colBtnTopHover, colBtnBottomHover)},
+		},
+		Active: &core.Style{
+			Gradients: []core.Gradient{core.LinearGradient(180, colBtnBottomHover, colBtnTop)},
+			Shadows: []core.BoxShadow{
+				{Offset: core.Point{X: 0, Y: 1}, Blur: core.Points(2), Color: core.RGBA(0x000000, 0.16), Inset: true},
+			},
+		},
+	}
+	if w > 0 || h > 0 {
+		s.Padding = core.Symmetric(0, 0)
+	}
+	if w > 0 {
+		s.Width = core.Pt(core.Points(w))
+	}
+	if h > 0 {
+		s.Height = core.Pt(core.Points(h))
+	}
+	return s
+}
+
+// barGrowBtnStyle 两个文字按钮（保存提示词 / 复制）用：FlexGrow 平分剩余宽度，
+// 让整条内容左右撑满，右侧不留白。
+func barGrowBtnStyle() core.Style {
+	s := barButtonStyle(0, 0)
+	s.FlexGrow = 1
+	return s
+}
+
+// barBtn 工具条上的一个小按钮（拟物底 + 点击回调）。
+func barBtn(style core.Style, onPress func(), children ...core.Node) core.Node {
+	return core.View{
+		Style:    style,
+		OnPress:  func(core.PressEvent) { onPress() },
+		Children: children,
+	}
+}
+
 func barView() core.Node {
 	return core.View{
-		Style: core.Style{
-			FlexGrow: 1, Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4,
-			Padding:    core.Symmetric(0, 8),
-			Background: colSurface, CornerRadius: 10,
-			Shadows: []core.BoxShadow{ui.Shadow(0, 4, 16, -4, core.RGBA(0x000000, 0.16))},
-		},
+		// 窗口比卡片大一圈：四周留 barPad 让阴影落在窗口内（不然会被窗口边缘裁掉）
+		Style: core.Style{FlexGrow: 1, Padding: core.All(barPad)},
 		Children: []core.Node{
-			core.Image{Source: core.ImageSource{Data: iconPNG}, Style: core.Style{Width: core.Pt(20), Height: core.Pt(20)}},
 			core.View{
-				Style:   core.Style{Padding: core.Symmetric(3, 8), CornerRadius: 7, Hover: &core.Style{Background: colHover}},
-				OnPress: func(core.PressEvent) { h.barSave() },
-				Children: []core.Node{
-					core.Text{ContentFunc: func() string { h.rev.Get(); return L("保存提示词", "Save prompt") }, Style: core.Style{FontSize: 12, Color: colText}},
+				Style: core.Style{
+					FlexGrow: 1, Direction: core.Row, AlignItems: core.AlignCenter, Gap: 4,
+					Padding:    core.Symmetric(0, 8),
+					Background: colSurface, CornerRadius: 10,
+					// 白色页面上要立得起来：一圈淡边框 + 两层柔和阴影
+					BorderWidth: 1, BorderColor: colBarBorder,
+					Shadows: []core.BoxShadow{
+						ui.Shadow(0, 6, 18, -6, core.RGBA(0x000000, 0.22)),
+						ui.Shadow(0, 1, 3, 0, core.RGBA(0x000000, 0.08)),
+					},
 				},
-			},
-			core.View{
-				Style:   core.Style{Padding: core.Symmetric(3, 8), CornerRadius: 7, Hover: &core.Style{Background: colHover}},
-				OnPress: func(core.PressEvent) { h.barCopy() },
 				Children: []core.Node{
-					core.Text{ContentFunc: func() string { h.rev.Get(); return L("复制", "Copy") }, Style: core.Style{FontSize: 12, Color: colText}},
-				},
-			},
-			core.View{
-				Style:   core.Style{Width: core.Pt(26), Height: core.Pt(26), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, CornerRadius: 7, Hover: &core.Style{Background: colHover}},
-				OnPress: func(core.PressEvent) { h.barClose() },
-				Children: []core.Node{
-					core.Icon{SVG: svgClose, Style: core.Style{FontSize: 11, Color: colMuted}},
+					core.Image{Source: core.ImageSource{Data: iconPNG}, Style: core.Style{Width: core.Pt(20), Height: core.Pt(20)}},
+					barBtn(barGrowBtnStyle(), func() { h.barSave() },
+						core.Text{ContentFunc: func() string { h.rev.Get(); return L("保存提示词", "Save prompt") }, Style: core.Style{FontSize: 12, Color: colText}},
+					),
+					barBtn(barGrowBtnStyle(), func() { h.barCopy() },
+						core.Text{ContentFunc: func() string { h.rev.Get(); return L("复制", "Copy") }, Style: core.Style{FontSize: 12, Color: colText}},
+					),
+					barBtn(barButtonStyle(26, 26), func() { h.barClose() },
+						core.Icon{SVG: svgClose, Style: core.Style{FontSize: 11, Color: colMuted}},
+					),
 				},
 			},
 		},

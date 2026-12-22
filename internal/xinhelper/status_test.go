@@ -79,3 +79,21 @@ func TestLoadStatusMissingOrBroken(t *testing.T) {
 		t.Errorf("坏文件时应该是零值：%+v", got)
 	}
 }
+
+// 浮窗被藏起来时状态文件要留着（主程序托盘「提示词浮窗」的勾选读它：hidden=true 就不勾）。
+// 只有「没有热键错误 + 没被藏起来」两个都是零值才删文件。
+func TestSaveStatusKeepsHiddenState(t *testing.T) {
+	path := StatusPath(t.TempDir())
+	if err := SaveStatus(path, Status{Hidden: true}); err != nil {
+		t.Fatalf("SaveStatus: %v", err)
+	}
+	if st := LoadStatus(path); !st.Hidden {
+		t.Error("应该读回 hidden=true")
+	}
+	if err := SaveStatus(path, Status{}); err != nil {
+		t.Fatalf("SaveStatus: %v", err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Error("全空状态应该把文件删掉")
+	}
+}

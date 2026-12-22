@@ -22,8 +22,9 @@ func TestSetHelperLanguage(t *testing.T) {
 		// 手改出来的值在主程序那边是中文，浮窗也得是中文（第三轮 A#5）。
 		{"en-US", false},
 		{"en-GB", false},
-		{" EN ", true},
-		{"EN", true},
+		// 与主程序 / 前端 / 托盘一个口径：精确 en 才算英文，大小写、空格都不放过
+		{" EN ", false},
+		{"EN", false},
 	}
 	for _, tc := range cases {
 		setHelperLanguage(tc.lang)

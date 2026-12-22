@@ -236,6 +236,8 @@ type HelperConfigDTO struct {
 type HelperStatusDTO struct {
 	// HotkeyError 是热键注册失败的原因；空表示热键可用。
 	HotkeyError string `json:"hotkeyError"`
+	// Hidden 浮窗是否被藏起来了（进程在跑但图标不显示）。
+	Hidden bool `json:"hidden"`
 }
 
 // LogClientErrorRequest 记录前端未捕获错误；由主进程写入 error.log。

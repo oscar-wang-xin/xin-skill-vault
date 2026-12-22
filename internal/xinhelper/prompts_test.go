@@ -143,3 +143,26 @@ func TestLoadPromptsPinnedOrderByTimeDesc(t *testing.T) {
 		t.Errorf("置顶排序不对：%s, %s, %s", got[0].ID, got[1].ID, got[2].ID)
 	}
 }
+
+// 同一个 id 的多份版本里，frontmatter pinned: true 的那份才是「提示词管理里置顶的版本」：
+// 浮窗列表的 tooltip 和插入都用它的内容，而不是版本号最高的那份。
+func TestLoadPromptsPrefersVersionPinnedOlderVersion(t *testing.T) {
+	root := t.TempDir()
+	writePromptFile(t, root, "开发/p_9-v1.md", "---\nid: p_9\ntitle: 置顶版\ncategory: 开发\nversion: 1\npinned: true\n---\n\n置顶正文\n")
+	writePromptFile(t, root, "开发/p_9-v2.md", "---\nid: p_9\ntitle: 草稿版\ncategory: 开发\nversion: 2\n---\n\n草稿正文\n")
+
+	got, err := LoadPrompts(root, nil)
+	if err != nil {
+		t.Fatalf("LoadPrompts: %v", err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("同一 id 应只留一份，得到 %d 条：%+v", len(got), got)
+	}
+	p := got[0]
+	if p.Version != 1 || p.Body != "置顶正文" || !p.VersionPinned {
+		t.Errorf("应取版本置顶的 v1：%+v", p)
+	}
+	if p.Pinned {
+		t.Error("卡片置顶来自 pins，这里没传，不该是 true")
+	}
+}

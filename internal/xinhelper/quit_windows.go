@@ -54,7 +54,7 @@ func WaitQuit(onQuit func()) { waitEvent(quitEventName, onQuit) }
 // SignalVisibilityToggle 让正在跑的 xin-helper 切换浮动图标的显示 / 隐藏。没在跑时返回 false。
 func SignalVisibilityToggle() bool { return signalEvent(visibilityEventName) }
 
-// WaitVisibilityToggle 等「显示 / 隐藏浮动图标」信号（主程序托盘菜单「提示词助手」发）。
+// WaitVisibilityToggle 等「显示 / 隐藏浮动图标」信号（主程序托盘菜单「提示词浮窗」发）。
 func WaitVisibilityToggle(onToggle func()) { waitEvent(visibilityEventName, onToggle) }
 
 // SignalExpand 让正在跑的 xin-helper 把面板展开出来（用户再次启动它时用）。没在跑时返回 false。

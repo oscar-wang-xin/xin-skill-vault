@@ -27,6 +27,9 @@ const StatusFileName = "hud-status.json"
 type Status struct {
 	// HotkeyError 非空 = 有快捷键没注册上；内容是与界面语言无关的组合键。
 	HotkeyError string `json:"hotkeyError,omitempty"`
+	// Hidden 浮窗现在是否被藏起来了（不显示）。主程序托盘「提示词浮窗」的勾选看它：
+	// 进程在跑且 Hidden=false 才算「显示中」。
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // StatusPath 返回给定应用数据目录下的 hud-status.json 路径。
@@ -47,9 +50,10 @@ func LoadStatus(path string) Status {
 
 // SaveStatus 写 hud-status.json（原子写）。
 //
-// HotkeyError 为空 = 一切正常：直接把文件删掉，主程序看不到残留的错误。
+// 全部字段都是零值（没有热键错误、浮窗也没被藏起来）= 一切正常：直接把文件删掉，
+// 主程序看不到残留的状态。
 func SaveStatus(path string, s Status) error {
-	if s.HotkeyError == "" {
+	if s.HotkeyError == "" && !s.Hidden {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			return err
 		}

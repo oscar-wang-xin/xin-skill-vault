@@ -716,6 +716,11 @@ export interface HelperStatusDTO {
      * HotkeyError 是热键注册失败的原因；空表示热键可用。
      */
     "hotkeyError": string;
+
+    /**
+     * Hidden 浮窗是否被藏起来了（进程在跑但图标不显示）。
+     */
+    "hidden": boolean;
 }
 
 /**

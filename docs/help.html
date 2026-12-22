@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Xin Skill Vault 使用帮助 · v0.6.1</title>
+<title>Xin Skill Vault 使用帮助 · v0.6.2</title>
 <meta name="description" content="Xin Skill Vault 的完整使用说明：安装、技能库、市场、分发、提示词、设置与备份。">
 <style>
   :root {
@@ -230,7 +230,7 @@
       <path d="M5 3h9l5 5v13H5Z"/><path d="M14 3v5h5"/>
     </svg>
     <b>Xin Skill Vault 使用帮助</b>
-    <span class="ver">v0.6.1</span>
+    <span class="ver">v0.6.2</span>
   </div>
   <span class="spacer"></span>
   <label class="search">
@@ -262,7 +262,7 @@
   <main id="doc">
 <h1>Xin Skill Vault 使用帮助</h1>
 <blockquote>
-<p>适用版本 <strong>0.6.1</strong> ｜ 更新于 2026-12-22</p>
+<p>适用版本 <strong>0.6.2</strong> ｜ 更新于 2026-12-22</p>
 <p>这份文档随每个版本更新。软件内点击右上角的 ? 图标（或「设置 → 关于 → 使用帮助」）打开的是同一份内容；
 HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.html</code>），在线版见 <a href="https://app.zhi-wo.com/app/xin-skill-vault-new/help.html">https://app.zhi-wo.com/app/xin-skill-vault-new/help.html</a>。</p>
 </blockquote>
@@ -688,18 +688,20 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <ul>
 <li><strong>形态</strong>：贴屏幕边缘的一个小火箭图标；鼠标在它上面<strong>停留约 1 秒</strong>、单击它、或按 <code>Ctrl+Alt+P</code> 展开面板（搜索 + 分类 + 列表）。按住图标可拖动（松手时离屏幕边缘 8px 以内自动吸附）。</li>
 <li><strong>自动收起</strong>：鼠标移出面板就自动收起；标题行的「保持打开」可让它保持展开（再点「取消保持」恢复自动收起）。</li>
-<li><strong>记忆</strong>：浮标位置会记住，下次启动回到原位；设置里选「默认展开」时启动后直接展开面板。</li>
+<li><strong>记忆</strong>：浮标位置、以及它当前是显示还是隐藏，都会被记住，下次启动沿用；设置里选「默认展开」时启动后直接展开面板。在设置里重新打开「启用浮动栏」会恢复成显示。</li>
 <li><strong>插入</strong>：在任意应用里把光标放好 → 点面板里的提示词 → 文字直接插到光标处（走「剪贴板 + Ctrl+V」，插入后恢复剪贴板）。</li>
 <li><strong>收集</strong>：选中一段文字 → 按 <code>Ctrl+Alt+S</code>，或点选区旁的划词工具条 → 弹出「收纳卡」→ 保存成一条新提示词；分类默认用上次使用过的，可在设置里改成固定分类。</li>
-<li><strong>划词工具条</strong>：开启「划词把手」后，选中文字时在光标旁出现：保存提示词 / 复制 / 关闭。</li>
+<li><strong>划词工具条</strong>：开启「划词把手」后，选中文字时在光标旁出现：保存提示词 / 复制 / 关闭；在别处点一下（选区取消）会立刻收起。</li>
 <li><strong>新增提示词</strong>：面板顶部的「新增提示词」按钮可直接新建一条提示词（标题 / 分类 / 标签 / 正文）。</li>
 <li><strong>置顶</strong>：列表每条的图钉可置顶 / 取消，可多条置顶，最后置顶的排最上。</li>
-<li><strong>退出</strong>：面板底部的「退出」可直接退出浮窗；浮窗自己的托盘图标右键菜单里也有「退出」。</li>
-<li><strong>语言</strong>：界面语言跟随主程序的语言设置（设置 → 通用 → 语言），在主程序里切换后面板会立刻跟着换，不用重启。</li>
-<li><strong>托盘</strong>：浮窗在任务栏右下角有自己的小火箭托盘图标：左键显示/隐藏面板，右键菜单为 提示词浮窗（勾选=显示中）/ 划词助手（勾选=开）/ 打开主窗口 / 配置 / 退出；「打开主窗口」「配置」会拉起主程序（已在运行就直接切到主窗口），「配置」并进入「设置 → 浮动栏」。主程序托盘（任务栏图标右键）另有：退出 / 提示词助手 - 显示/隐藏 / 划词助手 - 开|关 / 打开主窗口 / 配置；「提示词助手」显示或隐藏浮动图标，「划词助手」开关划词工具条，「配置」打开主窗口并进入「设置 → 浮动栏」。</li>
+<li><strong>悬停提示</strong>：鼠标在列表行上停一会儿会显示这条提示词的正文；正文取「提示词管理」里置顶的那个版本，不是最新草稿。</li>
+<li><strong>同步</strong>：提示词库变了（在主程序里新增、编辑、删除、置顶，或直接改了提示词文件），已经展开的列表会自动刷新。</li>
+<li><strong>退出</strong>：面板底部的「退出」可直接退出浮窗；主程序托盘菜单的「退出」会连同主程序一起退出。</li>
+<li><strong>语言</strong>：界面语言跟随主程序的语言设置（设置 → 通用 → 语言），在主程序里切换后，浮窗面板与主程序托盘菜单的文案都会立刻跟着换，不用重启。</li>
+<li><strong>托盘</strong>：浮窗自己没有托盘图标，一切都从主程序的托盘图标（任务栏右下角）控制。右键菜单：提示词浮窗（勾选=显示中）/ 划词助手（勾选=开）/ 打开主窗口 / 配置 / 退出。「提示词浮窗」显示或隐藏浮动图标（浮窗没启用时点它会先启用并拉起），「划词助手」开关划词工具条，「打开主窗口」把主窗口叫到前台，「配置」把主窗口叫到前台并进入「设置 → 浮动栏」。</li>
 <li><strong>常驻</strong>：启用浮动栏时，关闭主程序只是收进托盘；要完全退出用托盘菜单的「退出」。</li>
 <li><strong>设置</strong>：在 <strong>设置 → 浮动栏</strong>（见 11.5）里开关、换边、改快捷键、划词把手、开机自启等；快捷键被别的程序占用时，设置页会显示注册失败的原因。</li>
-<li><strong>命令行</strong>：<code>xin-helper.exe --force</code> 跳过 <code>hud.json</code> 里的 <code>enabled: false</code> 检查直接启动（手工调试用），<code>--quit</code> 让正在运行的浮窗退出，<code>--version</code> 打印版本号。<code>hud.json</code> 解析不了时按「启用」继续跑并记进 <code>XINHELPER_LOG</code>，不会静默退出。主程序支持 <code>--show</code>（即使设了「启动时最小化到托盘」也把窗口摆出来）与 <code>--settings</code>（启动后直达「设置 → 浮动栏」），供浮窗托盘菜单调用。</li>
+<li><strong>命令行</strong>：<code>xin-helper.exe --force</code> 跳过 <code>hud.json</code> 里的 <code>enabled: false</code> 检查直接启动（手工调试用），<code>--quit</code> 让正在运行的浮窗退出，<code>--version</code> 打印版本号。<code>hud.json</code> 解析不了时按「启用」继续跑并记进 <code>XINHELPER_LOG</code>，不会静默退出。主程序还支持 <code>--show</code>（即使设了「启动时最小化到托盘」也把窗口摆出来）与 <code>--settings</code>（启动后直达「设置 → 浮动栏」）两个命令行参数。</li>
 <li>与主程序不绑定：两边读写同一份提示词文件（<code>~/.xin/prompts</code>），置顶共用 <code>vault.db</code> 的 <code>prompt_pins</code> 表，浮窗配置单独存在 <code>~/.xin-skill-vault/hud.json</code>。</li>
 </ul>
 <hr>
@@ -798,7 +800,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <h3>11.1 通用</h3>
 <p>语言（中文 / English）、启动行为、日志保留天数。</p>
 <p>界面语言默认中文；在「语言」里选 English 后界面切成英文，选择会保存下来，之后以选择为准。</p>
-<p>浮窗（xin-helper）的界面语言也跟随这里，切换后无需重启。</p>
+<p>浮窗（xin-helper）与主程序托盘菜单的文案也跟随这里，切换后无需重启。</p>
 <h3>11.2 外观</h3>
 <ul>
 <li><strong>主题</strong>：六套配色 + 深色板 <code>night</code></li>

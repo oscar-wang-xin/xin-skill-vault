@@ -32,6 +32,13 @@ tasks:
     cmds:
       - task: "{{.GOOS}}:build"
 
+  # 编译提示词浮窗（xin-helper）。必须带 -H windowsgui：不加会编成控制台子系统，
+  # 启动时弹一个黑窗口（release.py 用的也是这套参数）。
+  build-helper:
+    summary: Builds xin-helper as a Windows GUI binary (no console window)
+    cmds:
+      - go build -tags production -trimpath -buildvcs=false -ldflags "-w -s -H windowsgui" -o bin/xin-helper.exe ./cmd/xin-helper
+
   package:
     summary: Packages a production build of the application
     cmds:

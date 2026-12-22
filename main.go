@@ -138,49 +138,55 @@ func main() {
 	})
 	mainWindow = window
 
-	// 托盘始终存在（任务栏图标 = 主程序图标）。右键菜单：退出 /
-	// 提示词助手 - 显示/隐藏 / 划词助手 - 开|关 / 打开主窗口 / 配置。
+	// 托盘始终存在（任务栏图标 = 主程序图标）。右键菜单（Windows）：
+	// 提示词浮窗（勾选）/ 划词助手（勾选）/ —— / 打开主窗口 / 配置 / —— / 退出。
+	// 浮窗自己没有托盘图标，一切都从主程序图标控制。
 	tray := app.SystemTray.New()
 	tray.SetIcon(trayIcon)
 	tray.SetTooltip(version.AppName)
 	menu := app.NewMenu()
-	menu.Add("退出").OnClick(func(*application.Context) {
-		vaultService.StopHelper()
-		vaultService.RequestQuit()
-	})
-	// 提示词助手 / 划词助手只在 Windows 可用（xin-helper 只做 Windows）：
-	// 其它平台不显示这两项，免得点了没反应。
-	var wordItem *application.MenuItem
+	texts := nativeTextsFor(cfg.Language) // 托盘文案跟 config.json 的 language 走（见 i18n.go）
+	var items trayItems
 	if runtime.GOOS == "windows" {
-		menu.Add("提示词助手 - 显示/隐藏").OnClick(func(*application.Context) {
+		// 提示词浮窗 / 划词助手只在 Windows 可用（xin-helper 只做 Windows）：
+		// 其它平台不显示这两项，免得点了没反应。
+		items.float = menu.AddCheckbox(texts.PromptWindow, vaultService.HelperShown())
+		items.float.OnClick(func(*application.Context) {
 			vaultService.ToggleHelperVisibility()
 		})
-		wordItem = menu.Add(wordMenuLabel(vaultService.GetHelperConfig().WordHandle))
-		wordItem.OnClick(func(ctx *application.Context) {
-			on := vaultService.ToggleWordHandle()
-			ctx.ClickedMenuItem().SetLabel(wordMenuLabel(on))
+		items.word = menu.AddCheckbox(texts.SelectionHelper, vaultService.GetHelperConfig().WordHandle)
+		items.word.OnClick(func(*application.Context) {
+			vaultService.ToggleWordHandle()
 		})
+		menu.AddSeparator()
 	}
-	menu.Add("打开主窗口").OnClick(func(*application.Context) {
+	items.open = menu.Add(texts.OpenMainWindow)
+	items.open.OnClick(func(*application.Context) {
 		window.Show()
 		window.Focus()
 	})
-	menu.Add("配置").OnClick(func(*application.Context) {
+	items.settings = menu.Add(texts.Settings)
+	items.settings.OnClick(func(*application.Context) {
 		window.Show()
 		window.Focus()
 		vaultService.RequestOpenSettings() // 前端还没注册监听时由它兜底
 		window.EmitEvent("app:open-settings")
+	})
+	if runtime.GOOS == "windows" {
+		menu.AddSeparator()
+	}
+	items.quit = menu.Add(texts.Quit)
+	items.quit.OnClick(func(*application.Context) {
+		vaultService.StopHelper()
+		vaultService.RequestQuit()
 	})
 	tray.SetMenu(menu)
 	tray.OnClick(func() {
 		window.Show()
 		window.Focus()
 	})
-	// 「设置 → 浮动栏」里改了划词把手开关时，托盘菜单的文字跟着变（经 InvokeSync 在主线程改）。
-	stopWordMenuWatch := func() {}
-	if wordItem != nil {
-		stopWordMenuWatch = watchWordHandleMenu(wordItem, vaultService)
-	}
+	// 轮询：勾选跟着「设置 → 浮动栏」/ 浮窗状态走；语言变了就把托盘文案整组换掉。
+	stopHelperMenuWatch := watchTrayMenu(items, vaultService)
 	window.RegisterHook(events.Common.WindowClosing, func(event *application.WindowEvent) {
 		// 前端确认“退出”后放行关闭事件，避免再次弹窗。
 		if vaultService.Quitting() {
@@ -219,37 +225,71 @@ func main() {
 		logger.Error("application exited", "error", err)
 		os.Exit(1)
 	}
-	stopWordMenuWatch()
+	stopHelperMenuWatch()
 }
 
-// wordMenuWatchInterval 是托盘菜单跟设置同步的轮询间隔。
-const wordMenuWatchInterval = 2 * time.Second
+// helperMenuWatchInterval 是托盘菜单跟设置 / 浮窗状态同步的轮询间隔。
+const helperMenuWatchInterval = 2 * time.Second
 
-// watchWordHandleMenu 让托盘菜单「划词助手」的文字跟着设置里的开关变。
+// trayItems 是托盘菜单里需要程序化更新的项（float / word 只在 Windows 上有）。
+type trayItems struct {
+	float, word          *application.MenuItem
+	open, settings, quit *application.MenuItem
+}
+
+// watchTrayMenu 让托盘的勾选跟设置 / 浮窗状态走，语言切换时把文案整组换掉。
 //
-// 设置页改开关走服务层调用（不在主线程），而 wails 的 MenuItem.SetLabel 直接调
-// Win32 SetMenuItemInfo，只能主线程调用。wails v3.1.0 没有导出的 App 方法能派发到主线程，
-// 但 pkg/application 导出了 InvokeSync(func()) —— 轮询到变化时经它把 SetLabel 送回主线程。
-func watchWordHandleMenu(item *application.MenuItem, svc *vault.Service) (stop func()) {
+// 设置页改开关走服务层调用（不在主线程），浮窗自己也可能改显示 / 隐藏、切语言；
+// 而 wails 的 MenuItem.SetChecked / SetLabel 直接调 Win32，只能主线程调用。wails v3.1.0
+// 没有导出的 App 方法能派发到主线程，但 pkg/application 导出了 InvokeSync(func()) ——
+// 轮询到变化时经它送回主线程。
+func watchTrayMenu(items trayItems, svc *vault.Service) (stop func()) {
 	done := make(chan struct{})
 	stopped := make(chan struct{})
 	go func() {
 		defer close(stopped)
-		ticker := time.NewTicker(wordMenuWatchInterval)
+		ticker := time.NewTicker(helperMenuWatchInterval)
 		defer ticker.Stop()
-		last := svc.GetHelperConfig().WordHandle
+		lastWord, lastFloat := false, false
+		if items.word != nil {
+			lastWord = items.word.Checked()
+		}
+		if items.float != nil {
+			lastFloat = items.float.Checked()
+		}
+		lastLang := svc.GetConfig().Language
 		for {
 			select {
 			case <-done:
 				return
 			case <-ticker.C:
-				on := svc.GetHelperConfig().WordHandle
-				if on == last {
-					continue
+				if items.word != nil {
+					if on := svc.GetHelperConfig().WordHandle; on != lastWord {
+						lastWord = on
+						application.InvokeSync(func() { items.word.SetChecked(on) })
+					}
 				}
-				last = on
-				label := wordMenuLabel(on)
-				application.InvokeSync(func() { item.SetLabel(label) })
+				if items.float != nil {
+					if shown := svc.HelperShown(); shown != lastFloat {
+						lastFloat = shown
+						application.InvokeSync(func() { items.float.SetChecked(shown) })
+					}
+				}
+				if lang := svc.GetConfig().Language; lang != lastLang {
+					lastLang = lang
+					tx := nativeTextsFor(lang)
+					application.InvokeSync(func() {
+						if items.float != nil {
+							items.float.SetLabel(tx.PromptWindow)
+						}
+						if items.word != nil {
+							items.word.SetLabel(tx.SelectionHelper)
+						}
+						items.open.SetLabel(tx.OpenMainWindow)
+						items.settings.SetLabel(tx.Settings)
+						items.quit.SetLabel(tx.Quit)
+					})
+				}
 			}
 		}
 	}()
@@ -261,14 +301,6 @@ func watchWordHandleMenu(item *application.MenuItem, svc *vault.Service) (stop f
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
-}
-
-// wordMenuLabel 托盘菜单「划词助手」的显示文字。
-func wordMenuLabel(on bool) string {
-	if on {
-		return "划词助手 - 开"
-	}
-	return "划词助手 - 关"
 }
 
 // hasArg 命令行参数里有没有指定的开关。

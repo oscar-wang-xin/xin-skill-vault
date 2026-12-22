@@ -462,6 +462,14 @@ export function HelperEnabled(): $CancellablePromise<boolean> {
 }
 
 /**
+ * HelperShown 浮窗现在是否显示着（进程在跑、且没被藏起来）。
+ * 主程序托盘「提示词浮窗」的勾选用它：勾 = 显示中。
+ */
+export function HelperShown(): $CancellablePromise<boolean> {
+    return $Call.ByID(3187440668);
+}
+
+/**
  * ImportAgentSkill 把 Agent 目录中的一个技能复制回技能库。
  * Update=true 时替换技能库中的旧副本，旧副本会先进入回收站。
  */
@@ -1030,7 +1038,7 @@ export function TakePendingOpenSettings(): $CancellablePromise<boolean> {
 }
 
 /**
- * ToggleHelperVisibility 主程序托盘「提示词助手 - 显示/隐藏」：切换浮动图标的显示 / 隐藏。
+ * ToggleHelperVisibility 主程序托盘「提示词浮窗」：切换浮动图标的显示 / 隐藏。
  * 
  * 没启用就先启用并拉起 xin-helper；没在跑就拉起来。
  */

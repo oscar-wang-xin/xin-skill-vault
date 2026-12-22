@@ -101,8 +101,12 @@ func (s *Service) SaveHelperConfig(req ipc.HelperConfigDTO) (ipc.HelperConfigDTO
 	if err != nil {
 		current = xinhelper.DefaultConfig()
 	}
+	wasEnabled := current.Enabled
 	cfg := helperConfigFromDTO(req)
 	current = mergeHelperConfig(current, cfg)
+	if current.Enabled && !wasEnabled {
+		current.Hidden = false // 重新启用 = 要看到浮标，别沿用上次「隐藏」的状态
+	}
 	current.Normalize()
 	if err := s.saveHelperConfig(current); err != nil {
 		return ipc.HelperConfigDTO{}, ipc.Wrap(ipc.CodeIO, "保存浮动栏配置失败", err)
@@ -198,17 +202,29 @@ func (s *Service) HelperEnabled() bool {
 	return err == nil && cfg.Enabled
 }
 
-// ToggleHelperVisibility 主程序托盘「提示词助手 - 显示/隐藏」：切换浮动图标的显示 / 隐藏。
+// HelperShown 浮窗现在是否显示着（进程在跑、且没被藏起来）。
+// 主程序托盘「提示词浮窗」的勾选用它：勾 = 显示中。
+func (s *Service) HelperShown() bool {
+	if runtime.GOOS != "windows" || !xinhelper.HelperRunning() {
+		return false
+	}
+	return !xinhelper.LoadStatus(s.helperStatusFile()).Hidden
+}
+
+// ToggleHelperVisibility 主程序托盘「提示词浮窗」：切换浮动图标的显示 / 隐藏。
 //
 // 没启用就先启用并拉起 xin-helper；没在跑就拉起来。
 func (s *Service) ToggleHelperVisibility() {
 	cfg := s.GetHelperConfig()
 	if !cfg.Enabled {
+		_, _ = xinhelper.UpdateConfig(s.helperConfigFile(), func(c *xinhelper.Config) { c.Hidden = false })
 		cfg.Enabled = true
 		_, _ = s.SaveHelperConfig(cfg)
 		return
 	}
 	if !xinhelper.HelperRunning() {
+		// 从托盘把它拉起来 = 想「显示」：先清掉上次记下的 hidden，否则刚起来的浮窗还是藏着的
+		_, _ = xinhelper.UpdateConfig(s.helperConfigFile(), func(c *xinhelper.Config) { c.Hidden = false })
 		s.startHelper()
 		return
 	}

@@ -37,9 +37,12 @@ type Config struct {
 	CollectCategoryMode string  `json:"collectCategoryMode"` // last | fixed
 	FixedCategory       string  `json:"fixedCategory"`
 	WordHandle          bool    `json:"wordHandle"`
-	RestoreClipboard    bool    `json:"restoreClipboard"`
-	AutoStart           bool    `json:"autoStart"`
-	LastCollectCategory string  `json:"lastCollectCategory,omitempty"`
+	// Hidden 浮标被藏起来了（主程序托盘「提示词浮窗」切换的结果）。存盘 → 下次启动
+	// 还按这个状态显示 / 隐藏，而不是回到默认的「显示」。
+	Hidden              bool   `json:"hidden,omitempty"`
+	RestoreClipboard    bool   `json:"restoreClipboard"`
+	AutoStart           bool   `json:"autoStart"`
+	LastCollectCategory string `json:"lastCollectCategory,omitempty"`
 
 	// 浮标位置（窗口左上角，DIP，含四周阴影边）与展开面板的尺寸（含阴影边）。
 	// nil（JSON 里没有这两个键）表示还没记过：启动时回落到 placePoint（贴配置里的

@@ -57,7 +57,7 @@ Screenshots come from the running desktop app; the data shown is illustrative.
 | **Resources** | Two tabs: **Market** and **Recommended**. Market ships with `skills.sh` and supports custom static `index.json` sources, with descriptions, installs, stars, versions, search, filtering, card/list views, and real installs. Recommended reads a remote curated feed. |
 | **Prompts** | Two tabs: **Mine** and **Tips**. Mine supports hierarchical categories, tags, version history, Markdown preview, full-text search, import/export, and {{variables}} fill-in on copy with reusable value presets; Tips reads a remote feed of curated prompts you can copy or add to Mine in one click. |
 | **Prompt Lab** | Rule-based prompt review with a six-dimension score, deterministic rewrites you can adopt one by one, a template reorder, related examples, and an optional local-model rewrite; prompt cards show a score badge. |
-| **Floating window** | Prompt floating window (`xin-helper`, Windows only): a rocket icon docked to the right screen edge; `Ctrl+Alt+P` opens a panel of frequent prompts and clicking one inserts it at the cursor in any app; `Ctrl+Alt+S` or the rocket beside a text selection collects it into the prompt library; its UI language follows the main app's language setting (Chinese / English). |
+| **Floating window** | Prompt floating window (`xin-helper`, Windows only): a floating icon docked to the screen edge; `Ctrl+Alt+P` opens a panel of frequent prompts and clicking one inserts it at the cursor in any app; `Ctrl+Alt+S` or the selection toolbar beside the text collects it into the prompt library; its UI language follows the main app's language setting (Chinese / English). |
 | **Projects** | Projects connect agents and skills with diffing, batch sync, backup, and trash. |
 | **Settings** | Storage usage, trash and log retention, daily auto backup, module visibility, portable mode, and the built-in guide. |
 
@@ -201,9 +201,9 @@ Enable, disable, or edit a path in **Settings → Agents**, or add a custom agen
 
 ### Prompt floating window (xin-helper)
 
-- **xin-helper** is a standalone Windows app shipped with the Windows installer and portable zip. It docks a rocket icon to the right screen edge; `Ctrl+Alt+P` (configurable) toggles the prompt panel, and clicking a prompt inserts it at the cursor of the previously active window via clipboard + Ctrl+V, restoring the clipboard afterwards.
-- Select text in any app and press `Ctrl+Alt+S`, or click the small rocket that appears beside the selection, to open the collect card and save it as a new prompt. The category defaults to the last used one.
-- Closing the main app does not close the floating window. The floating window has its own tray icon in the notification area: left click shows / hides the panel, and its right-click menu has Prompt window (checked while shown), Selection helper (checked while on), Open main window, Settings and Quit. The **Quit** button at the bottom of the panel works too (the main app's tray menu → Quit exits both). Tune it in **Settings → Floating window** (Windows only).
+- **xin-helper** is a standalone Windows app shipped with the Windows installer and portable zip. It docks a floating icon to the screen edge; `Ctrl+Alt+P` (configurable) toggles the prompt panel, and clicking a prompt inserts it at the cursor of the previously active window via clipboard + Ctrl+V, restoring the clipboard afterwards.
+- Select text in any app and press `Ctrl+Alt+S`, or click the selection toolbar that appears beside the selection, to open the collect card and save it as a new prompt. The category defaults to the last used one.
+- Closing the main app does not close the floating window. The floating window has no tray icon of its own: everything is controlled from the main app's tray icon in the notification area, whose right-click menu has Prompt window (checked while shown), Selection helper (checked while on), Open main window, Settings and Quit. The **Quit** button at the bottom of the panel works too. Tune it in **Settings → Floating window** (Windows only).
 - Command line: `xin-helper.exe --force` starts the floating window even when `hud.json` says `enabled: false` (or the file does not exist yet) — for running the helper by hand while debugging. `--quit` tells a running instance to exit, `--version` prints its version. A `hud.json` that cannot be parsed is treated as enabled (the helper keeps running and logs it to `XINHELPER_LOG`) rather than silently exiting.
 
 ### Update notices
@@ -258,7 +258,7 @@ Put skills in `data/skills`. Copy the whole folder to another machine and keep w
 
 The full manual is **[docs/help.md](docs/help.md)** (Chinese only) — installation, interface, vault, market, distribution, prompts, settings, backup and FAQ, also available as **[HTML](docs/help.html)**. The in-app copy opens from the **?** button beside the notification bell (or **Settings → About → User guide**).
 
-The interface supports Simplified Chinese and English. Switch languages in **Settings → General → Language**; the change applies immediately.
+The interface supports Simplified Chinese and English. Switch languages in **Settings → General → Language**; the change applies immediately, including the floating panel and the main app's tray menu.
 
 **Settings → Data & Backup → Module visibility** has two independent switches: disable Skill recommendations and disable prompt tips. Both are off by default; turning one on hides the corresponding **Resources → Recommended** or **Prompts → Tips** tab.
 
@@ -366,6 +366,8 @@ Most project documentation is currently written in Simplified Chinese.
 - [Prompt tips feed format](docs/prompt-tips.md)
 - [Update source format](docs/update-sources.md)
 - [Changelog](CHANGELOG.md)
+- [v0.6.2 release notes](docs/releases/v0.6.2.md)
+- [v0.6.1 release notes](docs/releases/v0.6.1.md)
 - [v0.6.0 release notes](docs/releases/v0.6.0.md)
 - [v0.5.5 release notes](docs/releases/v0.5.5.md)
 - [Older release notes](docs/releases/v0.2.5.md)
