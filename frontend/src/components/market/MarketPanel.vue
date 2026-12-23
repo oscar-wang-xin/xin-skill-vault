@@ -15,6 +15,7 @@ import { choiceAction } from "@/lib/choice";
 import type { MarketItem } from "@/lib/types";
 import { checkMarketUpdates, getMarketDetails, lastServiceError, listMarket, serviceErrorText } from "@/services/vault";
 import { setMarketSkillCount } from "@/lib/market-count";
+import { enqueueSkillUpdate, isPendingKey, isRunningKey } from "@/lib/skill-update-queue";
 import { loadMarketSources, marketSources, persistMarketSources } from "@/lib/market-sources";
 import MarketURLInstallDialog from "@/components/market/MarketURLInstallDialog.vue";
 import { marketFavoriteIds, marketNote, setMarketFavorite } from "@/lib/market-favorites";
@@ -176,6 +177,8 @@ const busyMarketId = ref<string | null>(null);
 
 const installedCount = computed(() => items.value.filter((m) => isInstalled(m)).length);
 const updatableCount = computed(() => items.value.filter((m) => hasUpdate(m)).length);
+/** 批量更新正在跑或已排队：按钮要显示状态并禁用，避免「确认完没反应」。 */
+const batchUpdating = computed(() => isRunningKey("market:all") || isPendingKey("market:all"));
 
 type InstallFilter = "all" | "installed" | "updatable" | "uninstalled" | "favorite";
 const installFilter = ref<InstallFilter>("all");
@@ -638,14 +641,25 @@ const updateItem = async (m: MarketItem, quiet = false): Promise<boolean> => {
   return false;
 };
 
-const update = async (m: MarketItem) => {
-  if (busyMarketId.value) return;
-  busyMarketId.value = m.id;
-  try {
-    await updateItem(m);
-  } finally {
-    busyMarketId.value = null;
-  }
+/**
+ * 更新一条技能。更新是独占操作，所以走串行队列：
+ * 正在更新时点另一条不会「没反应」，而是排进队列并提示。
+ */
+const update = (m: MarketItem) => {
+  const key = m.slug || m.id;
+  const queued = enqueueSkillUpdate({
+    key,
+    name: m.name,
+    run: async () => {
+      busyMarketId.value = m.id;
+      try {
+        return await updateItem(m);
+      } finally {
+        busyMarketId.value = null;
+      }
+    },
+  });
+  if (queued && isPendingKey(key)) ui.toast(t("market.update_queued", { name: m.name }), "info");
 };
 
 const updateAll = async () => {
@@ -654,28 +668,45 @@ const updateAll = async () => {
     ui.toast(t("market.there_are_currently_no_skills_that_can_be_updated"), "info");
     return;
   }
+  // 已经在批量更新（或已排在队列里）：先给出回执，别让用户确认完什么也没发生。
+  if (isRunningKey("market:all") || isPendingKey("market:all")) {
+    ui.toast(t("market.update_all_running"), "info");
+    return;
+  }
   if (!(await confirmAction(t("market.update_confirm", { count: list.length }), {
     title: t("market.update_installed_skills"),
     confirmText: t("market.update"),
   }))) return;
   // 批量更新耗时长，必须有进度条：既防误以为卡死，也不允许重复点。
-  let failed = 0;
-  let done = 0;
-  beginBatchProgress(t("market.update_all", { count: list.length }), list.length, t("batch.processing"));
-  try {
-    for (const item of list) {
+  // 整批作为队列里的一个任务：正在更新单条时点「全部更新」会排队，而不是被丢掉。
+  const queued = enqueueSkillUpdate({
+    key: "market:all",
+    name: t("market.update_all", { count: list.length }),
+    run: async () => {
+      let failed = 0;
+      let done = 0;
+      beginBatchProgress(t("market.update_all", { count: list.length }), list.length, t("batch.processing"));
       try {
-        if (!(await updateItem(item, true))) failed++;
-      } catch {
-        failed++;
+        for (const item of list) {
+          try {
+            if (!(await updateItem(item, true))) failed++;
+          } catch {
+            failed++;
+          }
+          done++;
+          updateBatchProgress(done, item.name);
+        }
+      } finally {
+        finishBatchProgress();
       }
-      done++;
-      updateBatchProgress(done, item.name);
-    }
-  } finally {
-    finishBatchProgress();
+      ui.toast(failed ? t("market.update_partial", { count: failed }) : t("market.updated_count", { count: list.length }), failed ? "warn" : "ok");
+      return failed === 0;
+    },
+  });
+  // 前面还有别的更新在跑：已入队，明确告诉用户「排在后面」。
+  if (queued && isPendingKey("market:all")) {
+    ui.toast(t("market.update_all_queued", { count: list.length }), "info");
   }
-  ui.toast(failed ? t("market.update_partial", { count: failed }) : t("market.updated_count", { count: list.length }), failed ? "warn" : "ok");
 };
 
 const install = async (m: MarketItem) => {
@@ -864,11 +895,14 @@ const uninstallFromDetail = () => {
         class="btn"
         type="button"
         :class="{ 'icon-only': toolbarTier === 0 }"
-        :data-tip="$t('market.update_all_tip', { count: updatableCount })"
+        :disabled="batchUpdating"
+        :data-tip="batchUpdating ? $t('market.update_all_running') : $t('market.update_all_tip', { count: updatableCount })"
         :aria-label="$t('market.update_all_aria', { count: updatableCount })"
         @click="updateAll"
       >
-        <AppIcon name="download" :size="15" /><span v-if="toolbarTier > 0">{{ $t("market.update_all", { count: updatableCount }) }}</span>
+        <AppIcon name="download" :size="15" /><span v-if="toolbarTier > 0">{{
+          batchUpdating ? $t("market.update_queued_label") : $t("market.update_all", { count: updatableCount })
+        }}</span>
       </button>
       <button
         class="btn"

@@ -3,18 +3,20 @@ export const APP_META = {
   name: "Xin Skill Vault",
   /** 一句话简介 */
   tagline: "把散落在各家 Agent 里的技能，收进一个本地仓库统一管理。",
-  version: "0.6.4",
+  version: "0.6.5",
   license: "MIT",
   /** 发布仓库地址；未配置时更新检查与更新日志入口隐藏。 */
   releases: "https://github.com/oscar-wang-xin/xin-skill-vault/releases",
   /** 当前版本的更新说明，显示在总览页。 */
   releaseNotes: [
-    "提示词优化页：从提示词库载入的提示词底部新增「保存」按钮（主按钮），直接覆盖当前显示的版本。",
-    "英文界面的计数文案在数量为 1 时使用单数形式；浮窗的收集卡 / 添加卡在正文为空或保存失败时给出提示。",
+    "技能库按上游仓库的提交检查更新，侧栏「技能库」旁显示可更新数量；工具栏刷新会强制重新检查。",
+    "更新检查不再占用 GitHub API 额度，手动刷新不受每小时 60 次限制。",
+    "技能更新改为排队执行：正在更新时点其他技能会入队并显示「排队中」，依次自动完成。",
   ],
   /** 与 releaseNotes 一一对应的英文版本。 */
   releaseNotesEn: [
-    "Prompt Lab: a new primary Save button on prompts loaded from the library overwrites the displayed version in place.",
-    "English count labels now use singular forms for a count of one; the floating window's collect / new-prompt cards show a hint when the body is empty or saving fails.",
+    "The vault checks installed skills against their upstream commits and shows the pending update count beside Library in the sidebar; the toolbar refresh forces a re-check.",
+    "Update checks no longer consume the GitHub API quota, so manual refreshes are not limited to 60 per hour.",
+    "Skill updates now run in a queue: clicking another skill while one is updating queues it and shows Queued, then it starts automatically.",
   ],
 } as const;

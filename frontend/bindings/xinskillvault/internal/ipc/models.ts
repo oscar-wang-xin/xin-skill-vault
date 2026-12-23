@@ -984,6 +984,11 @@ export interface MarketUpdateRepo {
  */
 export interface MarketUpdateRequest {
     "repos": MarketUpdateRepo[] | null;
+
+    /**
+     * Force 为 true 时忽略本地缓存的有效期，强制重新查 GitHub（用户手动点「检查更新」时用）。
+     */
+    "force"?: boolean;
 }
 
 /**

@@ -10,7 +10,9 @@ import FlowStage from "@/components/FlowStage.vue";
 import OnboardingCard from "@/components/OnboardingCard.vue";
 import ViewSkeleton from "@/components/ViewSkeleton.vue";
 import { APP_META } from "@/lib/app-meta";
-import { loadMarketUpdates, type MarketUpdate } from "@/lib/market-updates";
+import { loadMarketUpdates, updateCommitLabel, type MarketUpdate } from "@/lib/market-updates";
+import { enqueueSkillUpdate, isPendingKey } from "@/lib/skill-update-queue";
+import { setUpdatableSkillCount } from "@/lib/updatable-skills";
 import { serviceErrorText } from "@/services/vault";
 import type { Skill } from "@/lib/types";
 import { useUiStore } from "@/stores/ui";
@@ -77,7 +79,12 @@ const refreshUpdates = async () => {
   if (!vault.backendLoaded || updatesLoading.value) return;
   updatesLoading.value = true;
   try {
-    updates.value = await loadMarketUpdates(skills.value);
+    const next = await loadMarketUpdates(skills.value);
+    // null = 这次没问成：保留上次结果，别把角标清成 0。
+    if (next) {
+      updates.value = next;
+      setUpdatableSkillCount(next.length); // 侧栏「技能库」的可更新角标
+    }
   } finally {
     updatesLoading.value = false;
   }
@@ -87,17 +94,29 @@ const checkVersionUpdate = async () => {
   await updateStore.check(true);
 };
 
-const applyUpdate = async (entry: MarketUpdate) => {
-  if (updating.value) return;
-  updating.value = entry.item.id;
-  const ok = await vault.updateMarketItem(entry.item);
-  updating.value = "";
-  if (!ok) {
-    ui.toast(t("overview.update_failed", { error: serviceErrorText(entry.skill.name) }), "warn");
-    return;
-  }
-  ui.toast(t("overview.updated", { name: entry.skill.name }), "ok");
-  await refreshUpdates();
+/** 更新一条技能：走串行队列，正在更新时点另一条会排队而不是没反应。 */
+const applyUpdate = (entry: MarketUpdate) => {
+  const key = entry.skill.slug || entry.skill.id;
+  const queued = enqueueSkillUpdate({
+    key,
+    name: entry.skill.name,
+    run: async () => {
+      updating.value = entry.item.id;
+      try {
+        const ok = await vault.updateMarketItem(entry.item);
+        if (!ok) {
+          ui.toast(t("overview.update_failed", { error: serviceErrorText(entry.skill.name) }), "warn");
+          return false;
+        }
+        ui.toast(t("overview.updated", { name: entry.skill.name }), "ok");
+        await refreshUpdates();
+        return true;
+      } finally {
+        updating.value = "";
+      }
+    },
+  });
+  if (queued && isPendingKey(key)) ui.toast(t("market.update_queued", { name: entry.skill.name }), "info");
 };
 
 const loadOverview = () => {
@@ -185,16 +204,22 @@ const scanAgents = async () => {
             <span class="attn-dot warn"></span>
             <div class="attn-main">
               <b>{{ entry.skill.name }}</b>
-              <small>v{{ entry.skill.version }} → v{{ entry.item.version }}</small>
+              <small :data-tip="entry.message || undefined">{{ updateCommitLabel(entry) }}</small>
             </div>
             <button
               class="btn sm"
               type="button"
-              :disabled="updating === entry.item.id"
+              :disabled="updating === entry.item.id || isPendingKey(entry.skill.slug || entry.skill.id)"
               :data-tip="$t('overview.tip_update_skill', { name: entry.skill.name })"
               @click="applyUpdate(entry)"
             >
-              {{ updating === entry.item.id ? $t("overview.updating") : $t("overview.update") }}
+              {{
+                updating === entry.item.id
+                  ? $t("overview.updating")
+                  : isPendingKey(entry.skill.slug || entry.skill.id)
+                    ? $t("overview.queued")
+                    : $t("overview.update")
+              }}
             </button>
           </li>
         </ul>

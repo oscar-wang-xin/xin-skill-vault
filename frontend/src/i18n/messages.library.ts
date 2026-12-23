@@ -228,6 +228,7 @@ export const libraryMessages = {
   "library.skill_md_name": { zh: "SKILL.md 名称：{name}", en: "SKILL.md name: {name}" },
   "library.update_named": { zh: "更新 {name}", en: "Update {name}" },
   "library.updating": { zh: "更新中…", en: "Updating…" },
+  "library.queued": { zh: "排队中", en: "Queued" },
   "library.has_update": { zh: "有更新", en: "Update available" },
   "library.tags_tip": { zh: "标签：{tag}", en: "Tags: {tag}" },
   "library.last_updated": { zh: "最后更新：{date}", en: "Last updated: {date}" },

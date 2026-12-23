@@ -315,6 +315,8 @@ svg { display: block; flex: none; }
   font-size: 10.5px; font-weight: 600; display: grid; place-items: center;
   font-variant-numeric: tabular-nums;
 }
+/* 紧跟在总数后面时不再抢 auto 外边距（两个 auto 会把它们撑开） */
+.nav-item .count + .dot-badge { margin-left: 0; }
 .nav-item .kbd-hint { margin-left: auto; opacity: 0; }
 .nav-item:hover .kbd-hint { opacity: 1; }
 

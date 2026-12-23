@@ -77,13 +77,14 @@ export async function getMarketDetails(urls: string[]): Promise<MarketDetailDTO[
   }
 }
 
-/** 检查这些技能在上游仓库是否有新提交；后端不可用时返回 null。 */
+/** 检查这些技能在上游仓库是否有新提交；force 跳过后端 6 小时缓存。后端不可用时返回 null。 */
 export async function checkMarketUpdates(
   repos: { slug: string; repo: string; path?: string; ref?: string; commit?: string }[],
+  force = false,
 ): Promise<MarketUpdateDTO[] | null> {
   if (!repos.length) return [];
   try {
-    const result = await VaultService.CheckMarketUpdates({ repos });
+    const result = await VaultService.CheckMarketUpdates({ repos, force });
     return result.items ?? [];
   } catch (error) {
     captureServiceError(error);

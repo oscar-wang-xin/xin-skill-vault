@@ -19,6 +19,7 @@ export const appMessages = {
   "app.group_lab": { zh: "实验", en: "Lab" },
   "app.group_system": { zh: "系统", en: "System" },
   "app.nav_tip": { zh: "{title}（{shortcut}）", en: "{title} ({shortcut})" },
+  "app.updatable_skills_tip": { zh: "{count} 个技能有更新", en: "{count} skills have updates" },
   "app.main_nav": { zh: "主导航", en: "Main navigation" },
   "app.local_vault": { zh: "本地仓库", en: "Local vault" },
   "app.local": { zh: "本地", en: "Local" },

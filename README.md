@@ -208,7 +208,9 @@ Enable, disable, or edit a path in **Settings → Agents**, or add a custom agen
 
 ### Update notices
 
-The skill vault checks enabled market sources on first open and on manual refresh. Skills with a newer version show a clickable **Update** badge that installs the new version directly.
+On first open of the skill vault, and on every manual refresh, each installed skill is compared with its own upstream repository (the last commit that touched the skill's directory, not the whole repository's push time); the toolbar refresh forces a re-check. Skills with a newer upstream commit show a clickable **Update available** badge, and the sidebar shows how many updates are waiting. Skills without an upstream repository (imported locally or installed by hand) are not checked.
+
+Updates run one at a time: clicking another skill while one is updating queues it, the button shows **Queued**, and it starts automatically when the current update finishes.
 
 The app also checks for its own updates on startup. When one is available, a notice appears in the lower-right corner and a new-version badge appears beside the version on Overview. Windows can download, quit, and install after confirmation; macOS and Linux open the matching Release download page.
 
@@ -366,6 +368,7 @@ Most project documentation is currently written in Simplified Chinese.
 - [Prompt tips feed format](docs/prompt-tips.md)
 - [Update source format](docs/update-sources.md)
 - [Changelog](CHANGELOG.md)
+- [v0.6.5 release notes](docs/releases/v0.6.5.md)
 - [v0.6.4 release notes](docs/releases/v0.6.4.md)
 - [v0.6.3 release notes](docs/releases/v0.6.3.md)
 - [v0.6.2 release notes](docs/releases/v0.6.2.md)

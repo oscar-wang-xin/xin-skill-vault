@@ -99,6 +99,19 @@ export const marketMessages = {
   "market.unsaved": { zh: "未保存", en: "Unsaved" },
   "market.updatable": { zh: "可更新", en: "Updatable" },
   "market.update": { zh: "更新", en: "Update" },
+  "market.update_queued": {
+    zh: "{name} 已加入更新队列，前一条完成后自动开始",
+    en: "{name} queued; it starts when the current update finishes",
+  },
+  "market.update_queued_label": { zh: "排队中", en: "Queued" },
+  "market.update_all_queued": {
+    zh: "{count} 个技能的批量更新已加入队列，前面的任务完成后自动开始",
+    en: "Batch update of {count} skills queued; it starts when the current task finishes",
+  },
+  "market.update_all_running": {
+    zh: "批量更新正在进行或已排队",
+    en: "A batch update is already running or queued",
+  },
   "market.update_available": { zh: "有更新", en: "Update available" },
   "market.update_installed_skills": { zh: "更新已安装技能", en: "Update installed skills" },
   "market.update_market": { zh: "更新市场", en: "Update market" },

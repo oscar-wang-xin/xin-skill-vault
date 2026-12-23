@@ -16,6 +16,8 @@ defineProps<{
   checked: boolean;
   active: boolean;
   updating: boolean;
+  /** 已排进更新队列、还没开始（前面还有别的技能在更新）。 */
+  queued: boolean;
   updateAvailable: boolean;
   agents: Agent[];
 }>();
@@ -74,7 +76,7 @@ const emit = defineEmits<{
           :aria-label="$t('library.update_named', { name: skill.name })"
           @click.stop="emit('update')"
           @keydown.stop
-        >{{ updating ? $t("library.updating") : $t("library.has_update") }}</button>
+        >{{ updating ? $t("library.updating") : queued ? $t("library.queued") : $t("library.has_update") }}</button>
         <span v-if="!skill.enabled" class="badge">{{ $t("library.disable") }}</span>
       </div>
       <div class="lg-desc">{{ skill.desc }}</div>

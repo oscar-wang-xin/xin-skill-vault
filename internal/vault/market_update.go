@@ -5,11 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -18,7 +21,7 @@ import (
 )
 
 // marketRepoTTL 是提交信息的缓存有效期。
-// GitHub 未认证接口每小时只允许 60 次，必须缓存；同一目录的提交不变时也没有重查的必要。
+// 同一目录的提交不变时没有重查的必要；GitHub 侧也有额度，缓存是第一道保护。
 const marketRepoTTL = 6 * time.Hour
 
 // marketRepoTransientTTL 是「暂时失败」（限流 / 网络错误 / 5xx）的缓存有效期。
@@ -30,6 +33,106 @@ const marketRepoWorkers = 4
 
 // githubAPIBase 是 GitHub REST 接口地址；抽成变量便于测试替换。
 var githubAPIBase = "https://api.github.com"
+
+// githubWebBase 是 github.com 网页地址。提交的 Atom 流从这里取：它走网页通道，
+// 不消耗 REST API 的额度，是查询上游提交的默认路径。
+var githubWebBase = "https://github.com"
+
+// githubAPIGate 是 REST API 的本地额度闸门。
+//
+// 未认证请求每小时只有 60 次：一次「强制刷新」把额度打光后，后续检查会全部失败。
+// 所以只要某个响应说本小时额度已用完（X-RateLimit-Remaining: 0），到 reset 之前
+// 直接按「暂时问不到」返回，不再把请求发出去 —— 不烧额度，也不会让界面一片失败。
+type githubAPIGate struct {
+	mu           sync.Mutex
+	blockedUntil time.Time
+}
+
+var apiGate githubAPIGate
+
+// blocked 报告现在是否处在额度用尽的暂停期。
+func (g *githubAPIGate) blocked(now time.Time) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return now.Before(g.blockedUntil)
+}
+
+// observe 读响应头：额度归零就暂停到 reset（多留 5 秒，避免边界上抢跑）。
+func (g *githubAPIGate) observe(resp *http.Response, now time.Time) {
+	if resp == nil || strings.TrimSpace(resp.Header.Get("X-RateLimit-Remaining")) != "0" {
+		return
+	}
+	reset, err := strconv.ParseInt(strings.TrimSpace(resp.Header.Get("X-RateLimit-Reset")), 10, 64)
+	if err != nil || reset <= 0 {
+		return
+	}
+	until := time.Unix(reset, 0).Add(5 * time.Second)
+	g.mu.Lock()
+	if until.After(g.blockedUntil) {
+		g.blockedUntil = until
+	}
+	g.mu.Unlock()
+}
+
+// reset 清空闸门（测试用）。
+func (g *githubAPIGate) reset() {
+	g.mu.Lock()
+	g.blockedUntil = time.Time{}
+	g.mu.Unlock()
+}
+
+// atomBreaker 是 Atom 通道的熔断器。
+//
+// Atom 读不出来时会退回 REST API：如果 atom 每次都失败（例如网络环境屏蔽了 github.com
+// 网页通道），每个技能就会「先超时一次、再打一次 API」，既慢又双倍烧额度。
+// 连续失败达到阈值就暂停走 atom 一段时间（期间直接走 API），过冷却期再试探一次。
+type atomBreaker struct {
+	mu       sync.Mutex
+	failures int
+	openTill time.Time
+}
+
+var atomGate atomBreaker
+
+// atomFailThreshold 连续失败多少次后暂停走 atom。
+const atomFailThreshold = 3
+
+// atomCooldown 熔断后多久再试探 atom。
+const atomCooldown = 10 * time.Minute
+
+// allow 报告现在是否还能走 atom。
+func (b *atomBreaker) allow(now time.Time) bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return !now.Before(b.openTill)
+}
+
+// ok 记录一次成功：清零连续失败。
+func (b *atomBreaker) ok() {
+	b.mu.Lock()
+	b.failures = 0
+	b.openTill = time.Time{}
+	b.mu.Unlock()
+}
+
+// fail 记录一次「读不出来」：连续失败到阈值就熔断一段时间。
+func (b *atomBreaker) fail(now time.Time) {
+	b.mu.Lock()
+	b.failures++
+	if b.failures >= atomFailThreshold {
+		b.openTill = now.Add(atomCooldown)
+		b.failures = 0
+	}
+	b.mu.Unlock()
+}
+
+// reset 清空熔断状态（测试用）。
+func (b *atomBreaker) reset() {
+	b.mu.Lock()
+	b.failures = 0
+	b.openTill = time.Time{}
+	b.mu.Unlock()
+}
 
 // upstreamCommit 是一次提交查询的结果。
 type upstreamCommit struct {
@@ -162,7 +265,7 @@ func (s *Service) CheckMarketUpdates(req ipc.MarketUpdateRequest) (ipc.MarketUpd
 		}
 		seen[key] = true
 		cached, ok := cache[key]
-		if ok && now-cached.Fetched <= cached.ttlSeconds() {
+		if !req.Force && ok && now-cached.Fetched <= cached.ttlSeconds() {
 			continue
 		}
 		queue = append(queue, key)
@@ -176,6 +279,13 @@ func (s *Service) CheckMarketUpdates(req ipc.MarketUpdateRequest) (ipc.MarketUpd
 			s.marketUpstream = map[string]upstreamCommit{}
 		}
 		for key, entry := range fetched {
+			// 本次只是「暂时问不到」时，别把上一次拿到的好结果覆盖掉：
+			// 那会让界面从「有更新」退回「无法判断」，还会把已验证的 SHA 弄丢。
+			if entry.Transient {
+				if prev, ok := s.marketUpstream[key]; ok && !prev.Transient && prev.SHA != "" {
+					continue
+				}
+			}
 			s.marketUpstream[key] = entry
 			cache[key] = entry
 		}
@@ -264,6 +374,21 @@ func fetchUpstreamCommit(client *http.Client, repo, path, ref string) upstreamCo
 }
 
 func fetchUpstreamCommitContext(ctx context.Context, client *http.Client, repo, path, ref string) upstreamCommit {
+	now := time.Now()
+	// 先走 Atom 流：不消耗 REST 额度，正常情况下永远走这条路。
+	// 熔断期内直接跳过（避免「每次先超时一次、再打一次 API」）。
+	if atomGate.allow(now) {
+		if entry, ok := fetchUpstreamAtom(ctx, client, repo, path, ref); ok {
+			atomGate.ok()
+			return entry
+		}
+		atomGate.fail(now)
+	}
+	// Atom 读不懂（页面改版、网关插页…）或网络失败时才退回 REST API。
+	// 先看本地闸门：本小时额度已经用尽就别再发了，直接算暂时问不到。
+	if apiGate.blocked(time.Now()) {
+		return upstreamCommit{Missing: true, Transient: true}
+	}
 	q := url.Values{"per_page": {"1"}}
 	if path != "" {
 		q.Set("path", path)
@@ -283,6 +408,7 @@ func fetchUpstreamCommitContext(ctx context.Context, client *http.Client, repo, 
 		return upstreamCommit{Missing: true, Transient: true}
 	}
 	defer resp.Body.Close()
+	apiGate.observe(resp, time.Now()) // 额度归零就记下来，本轮后面的请求不再发
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
 		return upstreamCommit{Missing: true, Transient: true}
@@ -317,6 +443,98 @@ func fetchUpstreamCommitContext(ctx context.Context, client *http.Client, repo, 
 		Date:    first.Commit.Committer.Date,
 		Message: firstCommitLine(first.Commit.Message),
 	}
+}
+
+// fetchUpstreamAtom 从提交的 Atom 流里读「某个目录最后一次提交」。
+//
+// 走 github.com 网页通道，**不消耗 REST API 额度**，所以它是默认路径：
+//
+//	https://github.com/<owner>/<repo>/commits/<ref>/<path>.atom
+//
+// 第一条 <entry> 的 id 就是该目录最后一次提交的完整 SHA
+// （tag:github.com,2008:Grit::Commit/<sha>），与安装时记录的 source_commit 同一口径。
+//
+// 第二个返回值 ok=false 表示「这条通道读不出来」（页面改版、网关插页、网络错误…），
+// 调用方应退回 REST API；目录不存在（404）则是确定结论，直接返回 Missing。
+func fetchUpstreamAtom(ctx context.Context, client *http.Client, repo, path, ref string) (upstreamCommit, bool) {
+	repo = normalizeRepo(repo)
+	if repo == "" {
+		return upstreamCommit{}, false
+	}
+	branch := strings.TrimSpace(ref)
+	if branch == "" {
+		branch = "HEAD"
+	}
+	dir := strings.Trim(path, "/")
+	endpoint := githubWebBase + "/" + repo + "/commits/" + branch
+	if dir == "" {
+		// 根目录的 Atom 流是 /commits.atom，没有单独一层的斜杠。
+		endpoint += ".atom"
+	} else {
+		endpoint += "/" + dir + ".atom"
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return upstreamCommit{}, false
+	}
+	httpReq.Header.Set("User-Agent", "xin-skill-vault")
+	resp, err := client.Do(httpReq)
+	if err != nil {
+		return upstreamCommit{}, false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		// 仓库或目录不存在：和 REST 的 404 同义。
+		return upstreamCommit{Missing: true}, true
+	}
+	if resp.StatusCode != http.StatusOK {
+		return upstreamCommit{}, false
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return upstreamCommit{}, false
+	}
+	sha, date, message := parseCommitAtom(body)
+	if sha == "" {
+		return upstreamCommit{}, false
+	}
+	return upstreamCommit{SHA: sha, Date: date, Message: firstCommitLine(message)}, true
+}
+
+// commitAtomID 匹配 Atom entry 的 id：tag:github.com,2008:Grit::Commit/<sha>。
+// 长度放到 7–64 位、字符集按字母数字取：现在 GitHub 是 40 位 hex，
+// 将来换哈希算法（sha256 是 64 位）也不用改。
+var commitAtomID = regexp.MustCompile(`Grit::Commit/([0-9A-Za-z]{7,64})`)
+
+// parseCommitAtom 取 Atom 流里第一条 entry 的提交 SHA、提交时间与说明。
+func parseCommitAtom(body []byte) (sha, date, message string) {
+	text := string(body)
+	start := strings.Index(text, "<entry>")
+	if start < 0 {
+		return "", "", ""
+	}
+	entry := text[start:]
+	if end := strings.Index(entry, "</entry>"); end > 0 {
+		entry = entry[:end]
+	}
+	if m := commitAtomID.FindStringSubmatch(entry); len(m) == 2 {
+		sha = strings.ToLower(m[1])
+	}
+	// entry 里第一个 <updated> 是这条提交的时间；feed 级的 <updated> 已经在 entry 之外。
+	if i := strings.Index(entry, "<updated>"); i >= 0 {
+		if j := strings.Index(entry[i:], "</updated>"); j > 0 {
+			date = strings.TrimSpace(entry[i+len("<updated>") : i+j])
+		}
+	}
+	// 标题是裸文本（实测 github.com 的 Atom 流不会用 <a> 包裹）；
+	// 不剥任何标签——用 LastIndex(">") 的话，提交说明里出现 `>` 就会被截成后半截。
+	if i := strings.Index(entry, "<title>"); i >= 0 {
+		if j := strings.Index(entry[i:], "</title>"); j > 0 {
+			raw := entry[i+len("<title>") : i+j]
+			message = html.UnescapeString(strings.TrimSpace(raw))
+		}
+	}
+	return sha, date, message
 }
 
 // firstCommitLine 取提交说明的第一行，用作列表里的简短描述。
@@ -528,6 +746,16 @@ func repoPathExists(repo, path, ref string) (bool, error) {
 		return true, nil
 	}
 	client := &http.Client{Timeout: 15 * time.Second}
+	// 先走 Atom 流（不占 REST 额度）：200 = 目录还在，404 = 已删除。
+	if entry, ok := fetchUpstreamAtom(context.Background(), client, repo, path, ref); ok {
+		if entry.Missing {
+			return false, errRepoGone
+		}
+		return true, nil
+	}
+	if apiGate.blocked(time.Now()) {
+		return false, nil // 额度用尽：暂时问不到，不当成「已删除」
+	}
 	q := url.Values{}
 	if strings.TrimSpace(ref) != "" {
 		q.Set("ref", ref)
@@ -547,6 +775,7 @@ func repoPathExists(repo, path, ref string) (bool, error) {
 		return false, err
 	}
 	defer resp.Body.Close()
+	apiGate.observe(resp, time.Now())
 	switch resp.StatusCode {
 	case http.StatusOK:
 		return true, nil

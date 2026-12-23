@@ -8,6 +8,7 @@ import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
 import { getAppConfig, getStartupAction, openPath, reportModal, resolveClose, saveAppConfig, takePendingOpenSettings } from "@/services/vault";
 import { marketSkillCount } from "@/lib/market-count";
+import { updatableSkillCount } from "@/lib/updatable-skills";
 import { buildNavGroups } from "@/lib/nav";
 import { applyNavOrder, navOrder, reorderNav, setNavOrder } from "@/lib/nav-order";
 import { t } from "@/i18n";
@@ -572,6 +573,11 @@ onBeforeUnmount(() => {
           <AppIcon :name="item.icon" />
           <span>{{ $t(item.titleKey) }}</span>
           <span v-if="counts[item.countKey]" class="count">{{ counts[item.countKey] }}</span>
+          <span
+            v-if="item.countKey === 'library' && updatableSkillCount"
+            class="dot-badge"
+            :data-tip="$t('app.updatable_skills_tip', { count: updatableSkillCount })"
+          >{{ updatableSkillCount }}</span>
         </button>
       </div>
 

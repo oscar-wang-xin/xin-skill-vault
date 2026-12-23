@@ -1,13 +1,15 @@
 /**
- * 技能库的「市场可更新」状态：检查、单个更新、进度标记。
+ * 技能库的「可更新」状态：检查、单个更新、进度标记。
  *
- * 从 LibraryView 抽出来：这段逻辑只关心技能列表与市场条目，
- * 与页面布局无关，单独放便于复用和测试。
+ * 从 LibraryView 抽出来：这段逻辑只关心技能列表与上游提交，
+ * 与页面布局无关，单独放便于复用和测试。判定按提交 SHA 比对（见 lib/market-updates），不看版本号。
  */
 import { ref, type Ref } from "vue";
 
 import { t } from "@/i18n";
 import { loadMarketUpdates, type MarketUpdate } from "@/lib/market-updates";
+import { enqueueSkillUpdate, isPendingKey, queuedToast } from "@/lib/skill-update-queue";
+import { setUpdatableSkillCount } from "@/lib/updatable-skills";
 import type { MarketItem, Skill } from "@/lib/types";
 
 export interface MarketUpdateOptions {
@@ -28,45 +30,65 @@ export function useMarketUpdates({ skills, toast, updateItem }: MarketUpdateOpti
   const updateFor = (skill: Skill) =>
     marketUpdates.value.find((item) => item.skill.id === skill.id || item.skill.slug === skill.slug);
 
-  /** 检查技能库中可在市场找到的新版本；refreshMarket 会强制刷新市场清单。 */
-  const checkSkillUpdates = async (refreshMarket = false) => {
+  /** 这条技能在上游有没有新提交。 */
+  const hasUpdate = (skill: Skill) => Boolean(updateFor(skill));
+
+  /** 检查技能库中上游有新提交的技能；force 跳过后端 6 小时缓存强制重查（手动「检查更新」用）。 */
+  const checkSkillUpdates = async (force = false) => {
     if (!skills.value.length) return;
     const seq = ++checkSeq;
     checkingUpdates.value = true;
     try {
-      const updates = await loadMarketUpdates(skills.value, refreshMarket);
+      const updates = await loadMarketUpdates(skills.value, force);
       if (seq !== checkSeq) return;
+      // null = 这次没问成：保留上次的结论与角标，别把「有更新」清成 0。
+      if (!updates) return;
       marketUpdates.value = updates;
-      const bySlug = new Map(updates.map((entry) => [entry.skill.slug, entry.item.version]));
-      for (const skill of skills.value) {
-        const latest = bySlug.get(skill.slug);
-        if (latest) skill.latest = latest;
-        else if (skill.latest) delete skill.latest;
-      }
+      setUpdatableSkillCount(updates.length);
     } finally {
       if (seq === checkSeq) checkingUpdates.value = false;
     }
   };
 
+  /**
+   * 更新一条技能。更新是独占操作（同一目录不能并发写），所以走串行队列：
+   * 正在更新时点另一条不会「没反应」，而是排进队列并给出提示。
+   */
   const applySkillUpdate = async (skill: Skill) => {
-    if (updatingSkillId.value) return;
     const entry = updateFor(skill);
     if (!entry) return;
-    updatingSkillId.value = skill.id;
-    try {
-      const ok = await updateItem(entry.item);
-      if (!ok) {
-        toast(t("library.update_failed_named", { name: skill.name }), "warn");
-        return;
-      }
-      marketUpdates.value = marketUpdates.value.filter((item) => item.skill.slug !== skill.slug);
-      const current = skills.value.find((item) => item.slug === skill.slug);
-      if (current) delete current.latest;
-      toast(t("library.updated_named", { name: skill.name }), "ok");
-    } finally {
-      updatingSkillId.value = "";
-    }
+    const key = skill.slug || skill.id;
+    const queued = enqueueSkillUpdate({
+      key,
+      name: skill.name,
+      run: async () => {
+        updatingSkillId.value = skill.id;
+        try {
+          const ok = await updateItem(entry.item);
+          if (!ok) {
+            toast(t("library.update_failed_named", { name: skill.name }), "warn");
+            return false;
+          }
+          marketUpdates.value = marketUpdates.value.filter((item) => item.skill.slug !== skill.slug);
+          setUpdatableSkillCount(marketUpdates.value.length);
+          toast(t("library.updated_named", { name: skill.name }), "ok");
+          return true;
+        } finally {
+          updatingSkillId.value = "";
+        }
+      },
+    });
+    // 已经在跑 / 已在队列里：不重复排队，也不弹提示（按钮上已显示「更新中 / 排队中」）。
+    if (queued && isPendingKey(key)) toast(queuedToast(skill.name), "ok");
   };
 
-  return { marketUpdates, updatingSkillId, checkingUpdates, updateFor, checkSkillUpdates, applySkillUpdate };
+  return {
+    marketUpdates,
+    updatingSkillId,
+    checkingUpdates,
+    updateFor,
+    hasUpdate,
+    checkSkillUpdates,
+    applySkillUpdate,
+  };
 }

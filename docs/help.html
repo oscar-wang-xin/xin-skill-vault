@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Xin Skill Vault 使用帮助 · v0.6.4</title>
+<title>Xin Skill Vault 使用帮助 · v0.6.5</title>
 <meta name="description" content="Xin Skill Vault 的完整使用说明：安装、技能库、市场、分发、提示词、设置与备份。">
 <style>
   :root {
@@ -230,7 +230,7 @@
       <path d="M5 3h9l5 5v13H5Z"/><path d="M14 3v5h5"/>
     </svg>
     <b>Xin Skill Vault 使用帮助</b>
-    <span class="ver">v0.6.4</span>
+    <span class="ver">v0.6.5</span>
   </div>
   <span class="spacer"></span>
   <label class="search">
@@ -262,7 +262,7 @@
   <main id="doc">
 <h1>Xin Skill Vault 使用帮助</h1>
 <blockquote>
-<p>适用版本 <strong>0.6.4</strong> ｜ 更新于 2026-12-22</p>
+<p>适用版本 <strong>0.6.5</strong> ｜ 更新于 2026-12-24</p>
 <p>这份文档随每个版本更新。软件内点击右上角的 ? 图标（或「设置 → 关于 → 使用帮助」）打开的是同一份内容；
 HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.html</code>），在线版见 <a href="https://app.zhi-wo.com/app/xin-skill-vault-new/help.html">https://app.zhi-wo.com/app/xin-skill-vault-new/help.html</a>。</p>
 </blockquote>
@@ -560,8 +560,12 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <p><strong>网址安装</strong>在工具栏右上角，支持 GitHub 仓库、技能目录、<code>SKILL.md</code> 或 ZIP 地址。安装期间窗口保持打开，输入框变只读并显示「安装中…」；成功后给出「打开技能库查看」，失败会写明原因（下载失败、仓库里没有技能、找到多个技能需要指定目录等），网址保留可直接重试。</p>
 <p>一个仓库里有多个技能时，要填到具体技能目录，例如 <code>https://github.com/owner/repo/tree/main/skills/name</code>。</p>
 <h3>5.3 更新检查</h3>
-<p>库里装了市场来的技能，市场页会显示「可更新」。点单个更新，或者点「全部更新」批量处理，都有进度弹窗。</p>
-<p>更新判断依据是来源目录在仓库里的最后一次提交，比整个仓库的推送时间更准（一个仓库多个技能时不会大面积误报）。</p>
+<p>更新判断依据是来源目录在仓库里的最后一次提交，比整个仓库的推送时间更准（一个仓库多个技能时不会大面积误报）；没有上游仓库的技能（本地导入、手动安装）不参与检查。</p>
+<ul>
+<li><strong>技能库</strong>：打开时自动检查一次，有更新的技能标「有更新」（可用「有更新」筛选筛出来）；工具栏的刷新按钮会强制重新检查。侧栏「技能库」旁显示可更新数量角标。技能详情里的「检查更新」只查这一条。</li>
+<li><strong>市场</strong>：库里装了市场来的技能，市场页会显示「可更新」。点单个更新，或者点「全部更新」批量处理，都有进度弹窗。</li>
+<li><strong>排队</strong>：一次只更新一个技能。正在更新时再点其他技能（技能库、总览、详情弹窗、市场的「全部更新」都一样），会加入队列、按钮显示「排队中」，前一个装完自动接着下一个；重复点同一条不会重复排队。</li>
+</ul>
 <h3>5.4 推荐清单</h3>
 <p>「推荐」页签读一份公开清单，展示作者挑过的技能。官方安装包已内置清单地址；从源码构建时，在 <code>config.json</code> 的 <code>recommendUrl</code> 填。</p>
 <hr>
@@ -988,7 +992,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 </div>
 
 <footer class="page-foot">
-  <span>与仓库里的 <code>docs/help.md</code> 是同一份内容，更新于 2026-12-22。</span>
+  <span>与仓库里的 <code>docs/help.md</code> 是同一份内容，更新于 2026-12-24。</span>
   <span class="spacer"></span>
   <a href="https://github.com/oscar-wang-xin/xin-skill-vault">GitHub 仓库</a>
   <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases">下载最新版本</a>

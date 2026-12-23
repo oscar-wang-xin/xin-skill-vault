@@ -28,6 +28,8 @@ const props = defineProps<{
   checked: boolean;
   active: boolean;
   updating: boolean;
+  /** 已排进更新队列、还没开始。 */
+  queued: boolean;
   /** 市场里有比本地更新的版本；徽标文案由 statusBadges 决定。 */
   updateAvailable: boolean;
   dots: AgentDot[];
@@ -97,7 +99,7 @@ const badges = computed(() => statusBadges(props.skill, props.updateAvailable));
           :aria-label="$t('library.update_named', { name: skill.name })"
           @click.stop="emit('update')"
           @keydown.stop
-        >{{ updating ? $t("library.updating") : badge.label }}</button>
+        >{{ updating ? $t("library.updating") : queued ? $t("library.queued") : badge.label }}</button>
         <span v-else class="badge" :class="badge.cls">{{ badge.label }}</span>
       </template>
     </div>

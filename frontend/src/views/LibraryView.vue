@@ -17,6 +17,7 @@ import { useLibraryFindings } from "@/composables/library/useLibraryFindings";
 import { useLibraryGroups } from "@/composables/library/useLibraryGroups";
 import { useLibrarySelection } from "@/composables/library/useLibrarySelection";
 import { useMarketUpdates } from "@/composables/useMarketUpdates";
+import { isPendingKey } from "@/lib/skill-update-queue";
 import {
   useLibraryFilters,
   type LibTab,
@@ -52,11 +53,18 @@ vault.seedSampleData();
 const skills = vault.skills;
 const agents = computed(() => vault.agents);
 
-/** 有更新只看真实 latest 字段，不用示例 ID。 */
-const hasUpdate = (s: Skill) => Boolean(s.latest && s.version && s.latest !== s.version);
-
 /* ---------------- 通用 ---------------- */
 const { dotsOf, toggleAgent, detectedAgents } = useLibraryAgents({ agents, ui, vault });
+
+/* ---------------- 可更新（上游提交比对） ---------------- */
+// 市场可更新状态：检查与单个更新都交给 composable，页面只管布局。
+// hasUpdate 按上游提交 SHA 比对（lib/market-updates），不看版本号。
+const { updatingSkillId, checkingUpdates, hasUpdate, checkSkillUpdates, applySkillUpdate } =
+  useMarketUpdates({
+    skills: computed(() => skills),
+    toast: (text, tone) => ui.toast(text, tone),
+    updateItem: (item) => vault.updateMarketItem(item),
+  });
 
 /* ---------------- 页签 ---------------- */
 const skillTab = ref<LibTab>("mine");
@@ -139,14 +147,6 @@ const {
   bulkDelete,
   bulkTag,
 } = useLibrarySelection({ skills, visibleSkills, ui, vault });
-
-// 市场可更新状态：检查与单个更新都交给 composable，页面只管布局。
-const { updatingSkillId, checkingUpdates, checkSkillUpdates, applySkillUpdate } =
-  useMarketUpdates({
-    skills: computed(() => skills),
-    toast: (text, tone) => ui.toast(text, tone),
-    updateItem: (item) => vault.updateMarketItem(item),
-  });
 
 /** 单条动作与仓库级动作：启停 / 收藏 / 删除 / 导入导出 / 刷新 / URL 安装。 */
 const {
@@ -612,6 +612,7 @@ const libTabs = computed(() => [
               :checked="isChecked(s.id)"
               :active="activeSkillId === s.id"
               :updating="updatingSkillId === s.id"
+              :queued="isPendingKey(s.slug || s.id)"
               :update-available="hasUpdate(s)"
               :agents="agents"
               @open="ui.openSkill(s, visibleSkills)"
@@ -640,6 +641,7 @@ const libTabs = computed(() => [
               :checked="isChecked(s.id)"
               :active="activeSkillId === s.id"
               :updating="updatingSkillId === s.id"
+              :queued="isPendingKey(s.slug || s.id)"
               :update-available="hasUpdate(s)"
               :dots="dotsFor(s)"
               @open="openRow($event, s)"

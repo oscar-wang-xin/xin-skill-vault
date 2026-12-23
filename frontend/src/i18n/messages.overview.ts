@@ -69,6 +69,7 @@ export const overviewMessages = {
   "overview.no_updates": { zh: "没有可更新的技能", en: "No updatable skills" },
   "overview.tip_update_skill": { zh: "更新 {name}", en: "Update {name}" },
   "overview.updating": { zh: "更新中…", en: "Updating…" },
+  "overview.queued": { zh: "排队中", en: "Queued" },
   "overview.update": { zh: "更新", en: "Update" },
   "overview.release_notes": { zh: "版本说明", en: "Release notes" },
   "overview.release_notes_sub": { zh: "当前 v{version} 的更新内容", en: "What's new in v{version}" },

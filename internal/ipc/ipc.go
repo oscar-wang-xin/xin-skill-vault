@@ -322,6 +322,8 @@ type MarketDetailResult struct {
 // 但 GitHub 能给出「最后一次改动这个目录的提交」。
 type MarketUpdateRequest struct {
 	Repos []MarketUpdateRepo `json:"repos"`
+	// Force 为 true 时忽略本地缓存的有效期，强制重新查 GitHub（用户手动点「检查更新」时用）。
+	Force bool `json:"force,omitempty"`
 }
 
 // MarketUpdateRepo 是一条待检查的技能。

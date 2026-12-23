@@ -15,7 +15,8 @@ import { useTablistKeys } from "@/composables/useTablistKeys";
 
 import { skillName, sourceLabel, updatedLabel } from "@/lib/skill-view";
 import type { Skill } from "@/lib/types";
-import { loadMarketUpdates, type MarketUpdate } from "@/lib/market-updates";
+import { loadMarketUpdates, updateCommitLabel, type MarketUpdate } from "@/lib/market-updates";
+import { enqueueSkillUpdate, isPendingKey } from "@/lib/skill-update-queue";
 import { renderMarkdown } from "@/lib/markdown";
 import { openExternalWithToast } from "@/lib/external-link";
 import { getSkillVersionContent, type SkillVersion } from "@/services/vault";
@@ -272,38 +273,53 @@ const checkSkillUpdate = async () => {
   checkingSkillUpdate.value = true;
   skillUpdate.value = null;
   try {
-    const found = (await loadMarketUpdates([s], true)).find(
-      (entry) => entry.skill.id === s.id || entry.skill.slug === s.slug,
-    );
+    const updates = await loadMarketUpdates([s], true);
+    if (!updates) {
+      // 这次没问成（后端不可用 / 请求失败）：别报「已经最新」误导用户。
+      ui.toast(t("drawer.update_check_failed"), "warn");
+      return;
+    }
+    const found = updates.find((entry) => entry.skill.id === s.id || entry.skill.slug === s.slug);
     if (!found) {
       ui.toast(t("drawer.already_up_to_date_or_this_skill_has_no_enabled_market_source"), "info");
       return;
     }
     skillUpdate.value = found;
-    s.latest = found.item.version;
-    ui.toast(t("drawer.new_version", { version: found.item.version }), "info");
+    ui.toast(t("drawer.upstream_update_found", { commit: updateCommitLabel(found) }), "info");
   } finally {
     checkingSkillUpdate.value = false;
   }
 };
 
-const applySkillUpdate = async () => {
+/** 更新这条技能：走串行队列，正在更新别的技能时排队而不是没反应。 */
+const applySkillUpdate = () => {
   const entry = skillUpdate.value;
   const s = skill.value;
-  if (!entry || !s || updatingSkill.value) return;
-  updatingSkill.value = true;
-  const ok = await vault.updateMarketItem(entry.item);
-  updatingSkill.value = false;
-  if (!ok) {
-    ui.toast(t("drawer.update_failed_market_source_unavailable_or_installation_package_"), "warn");
-    return;
-  }
-  if (entry.item.version && entry.item.version !== "—") s.version = entry.item.version;
-  s.latest = undefined;
-  s.updated = t("drawer.just");
-  s.updatedAt = 0;
-  skillUpdate.value = null;
-  ui.toast(t("drawer.updated_to", { version: s.version }), "ok");
+  if (!entry || !s) return;
+  const key = s.slug || s.id;
+  const queued = enqueueSkillUpdate({
+    key,
+    name: s.name,
+    run: async () => {
+      updatingSkill.value = true;
+      try {
+        const ok = await vault.updateMarketItem(entry.item);
+        if (!ok) {
+          ui.toast(t("drawer.update_failed_market_source_unavailable_or_installation_package_"), "warn");
+          return false;
+        }
+        s.latest = undefined;
+        s.updated = t("drawer.just");
+        s.updatedAt = 0;
+        skillUpdate.value = null;
+        ui.toast(t("drawer.updated_from_upstream"), "ok");
+        return true;
+      } finally {
+        updatingSkill.value = false;
+      }
+    },
+  });
+  if (queued && isPendingKey(key)) ui.toast(t("market.update_queued", { name: s.name }), "info");
 };
 
 const persistTags = async (next: string[], successMessage: string) => {
@@ -595,15 +611,22 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
                   <AppIcon name="refresh" :size="11" /> {{ checkingSkillUpdate ? $t("drawer.checking") : $t("drawer.check_updates") }}
                 </button>
                 <template v-if="skillUpdate">
-                  <span class="badge warn version-latest">v{{ skillUpdate.item.version }}</span>
+                  <span class="badge warn version-latest" :data-tip="skillUpdate.message || undefined">{{ updateCommitLabel(skillUpdate) }}</span>
                   <button
                     class="btn sm primary version-update"
                     type="button"
-                    :disabled="updatingSkill"
+                    :disabled="updatingSkill || isPendingKey(skill.slug || skill.id)"
                     :data-tip="$t('drawer.download_and_update_the_skill')"
                     @click="applySkillUpdate"
                   >
-                    <AppIcon name="download" :size="11" /> {{ updatingSkill ? $t("drawer.updating") : $t("drawer.update_now") }}
+                    <AppIcon name="download" :size="11" />
+                    {{
+                      updatingSkill
+                        ? $t("drawer.updating")
+                        : isPendingKey(skill.slug || skill.id)
+                          ? $t("library.queued")
+                          : $t("drawer.update_now")
+                    }}
                   </button>
                 </template>
               </dd>
