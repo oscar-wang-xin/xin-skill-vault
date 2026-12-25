@@ -9,6 +9,8 @@ const props = defineProps<{
   version: string;
   updatable: boolean;
   busy?: boolean;
+  /** 已排入更新队列，等待前一条完成 */
+  queued?: boolean;
   favorite?: boolean;
   /** 上游更新的说明，用于 tooltip */
   updateHint?: string;
@@ -43,7 +45,7 @@ const activate = () => {
 <template>
   <article
     class="mk-card"
-    :class="{ busy, installed }"
+    :class="{ busy, queued, installed }"
     :data-tip="note ? $t('market.note_tip', { note }) : null"
     :data-tip-wrap="note ? '' : null"
     data-tip-side="left"
@@ -98,10 +100,10 @@ const activate = () => {
         v-else-if="updatable"
         class="btn sm primary mk-action mk-action-update"
         type="button"
-        :data-tip="updateHint || $t('market.upstream_new_replace')"
-        :disabled="busy"
+        :data-tip="queued ? $t('market.update_queued_label') : updateHint || $t('market.upstream_new_replace')"
+        :disabled="busy || queued"
         @click.stop="emit('update')"
-      >{{ busy ? $t("market.updating") : $t("market.updatable") }}</button>
+      >{{ busy ? $t("market.updating") : queued ? $t("market.update_queued_label") : $t("market.updatable") }}</button>
       <button
         v-else
         class="btn sm primary mk-action mk-action-uninstall"

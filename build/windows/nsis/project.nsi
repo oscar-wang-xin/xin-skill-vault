@@ -158,6 +158,11 @@ Section
         File "/oname=xin-helper.exe" "..\..\..\bin\xin-helper.exe"
     !endif
 
+    ; 本地只读 MCP server：独立 console exe，编辑器/CLI 以 stdio 子进程方式拉起
+    !if /FileExists "..\..\..\bin\xinskillvault-mcp.exe"
+        File "/oname=xinskillvault-mcp.exe" "..\..\..\bin\xinskillvault-mcp.exe"
+    !endif
+
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
     CreateShortCut "$DESKTOP\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
 

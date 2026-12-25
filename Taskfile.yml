@@ -39,6 +39,13 @@ tasks:
     cmds:
       - go build -tags production -trimpath -buildvcs=false -ldflags "-w -s -H windowsgui" -o bin/xin-helper.exe ./cmd/xin-helper
 
+  # 编译 MCP server（xinskillvault-mcp）。必须是 console 子系统：
+  # 它是 stdio 子进程，加 -H windowsgui 会让 stdout 没有可读管道。
+  build:mcp:
+    summary: Builds the local read-only MCP server (console subsystem)
+    cmds:
+      - go build -tags production -trimpath -buildvcs=false -ldflags "-w -s" -o bin/xinskillvault-mcp.exe ./cmd/xin-mcp
+
   package:
     summary: Packages a production build of the application
     cmds:

@@ -594,6 +594,8 @@ func TestRepoRelativePath(t *testing.T) {
 		// 仓库里真有个叫 skills 的目录，且它就是第一层
 		{"skills dir is real", "/tmp/x/repo", "/tmp/x/repo/skills/a", "repo-main", "skills/a"},
 		{"root itself", "/tmp/x/repo", "/tmp/x/repo", "skills-main", ""},
+		// 整个仓库当技能（目录就是包装层本身）：相对路径是仓库根，空串
+		{"wrapper dir is repo root", "/tmp/x/repo", "/tmp/x/repo/raw-style-main", "raw-style-main", ""},
 	}
 	for _, tc := range cases {
 		if got := repoRelativePath(tc.root, tc.dir, tc.wrapper); got != tc.want {
@@ -644,9 +646,12 @@ func TestRepoPathExists(t *testing.T) {
 	if ok || !errors.Is(err, errRepoGone) {
 		t.Fatalf("deleted path should report errRepoGone, got ok=%v err=%v", ok, err)
 	}
-	// 没有 repo/path 时不做判断，避免误伤本地技能
-	if ok, _ := repoPathExists("", "skills/a", "main"); !ok {
-		t.Fatal("empty repo should be treated as present")
+	// 空 repo/path 直接失败，不拼 /repos//contents/... 这种非法 URL。
+	if ok, err := repoPathExists("", "skills/a", "main"); ok || err == nil {
+		t.Fatalf("empty repo should fail without HTTP request, got ok=%v err=%v", ok, err)
+	}
+	if ok, err := repoPathExists("owner/repo", "", "main"); ok || err == nil {
+		t.Fatalf("empty path should fail without HTTP request, got ok=%v err=%v", ok, err)
 	}
 }
 

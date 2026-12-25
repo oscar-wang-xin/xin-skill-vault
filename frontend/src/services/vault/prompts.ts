@@ -3,10 +3,14 @@
  */
 import type {
   AddPromptTipRequest,
+  BatchUpdatePromptsRequest,
+  BatchUpdatePromptsResult,
+  BuiltinSkillStatusDTO,
   CreatePromptRequest,
   DeletePromptVersionRequest,
   ExportPromptsResult,
   ImportPromptsResult,
+  PromptInboxStatusDTO,
   PinPromptRequest,
   PinPromptVersionRequest,
   PromptCategoryDTO,
@@ -233,4 +237,36 @@ export async function importPrompts(dir: string): Promise<ImportPromptsResult | 
 /** 默认提示词目录的绝对路径；后端不可用时返回空串。 */
 export async function defaultPromptRoot(): Promise<string> {
   try { return await VaultService.DefaultPromptRoot(); } catch (error) { captureServiceError(error); return ""; }
+}
+
+/** 收件箱里待导入的条数；后端不可用时返回 null。 */
+export async function promptInboxStatus(): Promise<PromptInboxStatusDTO | null> {
+  try { return await VaultService.GetPromptInboxStatus(); } catch (error) { captureServiceError(error); return null; }
+}
+
+/** 一次性导入收件箱里的全部提示词；失败返回 null。 */
+export async function importPromptInbox(): Promise<ImportPromptsResult | null> {
+  try { return await VaultService.ImportPromptInbox(); } catch (error) { captureServiceError(error); return null; }
+}
+
+/** 在文件管理器里打开收件箱（不存在则先创建）。 */
+export async function openPromptInboxDir(): Promise<boolean> {
+  try { await VaultService.OpenPromptInboxDir(); return true; } catch (error) { captureServiceError(error); return false; }
+}
+
+/** 内置配套技能是否已装进技能库；后端不可用时返回 null。 */
+export async function promptInboxSkillStatus(): Promise<BuiltinSkillStatusDTO | null> {
+  try { return await VaultService.GetPromptInboxSkillStatus(); } catch (error) { captureServiceError(error); return null; }
+}
+
+/** 把内置配套技能装进技能库；失败返回 null。 */
+export async function installPromptInboxSkill(): Promise<BuiltinSkillStatusDTO | null> {
+  try { return await VaultService.InstallPromptInboxSkill(); } catch (error) { captureServiceError(error); return null; }
+}
+
+/** 批量修改选中提示词的分类 / 标签；失败返回 null。 */
+export async function batchUpdatePrompts(
+  req: BatchUpdatePromptsRequest,
+): Promise<BatchUpdatePromptsResult | null> {
+  try { return await VaultService.BatchUpdatePrompts(req); } catch (error) { captureServiceError(error); return null; }
 }

@@ -54,7 +54,18 @@ describe("loadMarketUpdates（上游提交比对）", () => {
     expect(out[0].commit).toBe("abcdef1234567");
     expect(out[0].item.repo).toBe("owner/repo");
     expect(out[0].item.slug).toBe("a");
+    // 更新时按记录的仓库路径定位（这里 skills/a）；缺省时按仓库根。
+    expect(out[0].item.path).toBe("skills/a");
     expect(updateCommitLabel(out[0])).toBe("abcdef1 · 2026-12-20");
+  });
+
+  it("整仓安装（没有 sourcePath）的更新条目把 path 记为仓库根", async () => {
+    checkMarketUpdates.mockResolvedValue([
+      { slug: "a", repo: "owner/repo", commit: "abcdef1234567", hasUpdate: true },
+    ]);
+    const out = await loadMarketUpdates([skill({ sourcePath: undefined })]);
+    expect(out).toHaveLength(1);
+    expect(out[0].item.path).toBe("");
   });
 
   it("force 透传给后端；没有可检查的技能时不发请求", async () => {

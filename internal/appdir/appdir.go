@@ -28,6 +28,10 @@ type Paths struct {
 	Portable bool
 }
 
+// EnvXINHome 是 MCP 子进程覆盖数据根的环境变量：
+// 便携版为 <程序目录>/data，非便携版为用户家目录。
+const EnvXINHome = "XIN_HOME"
+
 // Resolve 解析目录：优先便携模式，否则用当前用户的家目录。
 func Resolve() (Paths, error) {
 	if dataDir, ok := portableDataDir(); ok {
@@ -38,6 +42,42 @@ func Resolve() (Paths, error) {
 		return Paths{}, fmt.Errorf("resolve home: %w", err)
 	}
 	return At(home), nil
+}
+
+// ResolveOverride 按显式数据根解析目录（供 XIN_HOME 使用）。
+//
+// 便携版的数据根是扁平布局（直接放 config.json / skills / prompts），
+// 非便携版是用户家目录（.xin/ 与 .xin-skill-vault/）。
+// 程序同目录存在便携标记时也一律按便携布局解析。
+func ResolveOverride(dataRoot string) Paths {
+	root := filepath.Clean(dataRoot)
+	if _, ok := portableDataDir(); ok || looksPortableData(root) {
+		return Portable(root)
+	}
+	return At(root)
+}
+
+// looksPortableData 用目录布局识别便携数据根，避免 MCP 与便携标记分离时读回家目录。
+func looksPortableData(root string) bool {
+	if root == "" {
+		return false
+	}
+	if _, err := os.Lstat(filepath.Join(root, ".xin-skill-vault")); err == nil {
+		return false
+	}
+	for _, name := range []string{"config.json", "skills", "prompts"} {
+		info, err := os.Lstat(filepath.Join(root, name))
+		if err != nil {
+			continue
+		}
+		if name == "config.json" && !info.IsDir() {
+			return true
+		}
+		if name != "config.json" && info.IsDir() {
+			return true
+		}
+	}
+	return false
 }
 
 // portableMarker 放在程序同目录，存在即启用便携模式。

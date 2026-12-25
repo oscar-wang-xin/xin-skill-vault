@@ -67,6 +67,18 @@ export function BackfillUpstream(): $CancellablePromise<ipc$0.BackfillUpstreamRe
 }
 
 /**
+ * BatchUpdatePrompts 批量修改多条提示词的分类和 / 或标签。
+ * 每条只改「当前展示版本」（置顶优先，否则最高版本号）的 frontmatter，正文不动；
+ * 分类变更会移动文件，标签按 AddTags / RemoveTags 增删而不是整表覆盖。
+ * 单条失败不影响其它条目，失败的 ID 与原因在 Failed 里如实返回。
+ * 与 MCP 的 update_prompt_meta 共用 internal/promptmd 的校验与原子写规则，
+ * 避免两处写盘行为走偏。
+ */
+export function BatchUpdatePrompts(req: ipc$0.BatchUpdatePromptsRequest): $CancellablePromise<ipc$0.BatchUpdatePromptsResult> {
+    return $Call.ByID(2455225635, req);
+}
+
+/**
  * CheckMarketUpdates 判断已安装技能在上游仓库是否有新提交。
  * 
  * 判定方式和版本号无关：skills.sh 的索引与详情页都不提供版本字段，
@@ -400,6 +412,22 @@ export function GetMarketSources(): $CancellablePromise<ipc$0.MarketSourceDTO[] 
 }
 
 /**
+ * GetPromptInboxSkillStatus 报告配套技能是否已在技能库中。
+ * 只认技能库目录下同名条目——用 .disabled 也算装了（用户主动禁用了，不该再提示安装）。
+ */
+export function GetPromptInboxSkillStatus(): $CancellablePromise<ipc$0.BuiltinSkillStatusDTO> {
+    return $Call.ByID(2438270236);
+}
+
+/**
+ * GetPromptInboxStatus 统计收件箱里待导入的 .md 数量。
+ * 只数不带进流程：界面用它决定按钮是「导入收件箱」还是「收件箱为空」。
+ */
+export function GetPromptInboxStatus(): $CancellablePromise<ipc$0.PromptInboxStatusDTO> {
+    return $Call.ByID(770110987);
+}
+
+/**
  * GetPromptTips 返回技巧清单。
  * 
  * 每次打开都去问一次，但带上次的校验串：内容没变时只承担一次 304 的开销，
@@ -492,10 +520,19 @@ export function ImportProjectSkill(req: ipc$0.ImportProjectSkillRequest): $Cance
 }
 
 /**
+ * ImportPromptInbox 把收件箱里的提示词全部导入。
+ * 复用 ImportPrompts 的全部规则；导入成功后把源文件移到 .imported/<时间戳>/，
+ * 失败的留在原地等用户修（比如 frontmatter 写坏了）。
+ */
+export function ImportPromptInbox(): $CancellablePromise<ipc$0.ImportPromptsResult> {
+    return $Call.ByID(2739093384);
+}
+
+/**
  * ImportPrompts 从目录导入提示词。
  * 
  * ID 与库里已有条目冲突时换一个新 ID（旧 ID + 短后缀），不覆盖原有内容；
- * 同一 ID 且内容完全相同的文件算重复，跳过。
+ * 与库里已有版本内容完全相同的文件算重复，跳过。
  */
 export function ImportPrompts(req: ipc$0.ImportPromptsRequest): $CancellablePromise<ipc$0.ImportPromptsResult> {
     return $Call.ByID(1446490001, req);
@@ -514,6 +551,15 @@ export function InstallArchive(req: ipc$0.InstallArchiveRequest): $CancellablePr
  */
 export function InstallFromURL(req: ipc$0.InstallURLRequest): $CancellablePromise<ipc$0.InstallResult> {
     return $Call.ByID(1681766263, req);
+}
+
+/**
+ * InstallPromptInboxSkill 把内置技能写进技能库，并立刻重建索引。
+ * 目录已存在时直接返回「已安装」，不覆盖用户可能改过的版本——
+ * 用户改过 SKILL.md 再被程序悄悄盖回去，是很讨厌的行为。
+ */
+export function InstallPromptInboxSkill(): $CancellablePromise<ipc$0.BuiltinSkillStatusDTO> {
+    return $Call.ByID(2538981197);
 }
 
 /**
@@ -636,6 +682,18 @@ export function LogClientError(req: ipc$0.LogClientErrorRequest): $CancellablePr
 }
 
 /**
+ * McpDoctor 探测并握手本地 MCP server，给「配置 MCP」引导页用。
+ * 只探测同目录的 xinskillvault-mcp.exe（安装版与便携版都和主程序同目录），
+ * 不扫描 PATH、不下载、不启动常驻进程。握手固定发 4 帧：
+ * initialize、tools/list、list_skills、list_prompts。
+ * 这一步特意在主程序持有 vault.lock 独占锁时进行，用来证明 MCP 进程
+ * 不依赖主程序、不与锁冲突。超时 5 秒立刻结束子进程，绝不留后台进程。
+ */
+export function McpDoctor(): $CancellablePromise<ipc$0.McpDoctorDTO> {
+    return $Call.ByID(4019476718);
+}
+
+/**
  * ModalOpen 返回当前是否有弹窗打开，供窗口关闭钩子判断。
  */
 export function ModalOpen(): $CancellablePromise<boolean> {
@@ -664,6 +722,15 @@ export function OpenExternalURL(raw: string): $CancellablePromise<void> {
  */
 export function OpenPath(which: string): $CancellablePromise<void> {
     return $Call.ByID(521851768, which);
+}
+
+/**
+ * OpenPromptInboxDir 在文件管理器里打开收件箱；目录不存在时先建出来。
+ * 用户点「打开收件箱」通常是想往里丢文件，所以不存在就建，
+ * 不像 OpenPath 那样对不存在的目录报错。
+ */
+export function OpenPromptInboxDir(): $CancellablePromise<void> {
+    return $Call.ByID(218513866);
 }
 
 /**
@@ -705,6 +772,13 @@ export function PinPromptVersion(req: ipc$0.PinPromptVersionRequest): $Cancellab
  */
 export function Ping(): $CancellablePromise<ipc$0.PingResponse> {
     return $Call.ByID(1687028903);
+}
+
+/**
+ * PromptInboxDir 返回收件箱的绝对路径。
+ */
+export function PromptInboxDir(): $CancellablePromise<string> {
+    return $Call.ByID(1026436654);
 }
 
 /**

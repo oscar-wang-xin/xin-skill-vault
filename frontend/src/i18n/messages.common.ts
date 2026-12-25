@@ -38,6 +38,8 @@ export const commonMessages = {
   "common.project_skills_save_failed": { zh: "保存项目技能关系失败", en: "Failed to save project skill relations" },
   "common.project_distribute_failed": { zh: "项目分发失败", en: "Project distribution failed" },
   "common.check_update_failed": { zh: "检查更新失败，请稍后重试", en: "Check for updates failed; try again later" },
+  "common.update_failed_reason": { zh: "更新失败：{error}", en: "Update failed: {error}" },
+  "common.update_failed_unknown_reason": { zh: "市场源不可用或安装包无法读取", en: "The market source is unavailable or the package cannot be read" },
   "common.download_update_failed": { zh: "下载更新失败，请稍后重试", en: "Downloading the update failed; try again later" },
   "common.start_installer_failed": { zh: "启动安装程序失败，请手动运行更新包", en: "Could not start the installer; run the update package manually" },
   "common.new_version_found": { zh: "发现新版本 {version}", en: "New version {version} found" },

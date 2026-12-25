@@ -117,18 +117,80 @@
   font-size: 10px;
 }
 
-/* 工具条：搜索框、结果计数、排序下拉 */
+/* 工具条：搜索框、结果计数、排序下拉；容器查询逐级收缩，保证单行不折行 */
+.prompt-toolbar > :not(.prompt-search):not(.grow) {
+  flex: none;
+}
+
+.prompt-toolbar .grow {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
 .prompt-search {
-  width: 240px;
+  flex: 0 1 240px;
+  width: auto;
+  min-width: 0;
+  max-width: 240px;
 }
 
 .prompt-count {
   font-size: 10.5px;
+  white-space: nowrap;
 }
 
 .prompt-sort {
   width: 110px;
   height: 28px;
+}
+
+.select-all-btn,
+.batch-action-btn,
+.sort-dir {
+  gap: 5px;
+  white-space: nowrap;
+}
+
+@container (max-width: 860px) {
+  .prompt-count {
+    display: none;
+  }
+  .prompt-search {
+    max-width: 180px;
+  }
+  .prompt-sort {
+    width: 94px;
+  }
+  .sort-dir-label {
+    display: none;
+  }
+  .sort-dir {
+    padding: 0 8px;
+  }
+}
+
+@container (max-width: 680px) {
+  .prompt-search {
+    max-width: 140px;
+  }
+  .prompt-sort,
+  .sort-dir {
+    display: none;
+  }
+}
+
+@container (max-width: 520px) {
+  .prompt-toolbar {
+    gap: 4px;
+    padding: 8px 10px;
+  }
+  .prompt-search {
+    max-width: 104px;
+  }
+  .select-all-label,
+  .batch-action-label {
+    display: none;
+  }
 }
 
 /* 编辑器版本条上的时间戳 */
@@ -316,3 +378,24 @@
   color: var(--text-4);
   font-size: 11.5px;
 }
+
+/* 多选模式 */
+.prompt-card.selecting { cursor: pointer; }
+.prompt-card.selected {
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1px;
+  background: var(--accent-soft);
+}
+.pc-check {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid var(--border-strong, var(--border));
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  background: var(--surface);
+}
+.prompt-card.selected .pc-check { border-color: var(--accent); }
+.icon-btn.active { color: var(--accent); background: var(--accent-soft); }

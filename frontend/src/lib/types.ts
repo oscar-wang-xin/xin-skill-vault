@@ -146,6 +146,8 @@ export interface MarketItem {
   downloadUrl?: string;
   /** skills.sh 条目的 GitHub 仓库 owner/repo */
   repo?: string;
+  /** 技能在仓库里的目录（空串 = 仓库根）；更新已装技能时按它定位 */
+  path?: string;
   /** skills.sh 站点托管技能（/site/<domain>/<skill>） */
   site?: boolean;
   description?: string;

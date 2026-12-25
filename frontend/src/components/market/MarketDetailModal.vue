@@ -17,6 +17,8 @@ const props = defineProps<{
   updatable: boolean;
   favorite?: boolean;
   busy?: boolean;
+  /** 已排入更新队列，等待前一条完成 */
+  queued?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -179,8 +181,8 @@ const openURL = async (url: string) => {
           <button v-if="installed && !updatable" class="btn" type="button" :disabled="busy" @click="emit('update')">
             {{ busy ? $t("market.processing") : $t("market.refetch") }}
           </button>
-          <button v-if="updatable" class="btn primary" type="button" :disabled="busy" @click="emit('update')">
-            {{ busy ? $t("market.updating") : $t("market.update") }}
+          <button v-if="updatable" class="btn primary" type="button" :disabled="busy || queued" @click="emit('update')">
+            {{ busy ? $t("market.updating") : queued ? $t("market.update_queued_label") : $t("market.update") }}
           </button>
           <button
             class="btn mk-detail-fav"

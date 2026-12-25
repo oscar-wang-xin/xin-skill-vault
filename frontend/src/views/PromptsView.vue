@@ -14,6 +14,8 @@ import { useTablistKeys } from "@/composables/useTablistKeys";
 import { useFeatureStore } from "@/stores/features";
 import AppIcon from "@/components/AppIcon.vue";
 import EmptyState from "@/components/EmptyState.vue";
+import PromptBatchDialog from "@/components/prompts/PromptBatchDialog.vue";
+import PromptInboxDialog from "@/components/prompts/PromptInboxDialog.vue";
 import PromptTips from "@/components/prompts/PromptTips.vue";
 import ViewHead from "@/components/ViewHead.vue";
 import ViewSkeleton from "@/components/ViewSkeleton.vue";
@@ -50,6 +52,53 @@ const editor = usePromptEditor(promptData);
 const categoryActions = usePromptCategories(promptData, { category: filters.category, draft: editor.draft });
 const transfer = usePromptTransfer(promptData, { category: filters.category });
 const pane = usePromptPaneResize();
+
+/* 收件箱弹窗：外部工具写进来的提示词，一键导入。 */
+const inboxOpen = ref(false);
+const onInboxImported = () => void refreshPrompts();
+
+/* 多选 + 批量分类/打标签 */
+const selectMode = ref(false);
+// 用 Set 管理批量选择：单次点击 / 区间选择 O(k)，换一个新 Set 触发响应式更新。
+const selectedIds = ref<Set<string>>(new Set());
+const isSelected = (id: string) => selectedIds.value.has(id);
+const lastSelectedId = ref<string | null>(null);
+const batchOpen = ref(false);
+const toggleSelectMode = () => {
+  selectMode.value = !selectMode.value;
+  if (!selectMode.value) {
+    selectedIds.value = new Set();
+    lastSelectedId.value = null;
+  }
+};
+const toggleSelected = (id: string, shiftKey = false) => {
+  const next = new Set(selectedIds.value);
+  if (shiftKey && lastSelectedId.value) {
+    const ids = visiblePrompts.value.map((p) => p.id);
+    const a = ids.indexOf(lastSelectedId.value);
+    const b = ids.indexOf(id);
+    if (a >= 0 && b >= 0) {
+      const [start, end] = a < b ? [a, b] : [b, a];
+      for (const rangeId of ids.slice(start, end + 1)) next.add(rangeId);
+      lastSelectedId.value = id;
+      selectedIds.value = next;
+      return;
+    }
+  }
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  lastSelectedId.value = id;
+  selectedIds.value = next;
+};
+const selectAllVisible = () => {
+  const ids = visiblePrompts.value.map((p) => p.id);
+  const allSelected = ids.length > 0 && ids.every((id) => isSelected(id));
+  selectedIds.value = allSelected ? new Set() : new Set(ids);
+};
+const onBatchDone = async () => {
+  selectedIds.value = new Set();
+  await refreshPrompts();
+};
 
 const {
   list,
@@ -156,6 +205,14 @@ onBeforeUnmount(() => {
         {{ $t("prompts.list_summary", { count: list.length }) }}
         <template #actions>
           <button
+            class="btn"
+            type="button"
+            :data-tip="$t('prompts.inbox_tip')"
+            @click="inboxOpen = true"
+          >
+            <AppIcon name="batchImport" :size="15" /> {{ $t("prompts.batch_import") }}
+          </button>
+          <button
             class="btn primary"
             type="button"
             :data-tip="$t('prompts.create_a_new_prompt_word_and_save_it_for_the_first_time_to_gener')"
@@ -238,8 +295,18 @@ onBeforeUnmount(() => {
           @dblclick="sideW = SIDE_W_DEFAULT"
         ></div>
 
-        <section class="prompt-main">
+        <section id="prompt-list-layer" class="prompt-main">
           <div class="prompt-toolbar">
+            <button
+              class="icon-btn sm"
+              :class="{ active: selectMode }"
+              type="button"
+              :data-tip="$t('prompts.select_mode')"
+              :aria-label="$t('prompts.select_mode')"
+              @click="toggleSelectMode"
+            >
+              <AppIcon name="checkCircle" :size="14" />
+            </button>
             <div class="input-wrap prompt-search">
               <AppIcon name="search" :size="14" />
               <input
@@ -251,6 +318,38 @@ onBeforeUnmount(() => {
             </div>
             <span class="muted prompt-count">{{ $t("prompts.item_count", { count: visiblePrompts.length }) }}</span>
             <div class="grow"></div>
+
+            <template v-if="selectMode">
+              <button
+                class="btn sm select-all-btn"
+                type="button"
+                :data-tip="visiblePrompts.length > 0 && visiblePrompts.every((p) => isSelected(p.id))
+                  ? $t('prompts.select_none')
+                  : $t('prompts.select_all')"
+                :aria-label="visiblePrompts.length > 0 && visiblePrompts.every((p) => isSelected(p.id))
+                  ? $t('prompts.select_none')
+                  : $t('prompts.select_all')"
+                @click="selectAllVisible"
+              >
+                <AppIcon name="check" :size="12" />
+                <span class="select-all-label">{{
+                  visiblePrompts.length > 0 && visiblePrompts.every((p) => isSelected(p.id))
+                    ? $t("prompts.select_none")
+                    : $t("prompts.select_all")
+                }}</span>
+              </button>
+              <button
+                class="btn primary sm batch-action-btn"
+                type="button"
+                :disabled="selectedIds.size === 0"
+                :data-tip="$t('prompts.batch_action', { count: selectedIds.size })"
+                :aria-label="$t('prompts.batch_action', { count: selectedIds.size })"
+                @click="batchOpen = true"
+              >
+                <AppIcon name="layers" :size="12" />
+                <span class="batch-action-label">{{ $t("prompts.batch_action", { count: selectedIds.size }) }}</span>
+              </button>
+            </template>
 
             <button
               class="icon-btn sm"
@@ -272,7 +371,6 @@ onBeforeUnmount(() => {
             >
               <AppIcon name="upload" :size="14" />
             </button>
-
             <select v-model="sortBy" class="input prompt-sort" :data-tip="$t('prompts.sort_field')">
               <option value="updated">{{ $t("prompts.update_time") }}</option>
               <option value="created">{{ $t("prompts.creation_time") }}</option>
@@ -286,7 +384,8 @@ onBeforeUnmount(() => {
               :data-tip="$t('prompts.switch_forward_reverse_order')"
               @click="sortDir = sortDir === 'asc' ? 'desc' : 'asc'"
                 :aria-label="$t('prompts.switch_forward_reverse_order')">
-              <AppIcon name="chevronDown" :size="12" /> {{ sortDir === "asc" ? $t("prompts.sort_asc") : $t("prompts.sort_desc") }}
+              <AppIcon name="chevronDown" :size="12" />
+              <span class="sort-dir-label">{{ sortDir === "asc" ? $t("prompts.sort_asc") : $t("prompts.sort_desc") }}</span>
             </button>
           </div>
 
@@ -302,11 +401,24 @@ onBeforeUnmount(() => {
               v-for="row in cardRows"
               :key="row.p.id"
               class="prompt-card"
-              :class="{ pinned: row.p.pinned }"
-              :data-tip="$t('prompts.open_editing')"
-              @click="openEditor(row.p)"
+              :class="{
+                pinned: row.p.pinned,
+                selecting: selectMode,
+                selected: isSelected(row.p.id),
+              }"
+              :role="selectMode ? 'checkbox' : undefined"
+              :aria-checked="selectMode ? isSelected(row.p.id) : undefined"
+              :aria-label="selectMode ? row.p.title : undefined"
+              :tabindex="selectMode ? 0 : undefined"
+              :data-tip="selectMode ? $t('prompts.toggle_selected') : $t('prompts.open_editing')"
+              @click="selectMode ? toggleSelected(row.p.id, $event.shiftKey) : openEditor(row.p)"
+              @keydown.enter.prevent="selectMode && toggleSelected(row.p.id)"
+              @keydown.space.prevent="selectMode && toggleSelected(row.p.id)"
             >
               <div class="pc-head">
+                <span v-if="selectMode" class="pc-check">
+                  <AppIcon v-if="isSelected(row.p.id)" name="checkCircle" :size="15" />
+                </span>
                 <div class="pc-title">{{ row.p.title }}</div>
                 <span
                   v-if="row.badge"
@@ -548,6 +660,15 @@ onBeforeUnmount(() => {
         </div>
       </aside>
     </Teleport>
+
+    <PromptInboxDialog :open="inboxOpen" @close="inboxOpen = false" @imported="onInboxImported" />
+    <PromptBatchDialog
+      :open="batchOpen"
+      :ids="[...selectedIds]"
+      :categories="categoryNames"
+      @close="batchOpen = false"
+      @done="onBatchDone"
+    />
   </div>
 </template>
 

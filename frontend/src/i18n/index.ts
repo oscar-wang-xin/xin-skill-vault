@@ -4,13 +4,14 @@
  * 文案全部来自 key-based 目录；locale 由 lib/i18n.ts 持久化。
  */
 import { locale, type Locale } from "@/lib/i18n";
-import { messages, type MessageKey } from "./messages";
+import { messages, type Message, type MessageKey } from "./messages";
 
-export type { Locale, MessageKey };
+export type { Locale, Message, MessageKey };
 
-/** 英文单复数只需要处理「1 + 复数名词」这一种情况，避免在每个计数文案里各写一份。 */
+/** 英文复数名词 → 单数；为未提供 enOne 的计数文案兜底。 */
 const SINGULAR: Record<string, string> = {
   agents: "agent",
+  archives: "archive",
   assets: "asset",
   backups: "backup",
   categories: "category",
@@ -43,6 +44,7 @@ const SINGULAR: Record<string, string> = {
   minutes: "minute",
   notes: "note",
   options: "option",
+  pairs: "pair",
   parts: "part",
   points: "point",
   processes: "process",
@@ -54,6 +56,7 @@ const SINGULAR: Record<string, string> = {
   results: "result",
   rows: "row",
   sessions: "session",
+  shortcuts: "shortcut",
   skills: "skill",
   snapshots: "snapshot",
   sources: "source",
@@ -71,31 +74,36 @@ const SINGULAR: Record<string, string> = {
 
 const englishPlural = new Intl.PluralRules("en");
 
+/** 1 后最多三个词里的第一个已知复数名词，支持「1 + 形容词 + 复数名词」。 */
 const singularize = (text: string) =>
-  text.replace(/\b1\s+([A-Za-z]+)\b/g, (whole, noun: string) => {
-    const singular = SINGULAR[noun.toLowerCase()];
-    if (!singular) return whole;
-    return `1 ${noun[0] === noun[0].toUpperCase() ? singular[0].toUpperCase() + singular.slice(1) : singular}`;
+  text.replace(/\b1\s+([A-Za-z]+(?:\s+[A-Za-z]+){0,2})\b/g, (whole, phrase: string) => {
+    const words = phrase.split(" ");
+    const index = words.findIndex((word) => word.toLowerCase() in SINGULAR);
+    if (index < 0) return whole;
+    const word = words[index];
+    const singular = SINGULAR[word.toLowerCase()];
+    words[index] = word[0] === word[0].toUpperCase() ? singular[0].toUpperCase() + singular.slice(1) : singular;
+    return `1 ${words.join(" ")}`;
   });
+
+const hasSingularNumber = (params?: Record<string, string | number>): boolean =>
+  params !== undefined &&
+  Object.values(params).some((v) => typeof v === "number" && englishPlural.select(v) === "one");
 
 /** 取当前语言的文案；缺失的 key 原样返回，便于开发期发现。 */
 export function t(key: MessageKey, params?: Record<string, string | number>): string {
-  const entry = messages[key];
+  const entry: Message | undefined = messages[key];
   if (!entry) return key;
-  let text: string = entry[locale.value];
+  // 英文数值为单数时优先取 key 自带的 enOne（可处理动词、代词与整句语法）。
+  const singular = locale.value === "en" && hasSingularNumber(params);
+  let text: string = singular && entry.enOne ? entry.enOne : entry[locale.value];
   if (params) {
     for (const [name, value] of Object.entries(params)) {
       text = text.split(`{${name}}`).join(String(value));
     }
   }
-  // 任一参数是 1 就做单数化 —— 不限于名为 count 的参数（还有 {agents} / {files} / {diffs} 这类）。
-  if (
-    locale.value === "en" &&
-    params &&
-    Object.values(params).some((v) => englishPlural.select(Number(v)) === "one")
-  ) {
-    text = singularize(text);
-  }
+  // 未提供 enOne 的条目仍按名词表单数化 —— 不限于名为 count 的参数（还有 {agents} / {files} / {diffs} 这类）。
+  if (singular && !entry.enOne) text = singularize(text);
   return text;
 }
 

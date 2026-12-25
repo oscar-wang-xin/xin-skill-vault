@@ -208,6 +208,7 @@ type AppConfigDTO struct {
 	PromptTipsURL        string   `json:"promptTipsUrl,omitempty"`
 	DisableRecommend     bool     `json:"disableRecommend"`
 	DisablePromptTips    bool     `json:"disablePromptTips"`
+	MCPAllowWrite        bool     `json:"mcpAllowWrite"`
 	UpdateRepo           string   `json:"updateRepo,omitempty"`
 	UpdateMirrors        []string `json:"updateMirrors,omitempty"`
 	UpdateManifests      []string `json:"updateManifests,omitempty"`

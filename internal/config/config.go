@@ -41,17 +41,20 @@ type Config struct {
 	AutoBackupDaily  bool `json:"autoBackupDaily"`
 	LogRetentionDays int  `json:"logRetentionDays"`
 	// TrashRetentionDays：回收站保留天数，0 表示永久保留。
-	TrashRetentionDays int            `json:"trashRetentionDays"`
-	AgentImportMode    string         `json:"agentImportMode,omitempty"`
-	DialogMode         string         `json:"dialogMode"`        // modal / backdrop
-	RecommendURL       string         `json:"recommendUrl"`      // 推荐清单地址
-	PromptTipsURL      string         `json:"promptTipsUrl"`     // 提示词技巧清单地址
-	DisableRecommend   bool           `json:"disableRecommend"`  // 关闭资源 → 推荐
-	DisablePromptTips  bool           `json:"disablePromptTips"` // 关闭提示词 → 技巧
-	UpdateRepo         string         `json:"updateRepo,omitempty"`
-	UpdateMirrors      []string       `json:"updateMirrors,omitempty"`
-	UpdateManifests    []string       `json:"updateManifests,omitempty"`
-	MarketSources      []MarketSource `json:"marketSources"`
+	TrashRetentionDays int    `json:"trashRetentionDays"`
+	AgentImportMode    string `json:"agentImportMode,omitempty"`
+	DialogMode         string `json:"dialogMode"`        // modal / backdrop
+	RecommendURL       string `json:"recommendUrl"`      // 推荐清单地址
+	PromptTipsURL      string `json:"promptTipsUrl"`     // 提示词技巧清单地址
+	DisableRecommend   bool   `json:"disableRecommend"`  // 关闭资源 → 推荐
+	DisablePromptTips  bool   `json:"disablePromptTips"` // 关闭提示词 → 技巧
+	// MCPAllowWrite 打开后，MCP server 才会暴露 save_prompt / update_prompt_meta 两个写工具。
+	// 默认 false：MCP 不写用户的提示词库，除非用户明确授权。
+	MCPAllowWrite   bool           `json:"mcpAllowWrite"`
+	UpdateRepo      string         `json:"updateRepo,omitempty"`
+	UpdateMirrors   []string       `json:"updateMirrors,omitempty"`
+	UpdateManifests []string       `json:"updateManifests,omitempty"`
+	MarketSources   []MarketSource `json:"marketSources"`
 }
 
 // MarketSource 是用户配置的市场源。

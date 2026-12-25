@@ -139,6 +139,12 @@ export {
   exportPrompts,
   importPrompts,
   defaultPromptRoot,
+  promptInboxStatus,
+  importPromptInbox,
+  openPromptInboxDir,
+  promptInboxSkillStatus,
+  installPromptInboxSkill,
+  batchUpdatePrompts,
 } from "./prompts";
 
 export { checkUpdate, downloadUpdate, runUpdate } from "./updates";

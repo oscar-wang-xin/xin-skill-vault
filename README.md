@@ -206,6 +206,14 @@ Enable, disable, or edit a path in **Settings → Agents**, or add a custom agen
 - Closing the main app does not close the floating window. The floating window has no tray icon of its own: everything is controlled from the main app's tray icon in the notification area, whose right-click menu has Prompt window (checked while shown), Selection helper (checked while on), Open main window, Settings and Quit. The **Quit** button at the bottom of the panel works too. Tune it in **Settings → Floating window** (Windows only).
 - Command line: `xin-helper.exe --force` starts the floating window even when `hud.json` says `enabled: false` (or the file does not exist yet) — for running the helper by hand while debugging. `--quit` tells a running instance to exit, `--version` prints its version. A `hud.json` that cannot be parsed is treated as enabled (the helper keeps running and logs it to `XINHELPER_LOG`) rather than silently exiting.
 
+### Local MCP server (optional, read-only)
+
+`xinskillvault-mcp.exe` (bundled with the Windows installer and portable zip) is a local, read-only MCP server for Claude Code, Cursor and other MCP clients. It runs as a stdio subprocess — no port, no network, no token, no cloud account — and exposes 7 read-only tools to browse and search your skill and prompt libraries (`list_skills`, `search_skills`, `get_skill`, `list_prompts`, `search_prompts`, `get_prompt`, `list_agents`).
+
+Open **Settings → General → MCP server** to copy the client configuration and run a live handshake check. It works alongside the running main app without lock conflicts. Sessions, trash, backups, logs and configuration paths are never exposed. No configuration is required: the app works identically without it.
+
+Two optional write tools (`save_prompt`, `update_prompt_meta`) are available only after enabling **Allow MCP to modify prompts** in the same settings section (off by default, prompts only, never deletions). The prompt page also supports multi-select for batch category and tag updates.
+
 ### Update notices
 
 On first open of the skill vault, and on every manual refresh, each installed skill is compared with its own upstream repository (the last commit that touched the skill's directory, not the whole repository's push time); the toolbar refresh forces a re-check. Skills with a newer upstream commit show a clickable **Update available** badge, and the sidebar shows how many updates are waiting. Skills without an upstream repository (imported locally or installed by hand) are not checked.

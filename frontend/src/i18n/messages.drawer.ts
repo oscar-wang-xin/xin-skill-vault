@@ -59,7 +59,6 @@ export const drawerMessages = {
   "drawer.snapshot_before_saving": { zh: "保存前快照", en: "Snapshot before saving" },
   "drawer.source": { zh: "来源", en: "Source" },
   "drawer.requires": { zh: "依赖技能", en: "Requires" },
-  "drawer.requires_missing": { zh: "不在技能库，需要先安装", en: "Not in the vault — install it first" },
   "drawer.restore_version": { zh: "回滚到该版本", en: "Roll back to this version" },
   "drawer.restore_confirm": {
     zh: "用这个快照覆盖当前 SKILL.md？当前内容会先存成新快照，之后仍可回滚。",
@@ -90,7 +89,6 @@ export const drawerMessages = {
   "drawer.this_version_has_been_selected": { zh: "已选用该版本", en: "This version has been selected" },
   "drawer.unable_to_open_the_source_address_please_check_the_system_browse": { zh: "无法打开来源地址，请检查系统浏览器", en: "Unable to open the source address, please check the system browser" },
   "drawer.unable_to_read_the_real_skill_md_please_confirm_that_the_skill_s": { zh: "无法读取真实 SKILL.md，请确认技能仍存在于技能库。", en: "Unable to read the real SKILL.md, please confirm that the skill still exists in the skill library." },
-  "drawer.update_failed_market_source_unavailable_or_installation_package_": { zh: "更新失败：市场源不可用或安装包无法读取", en: "Update failed: Market source unavailable or installation package cannot be read" },
   "drawer.version": { zh: "版本", en: "Version" },
   "drawer.version_history": { zh: "版本历史", en: "Version history" },
   "drawer.version_selection_failed_please_check_the_log": { zh: "选用版本失败，请查看日志", en: "Version selection failed, please check the log" },

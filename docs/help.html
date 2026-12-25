@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Xin Skill Vault 使用帮助 · v0.6.5</title>
+<title>Xin Skill Vault 使用帮助 · v0.6.6</title>
 <meta name="description" content="Xin Skill Vault 的完整使用说明：安装、技能库、市场、分发、提示词、设置与备份。">
 <style>
   :root {
@@ -230,7 +230,7 @@
       <path d="M5 3h9l5 5v13H5Z"/><path d="M14 3v5h5"/>
     </svg>
     <b>Xin Skill Vault 使用帮助</b>
-    <span class="ver">v0.6.5</span>
+    <span class="ver">v0.6.6</span>
   </div>
   <span class="spacer"></span>
   <label class="search">
@@ -262,7 +262,7 @@
   <main id="doc">
 <h1>Xin Skill Vault 使用帮助</h1>
 <blockquote>
-<p>适用版本 <strong>0.6.5</strong> ｜ 更新于 2026-12-24</p>
+<p>适用版本 <strong>0.6.6</strong> ｜ 更新于 2026-12-26</p>
 <p>这份文档随每个版本更新。软件内点击右上角的 ? 图标（或「设置 → 关于 → 使用帮助」）打开的是同一份内容；
 HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.html</code>），在线版见 <a href="https://app.zhi-wo.com/app/xin-skill-vault-new/help.html">https://app.zhi-wo.com/app/xin-skill-vault-new/help.html</a>。</p>
 </blockquote>
@@ -565,6 +565,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <li><strong>技能库</strong>：打开时自动检查一次，有更新的技能标「有更新」（可用「有更新」筛选筛出来）；工具栏的刷新按钮会强制重新检查。侧栏「技能库」旁显示可更新数量角标。技能详情里的「检查更新」只查这一条。</li>
 <li><strong>市场</strong>：库里装了市场来的技能，市场页会显示「可更新」。点单个更新，或者点「全部更新」批量处理，都有进度弹窗。</li>
 <li><strong>排队</strong>：一次只更新一个技能。正在更新时再点其他技能（技能库、总览、详情弹窗、市场的「全部更新」都一样），会加入队列、按钮显示「排队中」，前一个装完自动接着下一个；重复点同一条不会重复排队。</li>
+<li><strong>失败提示</strong>：更新失败时，提示里会写明实际原因（如「仓库里找不到技能目录」），便于判断是网络、仓库还是目录的问题。</li>
 </ul>
 <h3>5.4 推荐清单</h3>
 <p>「推荐」页签读一份公开清单，展示作者挑过的技能。官方安装包已内置清单地址；从源码构建时，在 <code>config.json</code> 的 <code>recommendUrl</code> 填。</p>
@@ -673,10 +674,28 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <p>预设按变量名匹配，不绑定具体提示词——「项目名」「读者」这类变量在很多提示词里都能复用。</p>
 <h3>7.4 导入导出</h3>
 <p><strong>导出</strong>：选目录，导出成 <code>xin-prompts-&lt;时间戳&gt;/&lt;分类&gt;/&lt;id&gt;-vN.md</code>，就是磁盘上的原始 Markdown，frontmatter 与置顶状态都在。</p>
-<p><strong>导入</strong>：选目录，递归读取所有 <code>.md</code>。同 ID 的多个版本会合并成一条，不会拆成好几条。</p>
-<h3>7.5 技巧</h3>
+<p><strong>导入</strong>：选目录，递归读取所有 <code>.md</code>。同 ID 的多个版本会合并成一条，不会拆成好几条。内容完全相同的文件判重跳过，ID 撞车自动换新 ID，不覆盖原有内容。</p>
+<h3>7.5 提示词中转站</h3>
+<p>页面右上角「新建提示词」左侧的「批量生成」按钮，打开「提示词中转站」，是给<strong>外部工具</strong>（AI 会话、脚本、配套技能）往库里送提示词的通道。</p>
+<p>为什么要多这一层：导入要你亲手点一下选目录，而 AI 工具写文件是无人值守的，它弹不出目录选择框。所以约定一个固定目录 —— 外部工具把 Markdown 写进去，你在这儿点一次「全部导入」就完事。</p>
+<ul>
+<li><strong>中转站在哪</strong>：<code>~/.xin/prompts-inbox</code>（Windows 是 <code>%USERPROFILE%\.xin\prompts-inbox</code>）。弹窗里点文件夹图标可以直接打开，目录不存在会先建出来。</li>
+<li><strong>格式</strong>：跟导出的文件完全一样，frontmatter 写 <code>title</code> / <code>category</code> / <code>tags</code>。可以按分类建子目录，也可以全放根目录（那时分类取目录名，根目录下就是「未分类」）。</li>
+<li><strong>导入后的文件去哪</strong>：成功导入（含判重跳过）的源文件会移到中转站下的 <code>.imported/&lt;时间戳&gt;/</code>，保留原来的分类层级。所以同一批文件不会被反复导入，同时原始稿还留着可查。</li>
+<li><strong>导不进去的留在原地</strong>：frontmatter 是非法 YAML 的文件会留在中转站，并在结果里报数量 —— 你能直接看到是哪一份、改哪里。</li>
+</ul>
+<p><strong>配套技能</strong>：弹窗下半部分是「安装配套技能」（<code>xin-prompt-inbox</code>）。装上后，你的 AI 工具就知道该按什么格式写、写到哪儿去。它只会落进技能库，是否分发到各个 Agent 由你决定；重复点安装不会覆盖你改过的 <code>SKILL.md</code>。</p>
+<h3>7.5.1 批量修改分类与标签</h3>
+<p>提示词工具栏左侧的「多选」按钮进入选择模式，点卡片勾选（再点一次取消），按住 Shift 点另一张可连选一段，也可「全选」/「取消全选」。选中后点「批量修改」，可一次改多条的目标分类、添加标签、移除标签。</p>
+<ul>
+<li>分类可下拉选已有项，也可直接输入新分类名；留空表示不改分类。</li>
+<li>标签按「增删指定项」处理：移除只删填进去的那几个，原有其它标签保留。</li>
+<li>只改当前展示版本的 frontmatter，正文不动；改分类会把文件移到新分类目录，目标同名时拒绝覆盖。</li>
+<li>单条失败（如文件被其它程序改动）不影响其它条目，结果里报成功数与失败数。</li>
+</ul>
+<h3>7.6 技巧</h3>
 <p>「技巧」页签读一份公开的提示词技巧清单，卡片式展示，支持搜索、排序、复制、加入我的。官方安装包已内置清单地址；从源码构建时，在 <code>config.json</code> 的 <code>promptTipsUrl</code> 填。</p>
-<h3>7.6 提示词优化</h3>
+<h3>7.7 提示词优化</h3>
 <p>「提示词优化」在侧栏的<strong>实验</strong>分组下（快捷键 <code>G R</code>），给一段提示词做体检和改写。</p>
 <ul>
 <li><strong>体检</strong>：规则分为任务、输入、输出、约束、精度五组，逐条给出问题与修改建议；六维评分 0–100，问题列表占右栏的主要高度。</li>
@@ -687,7 +706,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <li><strong>草稿</strong>：切去别的页面再回来，之前的内容和状态（含视图模式、撤销记录）都还在；只有点「清空」才丢弃草稿。</li>
 <li>提示词卡片上的评分徽章来自同一次体检；提示词详情页的「体检优化」会带上当前内容（<code>#/prompt-lab?prompt=&lt;id&gt;</code>）。</li>
 </ul>
-<h3>7.7 提示词浮窗（xin-helper）</h3>
+<h3>7.8 提示词浮窗（xin-helper）</h3>
 <p>「提示词浮窗」是独立的桌面小工具（<code>xin-helper.exe</code>，随 Windows 安装包 / 便携包一起提供），不用打开主程序也能在别的应用里用提示词库。</p>
 <ul>
 <li><strong>形态</strong>：贴屏幕边缘的一个小火箭图标；鼠标在它上面<strong>停留约 1 秒</strong>、单击它、或按 <code>Ctrl+Alt+P</code> 展开面板（搜索 + 分类 + 列表）。按住图标可拖动（松手时离屏幕边缘 8px 以内自动吸附）。</li>
@@ -913,6 +932,27 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <h3>11.7 关于</h3>
 <p>版本、更新检查、源码地址、使用帮助、赞助。</p>
 <p>左下角的版本号也可以点：点一下立即检查更新，有新版就弹出更新窗口，已是最新给一条提示。</p>
+<h3>11.8 MCP server（本地只读）</h3>
+<p>设置 → 通用末尾有「MCP server」区块。它是给 Claude Code、Cursor 等 AI 客户端用的可选组件：装好后在客户端配置里加一段 JSON，这些工具就能直接查你的技能库和提示词库。</p>
+<p><strong>三条底线</strong>：</p>
+<ul>
+<li><strong>完全本机</strong>：以 stdio 子进程方式运行，不申请端口、不联网、不需要任何 token 或账号。</li>
+<li><strong>只读</strong>：只提供 7 个工具（<code>list_skills</code>、<code>search_skills</code>、<code>get_skill</code>、<code>list_prompts</code>、<code>search_prompts</code>、<code>get_prompt</code>、<code>list_agents</code>），不能改、删、分发任何东西。</li>
+<li><strong>范围收窄</strong>：只读技能库与提示词目录。会话记录、回收站、备份、日志和配置里的路径与地址一律不出。</li>
+</ul>
+<p><strong>怎么用</strong>：</p>
+<ol>
+<li>确认主程序同目录下有 <code>xinskillvault-mcp.exe</code>（Windows 安装包与便携包都会带上）。</li>
+<li>在「设置 → 通用 → MCP server」点「复制客户端配置」，把内容粘进客户端的 <code>mcpServers</code> 配置（Claude Code 可用 <code>claude mcp add</code> 或 <code>~/.claude.json</code>；Cursor 在 <code>.cursor/mcp.json</code>）。</li>
+<li>点「重新检测」可现场握手测试：会显示工具数、技能数、提示词数。这一步特意在主程序开着时跑，证明两者不冲突。</li>
+</ol>
+<p><strong>写工具（默认关闭）</strong>：在「设置 → 通用 → MCP server」打开「允许 MCP 修改提示词库」后，才会向客户端额外暴露 <code>save_prompt</code> 与 <code>update_prompt_meta</code>。只写提示词、不允许删除：</p>
+<ul>
+<li><code>save_prompt</code>：同标题同分类同内容视为幂等，返回已有 ID；同标题不同内容默认拒绝，<code>force=true</code> 才另建一条。</li>
+<li><code>update_prompt_meta</code>：只改当前展示版本的分类与标签，标签按增删指定项处理；分类变更会移动文件。</li>
+</ul>
+<p>写文件用临时文件 + 原子重命名，并在写前后比对内容哈希，若主程序同时在保存则报冲突、不覆盖。</p>
+<p><strong>不配置也完全不影响主程序</strong>。若读取范围异常（比如某条提示词分类不对），以本程序界面显示为准。</p>
 <hr>
 <h2 id="sec-13">12. 数据、备份与迁移</h2>
 <h3>12.1 数据都在哪</h3>
@@ -992,7 +1032,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 </div>
 
 <footer class="page-foot">
-  <span>与仓库里的 <code>docs/help.md</code> 是同一份内容，更新于 2026-12-24。</span>
+  <span>与仓库里的 <code>docs/help.md</code> 是同一份内容，更新于 2026-12-26。</span>
   <span class="spacer"></span>
   <a href="https://github.com/oscar-wang-xin/xin-skill-vault">GitHub 仓库</a>
   <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases">下载最新版本</a>

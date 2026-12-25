@@ -263,6 +263,7 @@ export interface AppConfigDTO {
     "promptTipsUrl"?: string;
     "disableRecommend": boolean;
     "disablePromptTips": boolean;
+    "mcpAllowWrite": boolean;
     "updateRepo"?: string;
     "updateMirrors"?: string[] | null;
     "updateManifests"?: string[] | null;
@@ -290,6 +291,34 @@ export interface BackfillUpstreamResult {
     "total": number;
     "updated": number;
     "skipped": string[] | null;
+}
+
+/**
+ * BatchUpdatePromptsRequest 是一次批量修改分类 / 标签的请求。
+ * Category 为空表示不改分类；AddTags / RemoveTags 只增删指定标签，不整表覆盖。
+ */
+export interface BatchUpdatePromptsRequest {
+    "ids": string[] | null;
+    "category": string;
+    "addTags": string[] | null;
+    "removeTags": string[] | null;
+}
+
+/**
+ * BatchUpdatePromptsResult 汇总批量修改结果。
+ */
+export interface BatchUpdatePromptsResult {
+    "updated": number;
+    "failed": { [_ in string]?: string } | null;
+}
+
+/**
+ * BuiltinSkillStatusDTO 报告内置配套技能是否已装进技能库。
+ */
+export interface BuiltinSkillStatusDTO {
+    "slug": string;
+    "installed": boolean;
+    "dir": string;
 }
 
 /**
@@ -999,6 +1028,21 @@ export interface MarketUpdateResult {
 }
 
 /**
+ * McpDoctorDTO 是「配置 MCP」引导页对本地 MCP server 的探测结果。
+ * 握手在主程序持有独占锁时进行，用来证明 MCP 进程不依赖主程序、不与锁冲突。
+ */
+export interface McpDoctorDTO {
+    "exePath": string;
+    "exists": boolean;
+    "ok": boolean;
+    "toolCount": number;
+    "skillCount": number;
+    "promptCount": number;
+    "configSnippet"?: string;
+    "error"?: string;
+}
+
+/**
  * PathStatus 是 Agent 目录探测结果。
  */
 export interface PathStatus {
@@ -1175,6 +1219,17 @@ export interface PromptDTO {
      */
     "score": number;
     "level": string;
+}
+
+/**
+ * PromptInboxStatusDTO 是提示词收件箱的待导入概览。
+ * 收件箱是给外部工具（AI 会话、配套 Skill、脚本）往库里送提示词用的固定目录，
+ * 用户点一次「导入收件箱」完成入库。Count 为 0 时按钮显示为不可用。
+ */
+export interface PromptInboxStatusDTO {
+    "dir": string;
+    "count": number;
+    "exists": boolean;
 }
 
 /**
@@ -1716,6 +1771,13 @@ export interface SkillsShInstallRequest {
      * Resolve 同名冲突的处理方式，含义同 InstallArchiveRequest.Resolve。
      */
     "resolve"?: string;
+
+    /**
+     * Path 是技能在仓库里的相对目录（更新已装技能时按记录的位置定位）。
+     * nil = 没指定，仍按 SkillID 在归档里找目录；"" = 仓库根目录本身就是技能；
+     * "skills/foo" = 该子目录。用指针是为了把「没给」和「仓库根」分开。
+     */
+    "path"?: string | null;
 }
 
 /**

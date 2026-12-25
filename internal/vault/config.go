@@ -42,6 +42,7 @@ func configDTO(c config.Config) ipc.AppConfigDTO {
 		AgentImportMode:    c.AgentImportMode, DialogMode: c.DialogMode,
 		RecommendURL: c.RecommendURL, PromptTipsURL: c.PromptTipsURL,
 		DisableRecommend: c.DisableRecommend, DisablePromptTips: c.DisablePromptTips,
+		MCPAllowWrite: c.MCPAllowWrite,
 		UpdateRepo:    c.UpdateRepo,
 		UpdateMirrors: append([]string{}, c.UpdateMirrors...), UpdateManifests: append([]string{}, c.UpdateManifests...),
 	}
@@ -166,6 +167,7 @@ func (s *Service) SaveConfig(req ipc.AppConfigDTO) (ipc.AppConfigDTO, error) {
 	}
 	cfg.DisableRecommend = req.DisableRecommend
 	cfg.DisablePromptTips = req.DisablePromptTips
+	cfg.MCPAllowWrite = req.MCPAllowWrite
 	cfg.UpdateMirrors = normalizeUpdateURLs(req.UpdateMirrors)
 	cfg.UpdateManifests = normalizeUpdateURLs(req.UpdateManifests)
 	for _, value := range cfg.UpdateMirrors {

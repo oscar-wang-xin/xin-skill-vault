@@ -4,6 +4,7 @@
  */
 import { ref } from "vue";
 
+import { t } from "@/i18n";
 import type { MarketSource } from "@/lib/types";
 import { getMarketSources, saveMarketSources as saveToBackend } from "@/services/vault";
 
@@ -50,7 +51,7 @@ const DEFAULT_SOURCE: MarketSource = {
   kind: "skills.sh",
   enabled: true,
   priority: 1,
-  lastSync: "尚未同步",
+  lastSync: t("market.not_yet_synchronized"),
 };
 
 export const isBuiltinMarketSource = (source: MarketSource): boolean =>
@@ -79,7 +80,7 @@ export async function loadMarketSources(): Promise<void> {
   marketSources.value = withBuiltinMarketSource(remote.map((source) => ({
     ...source,
     kind: source.kind === "skills.sh" ? "skills.sh" : "json",
-    lastSync: source.lastSync || "尚未同步",
+    lastSync: source.lastSync || t("market.not_yet_synchronized"),
   })));
 }
 
@@ -92,7 +93,7 @@ export async function persistMarketSources(sources: MarketSource[]): Promise<boo
     marketSources.value = withBuiltinMarketSource(saved.map((source) => ({
       ...source,
       kind: source.kind === "skills.sh" ? "skills.sh" : "json",
-      lastSync: source.lastSync || "尚未同步",
+      lastSync: source.lastSync || t("market.not_yet_synchronized"),
     })));
     writeLocal(marketSources.value);
     return true;

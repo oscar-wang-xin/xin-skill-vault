@@ -68,3 +68,29 @@ func TestResolveUsesPortableMarker(t *testing.T) {
 		t.Fatalf("Resolve 未采用便携布局：%+v", paths)
 	}
 }
+
+// P0-2：XIN_HOME 覆盖数据根后，按便携/家目录布局分别解析配置与技能目录。
+func TestResolveOverrideXINHomeLayouts(t *testing.T) {
+	portable := filepath.Join(t.TempDir(), "data")
+	if err := os.MkdirAll(filepath.Join(portable, "skills"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(portable, "config.json"), []byte(`{}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p := ResolveOverride(portable)
+	if !p.Portable || p.ConfigFile != filepath.Join(portable, "config.json") ||
+		p.Skills != filepath.Join(portable, "skills") {
+		t.Fatalf("portable override = %+v", p)
+	}
+
+	at := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(at, ".xin-skill-vault"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	a := ResolveOverride(at)
+	if a.Portable || a.ConfigFile != filepath.Join(at, ".xin-skill-vault", "config.json") ||
+		a.Skills != filepath.Join(at, ".xin", "skills") {
+		t.Fatalf("home override = %+v", a)
+	}
+}

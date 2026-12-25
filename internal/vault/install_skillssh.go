@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -79,6 +80,17 @@ func (s *Service) InstallSkillsSh(req ipc.SkillsShInstallRequest) (ipc.InstallRe
 	if !skillsShRepoPattern.MatchString(source) || !safeSkillDirName(skillID) {
 		return ipc.InstallResult{}, ipc.NewError(ipc.CodeInvalidArg, "skills.sh 来源或技能 ID 不合法")
 	}
+	// 更新流程会带上技能记录里的仓库路径：空串表示仓库根，其余是子目录。
+	// 未带路径（首次安装）时仍按 skillID 在归档里找目录。
+	pathGiven := req.Path != nil
+	skillPath := ""
+	if pathGiven {
+		normalized, pathErr := normalizeRepoPath(*req.Path)
+		if pathErr != nil {
+			return ipc.InstallResult{}, ipc.NewError(ipc.CodeInvalidArg, "技能目录路径不合法")
+		}
+		skillPath = normalized
+	}
 	branch, err := githubDefaultBranch(source)
 	if err != nil || strings.TrimSpace(branch) == "" {
 		branch = "main"
@@ -111,8 +123,13 @@ func (s *Service) InstallSkillsSh(req ipc.SkillsShInstallRequest) (ipc.InstallRe
 	// 归档是整个仓库。按技能目录名过滤，只解压名字对得上的条目：
 	// 大仓库（如带一堆示例与资源）动辄上万条，全解会撞上 fsx 的条目上限。
 	limits := fsx.DefaultZipLimits
-	if id := strings.TrimSpace(skillID); id != "" {
-		limits.Contains = "/" + id + "/"
+	switch {
+	case pathGiven && skillPath != "":
+		limits.Contains = "/" + skillPath + "/"
+	case !pathGiven:
+		if id := strings.TrimSpace(skillID); id != "" {
+			limits.Contains = "/" + id + "/"
+		}
 	}
 	res, err := fsx.ExtractZipSkipSymlinks(archivePath, extractDir, limits)
 	if err != nil {
@@ -124,7 +141,7 @@ func (s *Service) InstallSkillsSh(req ipc.SkillsShInstallRequest) (ipc.InstallRe
 			return ipc.InstallResult{}, ipc.Wrap(ipc.CodeZipUnsafe, "解压 GitHub 归档失败", fullErr)
 		}
 	}
-	skillDir, err := findNamedSkillDir(extractDir, skillID)
+	skillDir, err := locateSkillsShDir(extractDir, source, usedBranch, skillPath, pathGiven, skillID)
 	if err != nil {
 		return ipc.InstallResult{}, ipc.Wrap(ipc.CodeNotFound, "仓库里找不到技能目录", err)
 	}
@@ -166,10 +183,74 @@ func repoRelativePath(root, dir, wrapper string) string {
 		return ""
 	}
 	parts := strings.Split(rel, "/")
-	if wrapper != "" && len(parts) > 1 && parts[0] == wrapper {
+	if wrapper != "" && parts[0] == wrapper {
 		parts = parts[1:]
 	}
 	return strings.Join(parts, "/")
+}
+
+// locateSkillsShDir 确定归档里要安装的技能目录。
+//
+// 更新时调用方带着技能记录里的仓库路径（pathGiven），按路径直接取，不再靠目录名
+// 或 SKILL.md 的 name 去猜：整仓安装的条目 slug 是仓库名，常常与 name 对不上。
+// 没带路径（新装）时保持旧行为，按 skillID 找目录；找不到再看仓库根目录本身
+// 是不是技能（仓库根带 SKILL.md 的整仓技能）。
+func locateSkillsShDir(extractDir, source, branch, skillPath string, pathGiven bool, skillID string) (string, error) {
+	root := repoTarballRoot(extractDir, source, branch)
+	if pathGiven {
+		if skillPath == "" {
+			if hasSkillFile(root) {
+				return root, nil
+			}
+			return "", fmt.Errorf("仓库根目录没有 SKILL.md")
+		}
+		dir := filepath.Join(root, filepath.FromSlash(skillPath))
+		if hasSkillFile(dir) {
+			return dir, nil
+		}
+		return "", fmt.Errorf("目录 %q 里没有 SKILL.md", skillPath)
+	}
+	dir, err := findNamedSkillDir(extractDir, skillID)
+	if err == nil {
+		return dir, nil
+	}
+	if hasSkillFile(root) {
+		return root, nil
+	}
+	return "", err
+}
+
+// repoTarballRoot 返回解压后的仓库根目录：剥掉 codeload 归档的顶层包装目录。
+func repoTarballRoot(extractDir, source, branch string) string {
+	if wrapper := zipWrapperName(source, branch); wrapper != "" {
+		candidate := filepath.Join(extractDir, wrapper)
+		if info, err := os.Stat(candidate); err == nil && info.IsDir() {
+			return candidate
+		}
+	}
+	// 包装名与预期不符（按提交下载等）时，顶层只有一个目录就认它。
+	if entries, err := os.ReadDir(extractDir); err == nil && len(entries) == 1 && entries[0].IsDir() {
+		return filepath.Join(extractDir, entries[0].Name())
+	}
+	return extractDir
+}
+
+// normalizeRepoPath 规范化技能在仓库里的相对路径；空串与 "." 都表示仓库根。
+func normalizeRepoPath(raw string) (string, error) {
+	s := strings.TrimSpace(raw)
+	s = strings.ReplaceAll(s, "\\", "/")
+	s = strings.Trim(s, "/")
+	if s == "" || s == "." {
+		return "", nil
+	}
+	if s == ".." || strings.HasPrefix(s, "../") || strings.Contains(s, "/../") || strings.HasSuffix(s, "/..") {
+		return "", fmt.Errorf("路径不能包含 ..")
+	}
+	clean := path.Clean(s)
+	if clean == ".." || strings.HasPrefix(clean, "../") || strings.HasPrefix(clean, "/") {
+		return "", fmt.Errorf("路径不合法")
+	}
+	return clean, nil
 }
 
 // recordUpstream 把上游定位写回技能记录；查不到提交时只存仓库与目录。
@@ -188,9 +269,12 @@ func (s *Service) recordUpstream(skillID, repo, path, ref string) {
 }
 
 func githubDefaultBranch(source string) (string, error) {
+	if apiGate.blocked(time.Now()) {
+		return "", fmt.Errorf("github api quota exhausted")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "https://api.github.com/repos/"+source, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, githubAPIBase+"/repos/"+source, nil)
 	if err != nil {
 		return "", err
 	}
@@ -201,6 +285,7 @@ func githubDefaultBranch(source string) (string, error) {
 		return "", err
 	}
 	defer resp.Body.Close()
+	apiGate.observe(resp, time.Now())
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return "", fmt.Errorf("github returned HTTP %d", resp.StatusCode)
 	}

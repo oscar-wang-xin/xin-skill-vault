@@ -742,8 +742,9 @@ ORDER BY slug`
 
 // repoPathExists 判断仓库里是否还有这个目录，用于识别「上游已删除」。
 func repoPathExists(repo, path, ref string) (bool, error) {
+	// 空 repo/path 不拼 /repos//contents/... 这种非法 URL，直接判为不存在/参数错误。
 	if strings.TrimSpace(repo) == "" || strings.TrimSpace(path) == "" {
-		return true, nil
+		return false, fmt.Errorf("repo and path must not be empty")
 	}
 	client := &http.Client{Timeout: 15 * time.Second}
 	// 先走 Atom 流（不占 REST 额度）：200 = 目录还在，404 = 已删除。

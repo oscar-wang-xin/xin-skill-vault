@@ -103,6 +103,10 @@ export const installActions = {
           name: item.name,
           version: item.version === "—" ? "" : item.version,
           update: true,
+          // 技能记录里的仓库路径：空串 = 仓库根。带上它，后端按路径定位目录，
+          // 不再靠 slug 去猜（整仓安装的技能 slug 是仓库名，常对不上 SKILL.md 的 name）。
+          // 市场列表条目没有这个字段（undefined），后端仍按旧逻辑找目录。
+          path: item.path,
         }));
       }
       if (item.downloadUrl) {

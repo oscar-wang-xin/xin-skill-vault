@@ -19,7 +19,7 @@ import { loadMarketUpdates, updateCommitLabel, type MarketUpdate } from "@/lib/m
 import { enqueueSkillUpdate, isPendingKey } from "@/lib/skill-update-queue";
 import { renderMarkdown } from "@/lib/markdown";
 import { openExternalWithToast } from "@/lib/external-link";
-import { getSkillVersionContent, type SkillVersion } from "@/services/vault";
+import { getSkillVersionContent, serviceErrorText, type SkillVersion } from "@/services/vault";
 import { TAG_PALETTE } from "@/lib/tags";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
@@ -305,10 +305,13 @@ const applySkillUpdate = () => {
       try {
         const ok = await vault.updateMarketItem(entry.item);
         if (!ok) {
-          ui.toast(t("drawer.update_failed_market_source_unavailable_or_installation_package_"), "warn");
+          // 把后端返回的真实原因带上（例如「仓库里找不到技能目录」），
+          // 否则只剩一句固定文案，用户无从判断是网络、目录还是别的问题。
+          const reason = serviceErrorText(t("common.update_failed_unknown_reason"));
+          ui.toast(t("common.update_failed_reason", { error: reason }), "warn");
           return false;
         }
-        s.latest = undefined;
+        // 真实更新状态来自 skillUpdate（上游提交 SHA 比对），无 latest 字段可清。
         s.updated = t("drawer.just");
         s.updatedAt = 0;
         skillUpdate.value = null;

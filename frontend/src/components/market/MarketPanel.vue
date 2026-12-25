@@ -97,12 +97,10 @@ const updateHint = (m: MarketItem) => {
   const when = hint.date ? `（${hint.date.slice(0, 10)}）` : "";
   return hint.message ? t("market.upstream_commit_msg", { when, message: hint.message }) : t("market.upstream_commit", { when });
 };
+/** 只按上游提交 SHA 判定，不再退回版本号比对。 */
 const hasUpdate = (m: MarketItem) => {
   const skill = installedSkill(m);
-  if (!skill) return false;
-  if (upstreamUpdates.value.has(skill.slug)) return true;
-  const marketVersion = m.version && m.version !== "—" ? m.version : "";
-  return !!marketVersion && skill.version !== marketVersion;
+  return !!skill && upstreamUpdates.value.has(skill.slug);
 };
 
 const query = ref("");
@@ -1096,6 +1094,7 @@ const uninstallFromDetail = () => {
           :version="installedSkill(m)?.version || m.version"
           :updatable="hasUpdate(m)"
           :busy="busyMarketId === m.id"
+          :queued="isPendingKey(m.slug || m.id)"
           :favorite="isFavorite(m)"
           :update-hint="updateHint(m)"
           :note="noteOf(m.id)"
@@ -1118,6 +1117,7 @@ const uninstallFromDetail = () => {
           :version="installedSkill(m)?.version || m.version"
           :updatable="hasUpdate(m)"
           :busy="busyMarketId === m.id"
+          :queued="isPendingKey(m.slug || m.id)"
           :favorite="isFavorite(m)"
           :update-hint="updateHint(m)"
           :note="noteOf(m.id)"
@@ -1138,6 +1138,7 @@ const uninstallFromDetail = () => {
       :updatable="hasUpdate(detailItem)"
       :favorite="isFavorite(detailItem)"
       :busy="busyMarketId === detailItem.id"
+      :queued="isPendingKey(detailItem.slug || detailItem.id)"
       @close="closeMarketDetail"
       @install="install(detailItem)"
       @update="update(detailItem)"

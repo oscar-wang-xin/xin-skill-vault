@@ -1,9 +1,7 @@
 package vault
 
 import (
-	"crypto/sha256"
 	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +18,7 @@ import (
 	"xinskillvault/internal/appdir"
 	"xinskillvault/internal/fsx"
 	"xinskillvault/internal/ipc"
+	"xinskillvault/internal/promptmd"
 )
 
 // 提示词的数据源是磁盘上的 .md 文件，数据库只做索引。
@@ -27,36 +26,13 @@ import (
 // 这样手工用编辑器改文件不会被应用覆盖，也不需要双向同步：
 // 每次读取列表时比对文件的 mtime 与内容哈希，变了就刷新索引。
 
-// promptFrontmatter 是 .md 文件头部的元数据，字段名与已有文件保持一致。
-type promptFrontmatter struct {
-	ID        string     `yaml:"id"`
-	Title     string     `yaml:"title"`
-	Category  string     `yaml:"category"`
-	Tags      stringList `yaml:"tags"`
-	Version   int        `yaml:"version"`
-	CreatedAt string     `yaml:"createdAt"`
-	// UpdatedAt 是这个版本最后一次写入的时间。各版本各不相同，
-	// 与 CreatedAt（提示词创建时间，各版本相同）分开记。
-	UpdatedAt string `yaml:"updatedAt,omitempty"`
-	// Pinned 标记置顶版本。同一提示词最多一个版本为 true。
-	Pinned bool `yaml:"pinned,omitempty"`
-}
+// 提示词 Markdown 的解析规则统一在 internal/promptmd，
+// 主程序与 MCP server 共用同一份定义，避免两套规则走偏。
+type promptFrontmatter = promptmd.Frontmatter
+type promptFile = promptmd.File
+type stringList = promptmd.StringList
 
-// promptFile 是从磁盘读出来的一个提示词版本。
-type promptFile struct {
-	ID        string
-	Title     string
-	Category  string
-	Tags      []string
-	Version   int
-	Body      string
-	FilePath  string
-	Hash      string
-	ModTime   time.Time
-	CreatedAt string
-	UpdatedAt string
-	Pinned    bool
-}
+const uncategorizedPromptCategory = promptmd.Uncategorized
 
 // promptCacheEntry 记录一次解析结果及其依据的文件状态。
 //
@@ -103,99 +79,24 @@ func (s *Service) prunePromptCache(seen map[string]bool) {
 }
 
 // parsePromptFile 解析 <id>-vN.md：frontmatter 与正文分开。
+// 实际规则见 internal/promptmd，主程序与 MCP server 共用；
+// 与 MCP promptIndex.enumerate 同口径，入口用 Lstat 拒绝符号链接。
 func parsePromptFile(path string) (promptFile, error) {
-	out := promptFile{FilePath: path}
-	raw, err := os.ReadFile(path)
+	info, err := os.Lstat(path)
 	if err != nil {
-		return out, err
+		return promptFile{}, err
 	}
-	out.Hash = hashBytes(raw)
-	text := strings.ReplaceAll(string(raw), "\r\n", "\n")
-	body := text
-	if strings.HasPrefix(text, "---\n") {
-		if end := strings.Index(text[4:], "\n---\n"); end >= 0 {
-			metaRaw := text[4 : 4+end]
-			body = text[4+end+5:]
-			var meta struct {
-				ID        string     `yaml:"id"`
-				Title     string     `yaml:"title"`
-				Category  string     `yaml:"category"`
-				Tags      stringList `yaml:"tags"`
-				Version   int        `yaml:"version"`
-				CreatedAt string     `yaml:"createdAt"`
-				UpdatedAt string     `yaml:"updatedAt"`
-				Pinned    bool       `yaml:"pinned"`
-			}
-			if err := yaml.Unmarshal([]byte(metaRaw), &meta); err != nil {
-				return out, fmt.Errorf("frontmatter 不合法: %w", err)
-			}
-			out.ID = strings.TrimSpace(meta.ID)
-			if out.ID != "" && !safePromptID(out.ID) {
-				// frontmatter 里的 ID 会拼进版本文件名，带路径的 ID 不能采用；
-				// 退回文件名推出的 ID，文件本身仍然照常可读。
-				out.ID = ""
-			}
-			out.Title = strings.TrimSpace(meta.Title)
-			out.Category = strings.TrimSpace(meta.Category)
-			out.Tags = []string(meta.Tags)
-			out.Version = meta.Version
-			out.CreatedAt = strings.TrimSpace(meta.CreatedAt)
-			out.UpdatedAt = strings.TrimSpace(meta.UpdatedAt)
-			out.Pinned = meta.Pinned
-		}
+	if info.Mode()&os.ModeSymlink != 0 {
+		return promptFile{}, fmt.Errorf("refusing to follow symlink: %s", path)
 	}
-	out.Body = strings.TrimSpace(body)
-	if out.ID == "" {
-		out.ID = promptIDFromName(path)
-	}
-	if out.Version <= 0 {
-		out.Version = promptVersionFromName(path)
-	}
-	if out.Category == "" {
-		out.Category = filepath.Base(filepath.Dir(path))
-	}
-	if out.Title == "" {
-		out.Title = out.ID
-	}
-	if info, err := os.Stat(path); err == nil {
-		out.ModTime = info.ModTime()
-	}
-	return out, nil
+	return promptmd.Parse(path)
 }
 
-// promptIDFromName 从 <id>-vN.md 里取出 id。
-func promptIDFromName(path string) string {
-	name := strings.TrimSuffix(filepath.Base(path), ".md")
-	if idx := strings.LastIndex(name, "-v"); idx > 0 {
-		return name[:idx]
-	}
-	return name
-}
-
-// promptVersionFromName 从文件名取出版本号，取不到就是 1。
+func promptIDFromName(path string) string { return promptmd.IDFromName(path) }
 func promptVersionFromName(path string) int {
-	name := strings.TrimSuffix(filepath.Base(path), ".md")
-	idx := strings.LastIndex(name, "-v")
-	if idx < 0 {
-		return 1
-	}
-	version := 0
-	for _, r := range name[idx+2:] {
-		if r < '0' || r > '9' {
-			return 1
-		}
-		version = version*10 + int(r-'0')
-	}
-	if version <= 0 {
-		return 1
-	}
-	return version
+	return promptmd.VersionFromName(path)
 }
-
-func hashBytes(raw []byte) string {
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:])
-}
+func hashBytes(raw []byte) string { return promptmd.HashBytes(raw) }
 
 // samePromptVersionContent 判断待保存版本和当前展示版本是否完全一致。
 func samePromptVersionContent(current ipc.PromptDTO, title, category, body string, tags []string) bool {
@@ -219,14 +120,24 @@ func (s *Service) scanPromptFiles() (map[string][]promptFile, error) {
 	}
 	seen := map[string]bool{}
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
+		if err != nil {
+			return nil
+		}
+		// 与 MCP promptIndex.enumerate 同口径：不跟随任何符号链接（含目录链接）。
+		if d.Type()&os.ModeSymlink != 0 {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
 			return nil
 		}
 		if !strings.EqualFold(filepath.Ext(path), ".md") {
 			return nil
 		}
-		info, statErr := d.Info()
-		if statErr != nil {
+		info, statErr := os.Lstat(path)
+		if statErr != nil || info.Mode()&os.ModeSymlink != 0 {
 			return nil
 		}
 		seen[path] = true
@@ -640,25 +551,8 @@ func removePromptVersionFileStrict(path string) error {
 //
 // ID 来自被导入 .md 的 frontmatter，也可能是更新的入参，而版本文件名是
 // <id>-vN.md —— 含路径分隔符或 `..` 时就会写到提示词目录之外。
-// 规则与技能目录名一致：不是 . / ..、不以点开头结尾、不含路径分隔符与
-// Windows 文件名非法字符。
-func safePromptID(id string) bool {
-	if id == "" || id == "." || id == ".." {
-		return false
-	}
-	if strings.HasPrefix(id, ".") || strings.HasSuffix(id, ".") {
-		return false
-	}
-	if strings.ContainsAny(id, "/\\:*?\"<>|") {
-		return false
-	}
-	for _, r := range id {
-		if r < 0x20 || r == 0x7f {
-			return false
-		}
-	}
-	return true
-}
+// 规则与技能目录名一致，见 internal/promptmd.SafeID。
+func safePromptID(id string) bool { return promptmd.SafeID(id) }
 
 // requirePromptID 校验来自界面或文件的提示词 ID，不合法就直接报错。
 func requirePromptID(id string) error {
@@ -671,11 +565,11 @@ func requirePromptID(id string) error {
 func promptCategoryDir(root, category string) (string, error) {
 	category = strings.TrimSpace(category)
 	if category == "" {
-		category = "未分类"
+		category = uncategorizedPromptCategory
 	}
 	parts := strings.FieldsFunc(category, func(r rune) bool { return r == '/' || r == '\\' })
 	if len(parts) == 0 {
-		parts = []string{"未分类"}
+		parts = []string{uncategorizedPromptCategory}
 	}
 	for _, part := range parts {
 		if part == "." || part == ".." || strings.Contains(part, ":") {
@@ -1145,11 +1039,12 @@ func (s *Service) scanPromptFilesIn(dirs []string, id string) (map[string][]prom
 			return out, err
 		}
 		for _, entry := range entries {
-			if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".md") {
+			if entry.Type()&os.ModeSymlink != 0 || entry.IsDir() ||
+				!strings.EqualFold(filepath.Ext(entry.Name()), ".md") {
 				continue
 			}
-			info, statErr := entry.Info()
-			if statErr != nil {
+			info, statErr := os.Lstat(filepath.Join(dir, entry.Name()))
+			if statErr != nil || info.Mode()&os.ModeSymlink != 0 {
 				continue
 			}
 			item, parseErr := s.parsePromptFileCached(filepath.Join(dir, entry.Name()), info)
@@ -1316,33 +1211,6 @@ func decodeTags(raw string) []string {
 		return []string{}
 	}
 	return tags
-}
-
-// stringList 兼容 tags: "a, b" 与 tags: [a, b] 两种写法。
-type stringList []string
-
-func (s *stringList) UnmarshalYAML(node *yaml.Node) error {
-	if node.Kind == yaml.ScalarNode {
-		var single string
-		if err := node.Decode(&single); err != nil {
-			return err
-		}
-		parts := strings.FieldsFunc(single, func(r rune) bool { return r == ',' || r == '，' })
-		out := make([]string, 0, len(parts))
-		for _, part := range parts {
-			if v := strings.TrimSpace(part); v != "" {
-				out = append(out, v)
-			}
-		}
-		*s = out
-		return nil
-	}
-	var list []string
-	if err := node.Decode(&list); err != nil {
-		return err
-	}
-	*s = list
-	return nil
 }
 
 var promptIDSeq atomic.Uint64

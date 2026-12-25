@@ -10,6 +10,8 @@ build/linux/xinskillvault.desktop
 .task/
 .wails/
 .tmp/
+# 待开发功能清单：本地私有，不进仓库、不开源
+dev/待开发功能.md
 # 探查用的临时脚本，别进仓库（此前两次被 git add -A 带进去）
 dev/tmp-*
 *.exe

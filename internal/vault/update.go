@@ -34,7 +34,7 @@ func (s *Service) CheckUpdate() (ipc.UpdateInfo, error) {
 	}
 	sources := make([]updateSource, 0, 2+len(cfg.UpdateMirrors)+len(cfg.UpdateManifests))
 	if repo != "" {
-		direct := "https://api.github.com/repos/" + repo + "/releases/latest"
+		direct := githubAPIBase + "/repos/" + repo + "/releases/latest"
 		sources = append(sources, updateSource{name: "GitHub", url: direct, kind: "github"})
 		atom := "https://github.com/" + repo + "/releases.atom"
 		sources = append(sources, updateSource{name: "GitHub Atom", url: atom, kind: "atom"})
@@ -129,6 +129,9 @@ func mirrorUpdateURL(prefix, raw string) string {
 
 func (s *Service) checkManifestAt(ctx context.Context, url string) (ipc.UpdateInfo, error) {
 	info := ipc.UpdateInfo{Current: version.AppVersion, CheckedAt: time.Now().UTC().Format(time.RFC3339)}
+	if apiGate.blocked(time.Now()) {
+		return info, ipc.NewError(ipc.CodeDownload, "GitHub API 额度已用尽，暂时无法检查更新")
+	}
 	client := &http.Client{Timeout: 10 * time.Second}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -141,6 +144,7 @@ func (s *Service) checkManifestAt(ctx context.Context, url string) (ipc.UpdateIn
 		return info, ipc.Wrap(ipc.CodeDownload, "连接更新源失败", err)
 	}
 	defer resp.Body.Close()
+	apiGate.observe(resp, time.Now())
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return info, ipc.NewError(ipc.CodeDownload, fmt.Sprintf("更新源返回 HTTP %d", resp.StatusCode))
 	}
@@ -196,6 +200,9 @@ func firstNonEmpty(values ...string) string {
 
 func (s *Service) checkUpdateAt(ctx context.Context, url string) (ipc.UpdateInfo, error) {
 	info := ipc.UpdateInfo{Current: version.AppVersion, CheckedAt: time.Now().UTC().Format(time.RFC3339)}
+	if apiGate.blocked(time.Now()) {
+		return info, ipc.NewError(ipc.CodeDownload, "GitHub API 额度已用尽，暂时无法检查更新")
+	}
 	client := &http.Client{Timeout: 10 * time.Second}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -208,6 +215,7 @@ func (s *Service) checkUpdateAt(ctx context.Context, url string) (ipc.UpdateInfo
 		return info, ipc.Wrap(ipc.CodeDownload, "检查更新失败", err)
 	}
 	defer resp.Body.Close()
+	apiGate.observe(resp, time.Now())
 	if resp.StatusCode == http.StatusNotFound {
 		return info, nil
 	}

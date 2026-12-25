@@ -27,7 +27,7 @@ interface Trap {
 /** 后挂载/后打开的弹层排在栈顶。 */
 const traps: Trap[] = [];
 
-/** 弹层打开时让背景不可聚焦、不可点击，并锁住页面滚动。 */
+/** 弹层打开时让背景不可聚焦、不可点击；全局弹层额外锁住页面滚动。 */
 const inertCounts = new Map<HTMLElement, number>();
 let scrollLocks = 0;
 let previousOverflow = "";
@@ -59,8 +59,21 @@ const unlockScroll = () => {
   if (scrollLocks > 0 && --scrollLocks === 0) document.body.style.overflow = previousOverflow;
 };
 
-const isolateBackground = (root: HTMLElement): HTMLElement[] => {
+/**
+ * 隔离背景焦点与点击。
+ *
+ * 全局弹层（无 scope）：沿 DOM 向上 inert 所有兄弟节点并锁 body 滚动。
+ * 局部弹层（传 scope，如 "#prompt-list-layer"）：只 inert 目标容器内部的兄弟节点
+ * 以及目标容器自身的兄弟节点，不触碰侧边导航 / 顶部栏，也不锁 body 滚动。
+ */
+const isolateBackground = (
+  root: HTMLElement,
+  boundary?: HTMLElement | null,
+  local = false,
+): HTMLElement[] => {
   const targets: HTMLElement[] = [];
+  // scope 找不到或不在容器祖先链上时，退化为只隔离遮罩所在的这一级，避免误伤整个 #app。
+  const scopeEl = local ? (boundary && boundary.contains(root) ? boundary : null) : null;
   let node: HTMLElement | null = root;
   while (node?.parentElement) {
     for (const sibling of Array.from(node.parentElement.children)) {
@@ -71,9 +84,10 @@ const isolateBackground = (root: HTMLElement): HTMLElement[] => {
       lockElement(sibling);
       targets.push(sibling);
     }
+    if (local && (node === scopeEl || !scopeEl)) break;
     node = node.parentElement;
   }
-  lockScroll();
+  if (!local) lockScroll();
   return targets;
 };
 
@@ -82,7 +96,11 @@ const releaseIsolation = (targets: HTMLElement[]) => {
   unlockScroll();
 };
 
-export function useFocusTrap(active: Ref<boolean>, container: Ref<HTMLElement | null>) {
+export function useFocusTrap(
+  active: Ref<boolean>,
+  container: Ref<HTMLElement | null>,
+  scope?: string | Ref<HTMLElement | null>,
+) {
   const entry: Trap = { container };
   /** 快速开合时让已经过期的 enter 失效，避免关闭后又被抢一次焦点。 */
   let generation = 0;
@@ -140,7 +158,14 @@ export function useFocusTrap(active: Ref<boolean>, container: Ref<HTMLElement | 
     if (current !== generation || !active.value) return;
     const root = container.value;
     if (!root) return;
-    if (!isolated.length) isolated = isolateBackground(root);
+    if (!isolated.length) {
+      const boundary = scope
+        ? typeof scope === "string"
+          ? document.querySelector<HTMLElement>(scope)
+          : scope.value
+        : null;
+      isolated = isolateBackground(root, boundary, scope !== undefined);
+    }
     const list = focusables();
     (list[0] ?? root).focus();
   };

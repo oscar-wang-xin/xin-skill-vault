@@ -28,8 +28,10 @@ export function updateCommitLabel(entry: MarketUpdate): string {
 }
 
 /**
- * 给「更新」用的最小市场条目：updateMarketItem 只看 repo + slug + name，
+ * 给「更新」用的最小市场条目：updateMarketItem 只看 repo + slug + name + path，
  * 有 repo 就走 skills.sh 安装（update: true）重装这个目录。
+ * path 用技能记录里的仓库路径（空串 = 仓库根），更新时按它定位，
+ * 不再靠目录名去猜——整仓安装的技能 slug 是仓库名，常和 SKILL.md 的 name 对不上。
  */
 const itemForSkill = (skill: Skill): MarketItem => ({
   id: `skill:${skill.id}`,
@@ -45,6 +47,7 @@ const itemForSkill = (skill: Skill): MarketItem => ({
   latest: "—",
   slug: skill.slug,
   repo: skill.sourceRepo,
+  path: skill.sourcePath ?? "",
   homepage: skill.sourceUrl || undefined,
 });
 

@@ -107,6 +107,7 @@ const buildConfig = (): AppConfigDTO => ({
   promptTipsUrl: settings.promptTipsUrl,
   disableRecommend: settings.disableRecommend,
   disablePromptTips: settings.disablePromptTips,
+  mcpAllowWrite: settings.mcpAllowWrite,
 });
 
 /** 写一次配置；返回是否成功，失败时给 toast。 */
@@ -207,6 +208,7 @@ const settings = reactive({
   promptTipsUrl: "",
   disableRecommend: false,
   disablePromptTips: false,
+  mcpAllowWrite: false,
 });
 
 const pickLinkMode = async (mode: "junction" | "symlink") => {
@@ -246,6 +248,7 @@ const loadConfig = async () => {
     settings.promptTipsUrl = cfg.promptTipsUrl || "";
     settings.disableRecommend = Boolean(cfg.disableRecommend);
     settings.disablePromptTips = Boolean(cfg.disablePromptTips);
+    settings.mcpAllowWrite = Boolean(cfg.mcpAllowWrite);
     features.apply(cfg);
     ui.applyDialogMode(cfg.dialogMode === "backdrop" ? "backdrop" : "modal");
     vault.linkMode = cfg.linkMode === "symlink" ? "symlink" : "junction";

@@ -34,6 +34,8 @@ export interface SettingsForm {
   promptTipsUrl: string;
   disableRecommend: boolean;
   disablePromptTips: boolean;
+  /** MCP server 是否允许暴露写工具，默认 false。 */
+  mcpAllowWrite: boolean;
 }
 
 export interface SettingsToggleState {

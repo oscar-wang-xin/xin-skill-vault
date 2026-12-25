@@ -11,6 +11,7 @@ import { loadMarketUpdates, type MarketUpdate } from "@/lib/market-updates";
 import { enqueueSkillUpdate, isPendingKey, queuedToast } from "@/lib/skill-update-queue";
 import { setUpdatableSkillCount } from "@/lib/updatable-skills";
 import type { MarketItem, Skill } from "@/lib/types";
+import { serviceErrorText } from "@/services/vault";
 
 export interface MarketUpdateOptions {
   skills: Ref<Skill[]>;
@@ -66,7 +67,8 @@ export function useMarketUpdates({ skills, toast, updateItem }: MarketUpdateOpti
         try {
           const ok = await updateItem(entry.item);
           if (!ok) {
-            toast(t("library.update_failed_named", { name: skill.name }), "warn");
+            const reason = serviceErrorText(t("common.update_failed_unknown_reason"));
+            toast(t("library.update_failed_named", { name: skill.name, error: reason }), "warn");
             return false;
           }
           marketUpdates.value = marketUpdates.value.filter((item) => item.skill.slug !== skill.slug);

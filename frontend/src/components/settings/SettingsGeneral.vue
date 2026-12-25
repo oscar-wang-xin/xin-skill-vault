@@ -4,6 +4,7 @@ import { t } from "@/i18n";
 import { inject } from "vue";
 import type { SettingsContext } from "./context";
 import { setLocale } from "@/lib/i18n";
+import SettingsMcp from "./SettingsMcp.vue";
 const { settings, toggles, startupOptions, closeOptions, shortcuts, save, flip } = inject<SettingsContext>("settingsCtx")!;
 
 const applyLanguage = () => {
@@ -91,7 +92,8 @@ const applyLanguage = () => {
               </div>
             </div>
           </div>
-        
+
+          <SettingsMcp />
 </template>
 
 <style scoped>
