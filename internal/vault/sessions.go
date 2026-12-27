@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"xinskillvault/internal/cleanup"
+	"xinskillvault/internal/errmsg"
 	"xinskillvault/internal/fsx"
 	"xinskillvault/internal/ipc"
 	"xinskillvault/internal/sessions"
@@ -33,22 +34,22 @@ func (s *Service) ListSessions() (ipc.SessionsReportDTO, error) {
 	for _, s := range rep.Unsupported {
 		out.Unsupported = append(out.Unsupported, ipc.SessionUnsupportedDTO{
 			ID:     s.ID,
-			Label:  s.Label,
-			Reason: s.Reason,
+			Label:  errmsg.Translate(s.Label),
+			Reason: errmsg.Translate(s.Reason),
 		})
 	}
 	for _, s := range rep.Partial {
 		out.Partial = append(out.Partial, ipc.SessionPartialDTO{
 			ID:    s.ID,
-			Label: s.Label,
-			Note:  s.Note,
+			Label: errmsg.Translate(s.Label),
+			Note:  errmsg.Translate(s.Note),
 		})
 	}
 	for _, it := range rep.Sessions {
 		out.Sessions = append(out.Sessions, ipc.SessionDTO{
 			ID:       it.ID,
 			SourceID: it.SourceID,
-			Source:   it.Source,
+			Source:   errmsg.Translate(it.Source),
 			Project:  it.Project,
 			Title:    it.Title,
 			Path:     it.Path,
@@ -124,17 +125,17 @@ func (s *Service) ScanCleanup() (ipc.CleanupReportDTO, error) {
 	}
 	for _, it := range infos {
 		out.Infos = append(out.Infos, ipc.CleanupInfoDTO{
-			Label:  it.Label,
+			Label:  errmsg.Translate(it.Label),
 			Path:   it.Path,
 			Size:   it.Size,
 			Kind:   it.Kind,
-			Reason: it.Reason,
+			Reason: errmsg.Translate(it.Reason),
 		})
 	}
 	for _, it := range rep.Items {
 		out.Items = append(out.Items, ipc.CleanupItemDTO{
 			RuleID:   it.RuleID,
-			Label:    it.Label,
+			Label:    errmsg.Translate(it.Label),
 			Category: string(it.Category),
 			Path:     it.Path,
 			Version:  it.Version,
@@ -143,7 +144,7 @@ func (s *Service) ScanCleanup() (ipc.CleanupReportDTO, error) {
 			Modified: rfc3339(it.Modified),
 			Keep:     it.Keep,
 			Risk:     string(it.Risk),
-			Evidence: it.Evidence,
+			Evidence: errmsg.Translate(it.Evidence),
 			Blocked:  it.Blocked,
 		})
 	}

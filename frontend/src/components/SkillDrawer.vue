@@ -647,7 +647,7 @@ const restoreVersion = async (version: { id: string; current: boolean }) => {
                     class="badge requires-chip"
                     :class="skill.missingRequires?.includes(slug) ? 'warn' : 'outline'"
                     type="button"
-                    :data-tip="skill.missingRequires?.includes(slug) ? $t('drawer.requires_missing_open') : $t('drawer.requires_open')"
+                    :data-tip="skill.missingRequires?.includes(slug) ? $t('drawer.requires_missing_open') : $t('drawer.requires_open', { slug })"
                     :aria-label="$t('drawer.requires_open', { slug })"
                     @click="openDependency(slug)"
                   >{{ slug }}</button>

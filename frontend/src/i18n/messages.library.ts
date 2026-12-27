@@ -99,7 +99,7 @@ export const libraryMessages = {
   "library.not_in_vault": { zh: "未入库", en: "Not in vault" },
   "library.number_of_distributions": { zh: "分发数", en: "Number of distributions" },
   "library.only_added_to_the_skill_library_after_installation_will_not_be_a": { zh: "安装后只加入技能库，不会自动分发。", en: "Only added to the skill library after installation, will not be automatically distributed." },
-  "library.open_the_local_warehouse_in_the_resource_manager": { zh: "在资源管理器中打开本地仓库", en: "Open the local warehouse in the resource manager" },
+  "library.open_the_local_warehouse_in_the_resource_manager": { zh: "在资源管理器中打开本地仓库", en: "Open the local vault in the resource manager" },
   "library.override": { zh: "覆盖", en: "Override" },
   "library.overwrite_skill_library_copy": { zh: "覆盖技能库副本", en: "Overwrite skill library copy" },
   "library.package_the_selected_skills_into_zip": { zh: "打包已选技能为 .zip", en: "Package the selected skills into .zip" },

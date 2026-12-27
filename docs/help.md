@@ -1,6 +1,6 @@
 # Xin Skill Vault 使用帮助
 
-> 适用版本 **0.6.7** ｜ 更新于 2026-12-27
+> 适用版本 **0.6.8** ｜ 更新于 2026-12-27
 >
 > 这份文档随每个版本更新。软件内点击右上角的 ? 图标（或「设置 → 关于 → 使用帮助」）打开的是同一份内容；
 > HTML 版由 `dev/tools/build-help-html.mjs` 生成（`docs/help.html`），在线版见 <https://app.zhi-wo.com/app/xin-skill-vault-new/help.html>。
@@ -454,9 +454,9 @@ Agent 目录里有、但技能库里没有的技能，会出现在列表里标�
 
 - 左栏是来源，右栏是会话：时间、标题、项目路径、大小。
 - 搜索框输入关键词后回车，直接在会话原文里做字面匹配，不解析格式；命中会给出片段与行号。
-- 「目录」在文件管理器里定位；没有独立文件的来源（Alma、Cherry Studio、OpenCode、Cursor）标「无独立文件」，只列不搜。
+- 「目录」在文件管理器里定位；没有独立文件的来源（Alma、Cherry Studio、OpenCode、Cursor、Codex TUI cache）标「无独立文件」，只列不搜。
 - 终端图标复制该会话的继续命令（`claude --resume <id>`），粘贴到命令行即可接着聊。目前只有 Claude Code 提供：其它来源的会话 id 与命令行参数没有实测，不生成命令。
-- 删除走系统回收站，确认框会列出具体删哪些、合计多少。
+- 删除走系统回收站，确认框会列出具体删哪些、合计多少；「全选」只勾选有独立文件的会话。
 
 支持的来源与各自的存储方式：
 
@@ -464,6 +464,7 @@ Agent 目录里有、但技能库里没有的技能，会出现在列表里标�
 |:---|:---|:---|
 | Claude Code | `~/.claude/projects` | 每个会话一个 jsonl；`CLAUDE_CONFIG_DIR` 与 `~/.claude-*` 会一起展开 |
 | Codex | `~/.codex/sessions` | rollout jsonl；`CODEX_HOME` 与 `~/.codex-*` 同理 |
+| Codex TUI cache | `~/.codex/thread_history_1.sqlite` | 读 `thread_items` 投影缓存并从消息内容重建标题；只列不搜、不可单条删除 |
 | pi | `~/.pi/agent/sessions` | jsonl |
 | WorkBuddy | `~/.workbuddy/workbuddy.db` | 读 sessions 表；无痕会话不计 |
 | OpenCode | `~/.local/share/opencode/opencode.db` | 读 session_v2 表，没有单独文件 |

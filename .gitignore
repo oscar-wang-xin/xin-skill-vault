@@ -9,6 +9,7 @@ build/bin/
 build/linux/xinskillvault.desktop
 .task/
 .wails/
+.tmp/
 *.exe
 *.dll
 *.so
@@ -33,8 +34,9 @@ desktop.ini
 *.pem
 secrets.*
 
-# 临时导出
+# 临时导出与构建期私有清单
 /_export/
+internal/config/private_feeds.go
 
 __pycache__/
 *.pyc

@@ -59,9 +59,13 @@ export const sessionsMessages = {
   "sessions.search_truncated": { zh: "结果已截断", en: "Results truncated" },
   "sessions.empty": { zh: "未检测到会话", en: "No sessions found" },
   "sessions.empty_hint": {
-    zh: "已支持 Claude Code、Codex、pi、WorkBuddy、OpenCode、Cherry Studio 与 Cursor",
-    en: "Supports Claude Code, Codex, pi, WorkBuddy, OpenCode, Cherry Studio and Cursor",
+    zh: "自动读取本机已安装 AI 工具的对话记录；未检测到的来源会列在左栏下方",
+    en: "Reads local chat histories from installed AI tools; sources not found on this machine appear below the list",
   },
+  "sessions.category_version": { zh: "版本文件", en: "Version files" },
+  "sessions.category_cache": { zh: "缓存", en: "Cache" },
+  "sessions.category_log": { zh: "日志", en: "Logs" },
+  "sessions.category_temp": { zh: "临时文件", en: "Temporary files" },
 
   // 清理 tab
   "sessions.cleanup_summary": { zh: "可回收 {size} · {count} 项", en: "{size} reclaimable · {count} items" },
@@ -93,7 +97,7 @@ export const sessionsMessages = {
   "sessions.col_updated": { zh: "最后活动", en: "Last active" },
   "sessions.col_objects": { zh: "可删除", en: "Deletable" },
   "sessions.no_file": { zh: "无独立文件", en: "No file" },
-  "sessions.unsupported_head": { zh: "暂不支持的来源", en: "Sources not supported" },
+  "sessions.unsupported_head": { zh: "暂不支持的来源", en: "Unsupported sources" },
   "sessions.partial_head": { zh: "覆盖不完整的来源", en: "Incomplete sources" },
   "sessions.no_file_tip": {
     zh: "这类会话保存在应用自己的数据库中，没有独立文件可供打开或搜索",

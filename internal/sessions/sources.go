@@ -25,7 +25,7 @@ import (
 	"path/filepath"
 )
 
-// Source 的三种可读形态。
+// Source 的可读形态。
 const (
 	// KindFiles scans a directory of JSONL transcripts.
 	KindFiles = "files"
@@ -33,6 +33,8 @@ const (
 	KindSQLite = "sqlite"
 	// KindKV reads a key/value table whose rows hold JSON.
 	KindKV = "kv"
+	// KindCodexHistory reconstructs sessions from Codex's TUI projection cache.
+	KindCodexHistory = "codex-history"
 )
 
 // 来源状态。空值按 ok 处理。
@@ -125,6 +127,15 @@ func Sources() []Source {
 			Status:        StatusOK,
 			Coverage:      CoverageFull,
 			Note:          "sessions/YYYY/MM/DD/rollout-*.jsonl；首行 session_meta 带 cwd；多账号按 CODEX_HOME 与 ~/.codex-* 展开",
+		},
+		{
+			ID:       "codex-tui",
+			Label:    "Codex TUI cache",
+			Kind:     KindCodexHistory,
+			DBPath:   "~/.codex/thread_history_1.sqlite",
+			Status:   StatusOK,
+			Coverage: CoveragePartial,
+			Note:     "thread_history_1.sqlite 的 thread_items 投影缓存；按 item_json 重建标题并滤掉 $/ 控制消息，仅列出不可单条删除",
 		},
 		{
 			ID:       "pi",

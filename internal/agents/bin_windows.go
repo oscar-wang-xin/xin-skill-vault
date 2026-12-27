@@ -34,6 +34,7 @@ func registryPATH() []string {
 		// REG_EXPAND_SZ 由 GetStringValue 原样返回，需自行展开 %USERPROFILE% 等变量。
 		expanded := os.ExpandEnv(value)
 		for _, dir := range filepath.SplitList(expanded) {
+			dir = strings.Trim(dir, `"`)
 			// 过滤空项、相对项与展开后仍含未定义 %VAR% 的项。
 			if dir != "" && filepath.IsAbs(dir) && !strings.Contains(dir, "%") {
 				dirs = append(dirs, dir)

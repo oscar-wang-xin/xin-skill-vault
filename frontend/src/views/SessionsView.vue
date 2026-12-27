@@ -68,6 +68,10 @@ const SRC_STYLE: Record<string, { short: string; color: string }> = {
   alma: { short: "AL", color: "#7c3aed" },
   cherry: { short: "CS", color: "#e05a4f" },
   cursor: { short: "CU", color: "#111827" },
+  "codex-tui": { short: "CT", color: "#0f766e" },
+  opencode: { short: "OC", color: "#0891b2" },
+  dsh: { short: "DS", color: "#4f46e5" },
+  doubao: { short: "DB", color: "#2563eb" },
 };
 
 const sources = computed(() => {
@@ -85,8 +89,10 @@ const shown = computed(() =>
   activeSource.value ? sessions.value.filter((s) => s.sourceId === activeSource.value) : sessions.value,
 );
 
+// 数据库索引型来源没有独立文件（Path 为空），不可勾选删除。
+const deletableShown = computed(() => shown.value.filter((s) => !!s.path));
 const allChecked = computed(
-  () => shown.value.length > 0 && shown.value.every((s) => selected.value.has(s.path)),
+  () => deletableShown.value.length > 0 && deletableShown.value.every((s) => selected.value.has(s.id)),
 );
 
 async function loadSessions() {
@@ -131,15 +137,17 @@ function pickSource(id: string) {
   selected.value = new Set();
 }
 
-function toggleOne(path: string) {
+function toggleOne(id: string) {
+  const row = sessions.value.find((s) => s.id === id);
+  if (!row?.path) return;
   const next = new Set(selected.value);
-  if (next.has(path)) next.delete(path);
-  else next.add(path);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
   selected.value = next;
 }
 
 function toggleAll() {
-  selected.value = allChecked.value ? new Set() : new Set(shown.value.map((s) => s.path));
+  selected.value = allChecked.value ? new Set() : new Set(deletableShown.value.map((s) => s.id));
 }
 
 /** 搜索扫描全部会话原文，很贵：输入防抖 320ms，回车立刻搜。 */
@@ -206,18 +214,21 @@ onBeforeUnmount(() => {
   if (searchTimer) window.clearTimeout(searchTimer);
 });
 
-async function removeSessions(paths: string[]) {
+async function removeSessions(ids: string[]) {
+  if (!ids.length) return;
+  // 按会话 ID 定位，避免数据库索引型来源（Path 为空）互相串扰或把空路径送进删除接口。
+  const list = ids
+    .map((id) => sessions.value.find((s) => s.id === id))
+    .filter((s): s is SessionDTO => !!s && !!s.path);
+  const paths = [...new Set(list.map((s) => s.path))];
   if (!paths.length) return;
   // 确认框里列出具体删什么、共多少，而不是只给一句「确定吗」。
-  const list = paths
-    .map((p) => sessions.value.find((s) => s.path === p))
-    .filter((s): s is SessionDTO => !!s);
   const details = list.slice(0, 5).map((s) => `${s.title || t("sessions.untitled")} · ${fmtSize(s.size)}`);
   if (list.length > 5) details.push(t("sessions.more_items", { count: list.length - 5 }));
   const total = list.reduce((sum, s) => sum + s.size, 0);
   details.push(t("sessions.delete_total", { size: fmtSize(total) }));
 
-  const ok = await confirmAction(t("sessions.delete_confirm", { count: paths.length }), {
+  const ok = await confirmAction(t("sessions.delete_confirm", { count: list.length }), {
     tone: "danger",
     details,
   });
@@ -529,17 +540,18 @@ onMounted(loadSessions);
               </div>
               <div
                 v-for="s in shown"
-                :key="s.path"
+                :key="s.id"
                 class="ag-row ss-row"
-                :class="{ on: selected.has(s.path) }"
-                @click="toggleOne(s.path)"
+                :class="{ on: selected.has(s.id) }"
+                @click="toggleOne(s.id)"
               >
                 <button
                   class="checkbox"
-                  :class="{ on: selected.has(s.path) }"
+                  :class="{ on: selected.has(s.id) }"
                   type="button"
-                  :aria-label="$t('sessions.select_all')"
-                  @click.stop="toggleOne(s.path)"
+                  :disabled="!s.path"
+                  :aria-label="s.title || $t('sessions.untitled')"
+                  @click.stop="toggleOne(s.id)"
                 >
                   <AppIcon name="check" :size="10" />
                 </button>
@@ -576,7 +588,7 @@ onMounted(loadSessions);
                       type="button"
                       :data-tip="$t('sessions.delete')"
                       :aria-label="$t('sessions.delete')"
-                      @click.stop="removeSessions([s.path])"
+                      @click.stop="removeSessions([s.id])"
                     >
                       <AppIcon name="trash" :size="13" />
                     </button>

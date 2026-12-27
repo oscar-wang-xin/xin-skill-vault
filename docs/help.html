@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Xin Skill Vault 使用帮助 · v0.6.7</title>
+<title>Xin Skill Vault 使用帮助 · v0.6.8</title>
 <meta name="description" content="Xin Skill Vault 的完整使用说明：安装、技能库、市场、分发、提示词、设置与备份。">
 <style>
   :root {
@@ -230,7 +230,7 @@
       <path d="M5 3h9l5 5v13H5Z"/><path d="M14 3v5h5"/>
     </svg>
     <b>Xin Skill Vault 使用帮助</b>
-    <span class="ver">v0.6.7</span>
+    <span class="ver">v0.6.8</span>
   </div>
   <span class="spacer"></span>
   <label class="search">
@@ -262,7 +262,7 @@
   <main id="doc">
 <h1>Xin Skill Vault 使用帮助</h1>
 <blockquote>
-<p>适用版本 <strong>0.6.7</strong> ｜ 更新于 2026-12-27</p>
+<p>适用版本 <strong>0.6.8</strong> ｜ 更新于 2026-12-27</p>
 <p>这份文档随每个版本更新。软件内点击右上角的 ? 图标（或「设置 → 关于 → 使用帮助」）打开的是同一份内容；
 HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.html</code>），在线版见 <a href="https://app.zhi-wo.com/app/xin-skill-vault-new/help.html">https://app.zhi-wo.com/app/xin-skill-vault-new/help.html</a>。</p>
 </blockquote>
@@ -740,9 +740,9 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <ul>
 <li>左栏是来源，右栏是会话：时间、标题、项目路径、大小。</li>
 <li>搜索框输入关键词后回车，直接在会话原文里做字面匹配，不解析格式；命中会给出片段与行号。</li>
-<li>「目录」在文件管理器里定位；没有独立文件的来源（Alma、Cherry Studio、OpenCode、Cursor）标「无独立文件」，只列不搜。</li>
+<li>「目录」在文件管理器里定位；没有独立文件的来源（Alma、Cherry Studio、OpenCode、Cursor、Codex TUI cache）标「无独立文件」，只列不搜。</li>
 <li>终端图标复制该会话的继续命令（<code>claude --resume &lt;id&gt;</code>），粘贴到命令行即可接着聊。目前只有 Claude Code 提供：其它来源的会话 id 与命令行参数没有实测，不生成命令。</li>
-<li>删除走系统回收站，确认框会列出具体删哪些、合计多少。</li>
+<li>删除走系统回收站，确认框会列出具体删哪些、合计多少；「全选」只勾选有独立文件的会话。</li>
 </ul>
 <p>支持的来源与各自的存储方式：</p>
 <table>
@@ -762,6 +762,11 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <td align="left">Codex</td>
 <td align="left"><code>~/.codex/sessions</code></td>
 <td align="left">rollout jsonl；<code>CODEX_HOME</code> 与 <code>~/.codex-*</code> 同理</td>
+</tr>
+<tr>
+<td align="left">Codex TUI cache</td>
+<td align="left"><code>~/.codex/thread_history_1.sqlite</code></td>
+<td align="left">读 <code>thread_items</code> 投影缓存并从消息内容重建标题；只列不搜、不可单条删除</td>
 </tr>
 <tr>
 <td align="left">pi</td>

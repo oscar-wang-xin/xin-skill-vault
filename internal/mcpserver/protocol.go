@@ -9,7 +9,6 @@ package mcpserver
 import (
 	"bufio"
 	"encoding/json"
-	"fmt"
 	"io"
 	"strings"
 
@@ -198,10 +197,11 @@ func (s *Server) dispatch(req rpcRequest) (any, *rpcError) {
 		}
 		res, err := s.callTool(params.Name, args)
 		if err != nil {
-			// 工具级错误按 MCP 规范放在 result.isError，而不是 JSON-RPC error，
-			// 这样客户端能把错误展示给用户而不是当成协议故障。
+			// 工具级错误按 MCP 规范放在 result.isError，而不是 JSON-RPC error；
+			// 消息用 json.Marshal 编码，避免 %q 产出非法 JSON 转义。
+			payload, _ := json.Marshal(map[string]string{"error": errmsg.Translate(err.Error())})
 			return map[string]any{
-				"content": []toolContent{{Type: "text", Text: fmt.Sprintf(`{"error":%q}`, errmsg.Translate(err.Error()))}},
+				"content": []toolContent{{Type: "text", Text: string(payload)}},
 				"isError": true,
 			}, nil
 		}

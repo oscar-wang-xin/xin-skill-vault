@@ -91,8 +91,8 @@ func (s *Server) maskPath(path string) string {
 		return path
 	}
 	home := s.opts.Home
-	if home != "" && strings.HasPrefix(path, home) {
-		return "~" + strings.TrimPrefix(path, home)
+	if home != "" && len(path) >= len(home) && strings.EqualFold(path[:len(home)], home) {
+		return "~" + path[len(home):]
 	}
 	return path
 }

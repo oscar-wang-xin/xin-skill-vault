@@ -376,11 +376,19 @@ func searchRow() core.Node {
 	}
 }
 
+// displayCategory 仅翻译程序内置的空分类哨兵；用户自定义分类名属于数据，保持原样。
+func displayCategory(cat string) string {
+	if cat == "未分类" {
+		return L("未分类", "Uncategorized")
+	}
+	return cat
+}
+
 // chipsRow 分类胶囊：全部 + 各分类。
 func chipsRow(cx *core.Scope) core.Node {
 	children := []core.Node{chip(L("全部", "All"), "")}
 	for _, cat := range h.cats {
-		children = append(children, chip(cat, cat))
+		children = append(children, chip(displayCategory(cat), cat))
 	}
 	return core.View{
 		Style:    core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Padding: core.Edges{Top: 0, Right: 14, Bottom: 8, Left: 14}},
@@ -515,7 +523,7 @@ func listNode() core.Node {
 								ContentFunc: func() string {
 									h.rev.Get()
 									if i := idx(); i >= 0 && i < len(h.visible) {
-										return categoryOf(h.visible[i])
+										return displayCategory(categoryOf(h.visible[i]))
 									}
 									return ""
 								},

@@ -7,7 +7,7 @@
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
-import { t } from "@/i18n";
+import { locale, t } from "@/i18n";
 import { useFocusTrap } from "@/composables/useFocusTrap";
 import { openExternalWithToast } from "@/lib/external-link";
 import { HELP_MARKDOWN, helpVersion } from "@/lib/help-doc";
@@ -150,7 +150,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
             </button>
           </nav>
 
-          <div ref="bodyEl" class="help-content markdown" @click="onBodyClick" v-html="html"></div>
+          <div ref="bodyEl" class="help-content markdown" @click="onBodyClick">
+            <div v-if="locale === 'en'" class="badge warn help-lang-notice">{{ $t("help.lang_notice") }}</div>
+            <!-- eslint-disable-next-line vue/no-v-html -->
+            <div v-html="html"></div>
+          </div>
         </div>
 
         <div class="modal-foot help-foot">
@@ -220,6 +224,11 @@ onBeforeUnmount(() => window.removeEventListener("keydown", onKey));
   padding: 14px 20px 24px;
   overflow: auto;
   min-width: 0;
+}
+
+.help-lang-notice {
+  display: block;
+  margin-bottom: 14px;
 }
 
 .help-content :deep(h1) {

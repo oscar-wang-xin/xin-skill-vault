@@ -161,6 +161,7 @@ type hud struct {
 	iconPosX, iconPosY int // 浮标窗口（含阴影边）在屏幕上的位置
 	userResized        bool
 	userW, userH       int
+	layoutSaveMu       sync.Mutex  // 保护 layoutSaveStop 的并发读写
 	layoutSaveStop     func() bool // 取消上一次去抖保存
 
 	// hover / 自动收起
@@ -597,13 +598,17 @@ func (a *hud) snapIconToEdge() {
 
 // scheduleLayoutSave 去抖后把浮标位置 / 面板尺寸写回 hud.json。
 func (a *hud) scheduleLayoutSave(delay time.Duration) {
+	a.layoutSaveMu.Lock()
 	if a.layoutSaveStop != nil {
 		a.layoutSaveStop()
 	}
 	a.layoutSaveStop = a.app.AfterFunc(delay, func() {
+		a.layoutSaveMu.Lock()
 		a.layoutSaveStop = nil
+		a.layoutSaveMu.Unlock()
 		saveLayout()
 	})
+	a.layoutSaveMu.Unlock()
 }
 
 // saveLayout 把浮标位置与面板尺寸写回 hud.json（只改浮窗自己的字段）。

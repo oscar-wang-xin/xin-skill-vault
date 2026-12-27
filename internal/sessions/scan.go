@@ -57,16 +57,29 @@ func Scan(sources []Source) (Report, error) {
 		Partial:     Partial(sources),
 	}
 	for _, src := range Readable(sources) {
-		if src.Kind == KindSQLite || src.Kind == KindKV {
+		if src.Kind == KindSQLite || src.Kind == KindKV || src.Kind == KindCodexHistory {
 			scan := scanSQLite
-			if src.Kind == KindKV {
+			switch src.Kind {
+			case KindKV:
 				scan = scanKV
+			case KindCodexHistory:
+				scan = scanCodexHistory
 			}
 			list, err := scan(src)
 			if err != nil {
 				// 库不存在或结构不认，按「本机没有」处理，不影响其他来源。
 				rep.Missing = append(rep.Missing, src.ID)
 				continue
+			}
+			// 数据库来源同样遵守单来源 500 条上限，按最近更新保留。
+			if len(list) > maxSessionsPerSource {
+				sort.Slice(list, func(i, j int) bool {
+					if !list[i].Updated.Equal(list[j].Updated) {
+						return list[i].Updated.After(list[j].Updated)
+					}
+					return list[i].ID < list[j].ID
+				})
+				list = list[:maxSessionsPerSource]
 			}
 			for _, s := range list {
 				rep.Sessions = append(rep.Sessions, s)
