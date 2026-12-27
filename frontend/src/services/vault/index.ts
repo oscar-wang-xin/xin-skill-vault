@@ -27,6 +27,7 @@ export {
   getHelperStatus,
   clearLogs,
   logClientError,
+  logClientEvent,
   reportModal,
   resolveClose,
 } from "./app-config";

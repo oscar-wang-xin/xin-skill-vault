@@ -182,6 +182,7 @@ type hud struct {
 
 	// 划词工具条
 	barText string
+	barHwnd uintptr // 触发划词时的前台窗口；点击工具条时先切回它再读选区
 	barSeq  int64
 
 	// 全局指针拖选检测（WatchPointer 回调）
@@ -827,7 +828,9 @@ func (a *hud) onGlobalPointer(ev desktop.PointerEvent) {
 	}
 }
 
-// onDragSelect 拖选松手后：读选区 → 有字就在鼠标旁冒划词工具条。
+// onDragSelect 拖选松手后只在鼠标旁显示划词工具条，绝不读选区、绝不触碰系统剪贴板。
+// 只有用户主动点击工具条（保存 / 复制）时才短暂借用剪贴板并原样还原，
+// 避免影响系统里正常的拖选、复制与剪贴板内容。
 func onDragSelect() {
 	if !snapshotCfg().WordHandle {
 		return // 划词助手被关掉了（主程序托盘 / 设置里随时可关）
@@ -841,19 +844,14 @@ func onDragSelect() {
 			return // 终端：Ctrl+C 是中断信号，不是复制
 		}
 	}
-	time.Sleep(40 * time.Millisecond)
-	text := xinhelper.ReadSelection(350*time.Millisecond, snapshotCfg().RestoreClipboard)
-	dbg("onDragSelect got %d chars", len(text))
-	if strings.TrimSpace(text) == "" {
-		return
-	}
-	showRocket(text)
+	showRocket(fg)
 }
 
 // showRocket 在鼠标旁显示划词工具条（5 秒没人理就自己收起来）。
-func showRocket(text string) {
+func showRocket(fg uintptr) {
 	h.app.Post(func() {
-		h.barText = text
+		h.barText = ""
+		h.barHwnd = fg
 		h.barSeq++
 		seq := h.barSeq
 		desktop.CursorPoint(h.app, func(pt core.Point, ok bool) {
@@ -894,7 +892,7 @@ func collectFromHotkey() {
 	go func() {
 		// 快捷键是在按键按下那一刻回调的，先等 Ctrl/Alt 松开，否则 Ctrl+C 会变成 Ctrl+Alt+C
 		xinhelper.WaitKeysReleased(600 * time.Millisecond)
-		text := xinhelper.ReadSelection(400*time.Millisecond, snapshotCfg().RestoreClipboard)
+		text := xinhelper.ReadSelection(400*time.Millisecond, true)
 		dbg("collect hotkey: got %d chars", len(text))
 		if strings.TrimSpace(text) == "" {
 			return
@@ -1455,10 +1453,28 @@ func (a *hud) saveCollect() {
 
 // ---------- 划词工具条动作 ----------
 
+// takeBarText 取划词工具条文本。拖选松手时不再预读，只有用户点击保存 / 复制后
+// 才切回原窗口、完整备份剪贴板并短暂注入 Ctrl+C 读取选区，随后原样还原。
+func (a *hud) takeBarText() string {
+	text := a.barText
+	hwnd := a.barHwnd
+	a.barText = ""
+	a.barHwnd = 0
+	if strings.TrimSpace(text) != "" || hwnd == 0 {
+		return text
+	}
+	xinhelper.ActivateWindow(hwnd)
+	time.Sleep(60 * time.Millisecond)
+	if xinhelper.ForegroundWindow() != hwnd {
+		dbg("bar read skipped: foreground window did not switch back")
+		return ""
+	}
+	return xinhelper.ReadSelection(350*time.Millisecond, true)
+}
+
 func (a *hud) barSave() {
 	a.barWin.Hide()
-	text := a.barText
-	a.barText = ""
+	text := a.takeBarText()
 	if strings.TrimSpace(text) != "" {
 		showCollect(text)
 	}
@@ -1466,17 +1482,18 @@ func (a *hud) barSave() {
 
 func (a *hud) barCopy() {
 	a.barWin.Hide()
-	if a.barText != "" {
-		if err := xinhelper.SetClipboardText(a.barText); err != nil {
+	text := a.takeBarText()
+	if text != "" {
+		if err := xinhelper.SetClipboardText(text); err != nil {
 			dbg("copy: %v", err)
 		}
 	}
-	a.barText = ""
 }
 
 func (a *hud) barClose() {
 	a.barWin.Hide()
 	a.barText = ""
+	a.barHwnd = 0
 }
 
 // clipTitle 提示词文本的短格式（收纳卡标题）——与旧 JS 版一致。

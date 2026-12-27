@@ -489,7 +489,8 @@ onMounted(() => {
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     }
     // 状态可能同步变化，立刻重算一次
-    window.setTimeout(reportModalState, 30);
+    window.clearTimeout(modalReportTimer);
+    modalReportTimer = window.setTimeout(reportModalState, 30);
   });
   modalObserver.observe(document.body, { childList: true, subtree: true });
   reportModalState();

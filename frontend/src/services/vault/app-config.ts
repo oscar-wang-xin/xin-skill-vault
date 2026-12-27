@@ -8,6 +8,7 @@ import type {
   HelperConfigDTO,
   HelperStatusDTO,
   LogClientErrorRequest,
+  LogClientEventRequest,
   PingResponse,
 } from "../../../bindings/xinskillvault/internal/ipc/models.js";
 import * as VaultService from "../../../bindings/xinskillvault/internal/vault/service.js";
@@ -120,6 +121,15 @@ export async function logClientError(req: LogClientErrorRequest): Promise<void> 
     await VaultService.LogClientError(req);
   } catch {
     /* 日志上报失败不能再次触发上报 */
+  }
+}
+
+/** 将前端关键阶段写入 app 日志；失败时静默，不影响主流程。 */
+export async function logClientEvent(req: LogClientEventRequest): Promise<void> {
+  try {
+    await VaultService.LogClientEvent(req);
+  } catch {
+    /* 诊断日志失败不影响业务调用 */
   }
 }
 

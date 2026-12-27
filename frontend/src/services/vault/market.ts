@@ -16,6 +16,7 @@ import type {
 } from "../../../bindings/xinskillvault/internal/ipc/models.js";
 import * as VaultService from "../../../bindings/xinskillvault/internal/vault/service.js";
 
+import { logClientEvent } from "./app-config";
 import { captureServiceError } from "./shared";
 
 /** 从本地 ZIP 安装市场技能；后端不可用时返回 null。 */
@@ -49,7 +50,17 @@ export async function installFromURL(req: InstallURLRequest): Promise<InstallRes
 }
 
 export async function installSkillsSh(req: SkillsShInstallRequest): Promise<InstallResult | null> {
-  try { return await VaultService.InstallSkillsSh(req); } catch (error) { captureServiceError(error); return null; }
+  const stage = `repo=${req.source} skill=${req.skillId} update=${req.update} path=${req.path ?? ""}`;
+  void logClientEvent({ scope: "skill-update", message: `stage=binding_call_start ${stage}` });
+  try {
+    const result = await VaultService.InstallSkillsSh(req);
+    void logClientEvent({ scope: "skill-update", message: `stage=binding_call_done ${stage} ok=${!!result}` });
+    return result;
+  } catch (error) {
+    void logClientEvent({ level: "warn", scope: "skill-update", message: `stage=binding_call_error ${stage} error=${String(error)}` });
+    captureServiceError(error);
+    return null;
+  }
 }
 
 export async function installSiteSkill(req: SiteSkillInstallRequest): Promise<InstallResult | null> {

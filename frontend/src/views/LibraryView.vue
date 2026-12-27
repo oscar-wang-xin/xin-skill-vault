@@ -17,7 +17,7 @@ import { useLibraryFindings } from "@/composables/library/useLibraryFindings";
 import { useLibraryGroups } from "@/composables/library/useLibraryGroups";
 import { useLibrarySelection } from "@/composables/library/useLibrarySelection";
 import { useMarketUpdates } from "@/composables/useMarketUpdates";
-import { isPendingKey } from "@/lib/skill-update-queue";
+import { isPendingKey, isRunningKey } from "@/lib/skill-update-queue";
 import {
   useLibraryFilters,
   type LibTab,
@@ -611,7 +611,7 @@ const libTabs = computed(() => [
               :index="i"
               :checked="isChecked(s.id)"
               :active="activeSkillId === s.id"
-              :updating="updatingSkillId === s.id"
+              :updating="updatingSkillId === s.id || isRunningKey(s.slug || s.id)"
               :queued="isPendingKey(s.slug || s.id)"
               :update-available="hasUpdate(s)"
               :agents="agents"
@@ -640,7 +640,7 @@ const libTabs = computed(() => [
               :index="i"
               :checked="isChecked(s.id)"
               :active="activeSkillId === s.id"
-              :updating="updatingSkillId === s.id"
+              :updating="updatingSkillId === s.id || isRunningKey(s.slug || s.id)"
               :queued="isPendingKey(s.slug || s.id)"
               :update-available="hasUpdate(s)"
               :dots="dotsFor(s)"

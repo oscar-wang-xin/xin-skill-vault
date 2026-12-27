@@ -19,7 +19,7 @@ import { loadMarketUpdates, updateCommitLabel, type MarketUpdate } from "@/lib/m
 import { enqueueSkillUpdate, isPendingKey } from "@/lib/skill-update-queue";
 import { renderMarkdown } from "@/lib/markdown";
 import { openExternalWithToast } from "@/lib/external-link";
-import { getSkillVersionContent, serviceErrorText, type SkillVersion } from "@/services/vault";
+import { getSkillVersionContent, logClientEvent, serviceErrorText, type SkillVersion } from "@/services/vault";
 import { TAG_PALETTE } from "@/lib/tags";
 import { useUiStore } from "@/stores/ui";
 import { useVault } from "@/stores/vault";
@@ -298,10 +298,13 @@ const applySkillUpdate = () => {
   const s = skill.value;
   if (!entry || !s) return;
   const key = s.slug || s.id;
+  const stage = `drawer skill=${s.id} slug=${key} repo=${entry.item.repo ?? ""} path=${entry.item.path ?? ""}`;
+  void logClientEvent({ scope: "skill-update", message: `stage=click ${stage}` });
   const queued = enqueueSkillUpdate({
     key,
     name: s.name,
     run: async () => {
+      void logClientEvent({ scope: "skill-update", message: `stage=run_start ${stage}` });
       updatingSkill.value = true;
       try {
         const ok = await vault.updateMarketItem(entry.item);
@@ -319,6 +322,7 @@ const applySkillUpdate = () => {
         ui.toast(t("drawer.updated_from_upstream"), "ok");
         return true;
       } finally {
+        void logClientEvent({ scope: "skill-update", message: `stage=run_finally ${stage}` });
         updatingSkill.value = false;
       }
     },

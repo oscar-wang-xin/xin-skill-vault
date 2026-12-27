@@ -252,6 +252,14 @@ type LogClientErrorRequest struct {
 	Source  string `json:"source,omitempty"`
 }
 
+// LogClientEventRequest 记录前端关键阶段的诊断日志；由主进程写入 app 日志。
+// Level 仅接受 "info" / "warn"，其余按 info 处理；不用于上报错误堆栈。
+type LogClientEventRequest struct {
+	Level   string `json:"level,omitempty"`
+	Scope   string `json:"scope"`
+	Message string `json:"message"`
+}
+
 // ClearLogsRequest 清除应用日志；IncludeErrors 为 true 时同时删除 error.log。
 type ClearLogsRequest struct {
 	IncludeErrors bool `json:"includeErrors"`

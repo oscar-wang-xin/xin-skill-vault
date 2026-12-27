@@ -441,12 +441,17 @@ func (s *Service) toMarketResult(cache marketCache, req ipc.MarketListRequest) i
 	return result
 }
 
-// marketAboutSnapshot 读取详情缓存，首次访问时从磁盘加载。
+// marketAboutSnapshot 读取详情缓存的副本，首次访问时从磁盘加载。
+// 返回副本而非内部 map，避免调用方遍历时 getMarketDetails 并发写入导致崩溃。
 func (s *Service) marketAboutSnapshot() map[string]marketAboutCacheEntry {
 	s.marketMu.Lock()
 	defer s.marketMu.Unlock()
 	if s.marketAbout == nil {
 		s.marketAbout = loadMarketAboutCache(s.paths.AppDir)
 	}
-	return s.marketAbout
+	snapshot := make(map[string]marketAboutCacheEntry, len(s.marketAbout))
+	for url, entry := range s.marketAbout {
+		snapshot[url] = entry
+	}
+	return snapshot
 }

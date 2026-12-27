@@ -422,15 +422,30 @@ func WindowProcessID(hwnd uintptr) uint32 {
 	return pid
 }
 
-// ReadSelection 模拟 Ctrl+C 读当前选中的文字；读不到返回 ""。
+// canUseClipboard 判断这次「借用剪贴板」是否安全。
+// 必须允许还原，且原有格式全部备份成功（或本来就是空的）；只要有一种格式备份不了，
+// 就绝不能注入 Ctrl+C —— 否则用户原有的图片 / 文件 / 延迟渲染内容会被永久覆盖。
+func canUseClipboard(restore bool, skipped int, empty bool) bool {
+	if !restore {
+		return false
+	}
+	return skipped == 0 || empty
+}
+
+// ReadSelection 模拟 Ctrl+C 读当前选中的文字；读不到或无法安全还原返回 ""。
 //
-// 不再先清空剪贴板（清空这一步本身就会把用户的图片 / 文件列表弄丢）：改成记下剪贴板的
-// 序列号，等目标把选区写进来（序列号变了）再读。读不到东西就什么都不用还原 ——
+// 不再先清空剪贴板（清空这一步本身就会把用户的图片 / 文件列表弄丢）：先完整备份，
+// 再记下剪贴板序列号，等目标把选区写进来（序列号变了）再读。读不到东西就什么都不用还原 ——
 // 剪贴板从头到尾没被我们动过。
 func ReadSelection(timeout time.Duration, restoreClipboard bool) string {
-	var backup *clipboardBackup
-	if restoreClipboard {
-		backup = snapshotClipboard()
+	if !canUseClipboard(restoreClipboard, 0, true) {
+		Debugf("clipboard read skipped: restore disabled")
+		return ""
+	}
+	backup := snapshotClipboard()
+	if !canUseClipboard(restoreClipboard, backup.skipped, backup.empty) {
+		Debugf("clipboard read skipped: restore=%v skipped=%d empty=%v", restoreClipboard, backup.skipped, backup.empty)
+		return ""
 	}
 	before := clipboardSeq()
 	SendCtrlKey(vkC)
@@ -450,7 +465,7 @@ func ReadSelection(timeout time.Duration, restoreClipboard bool) string {
 			break
 		}
 	}
-	if restoreClipboard && observed != 0 {
+	if observed != 0 {
 		restoreIfUnchanged(backup, observed)
 	}
 	return got

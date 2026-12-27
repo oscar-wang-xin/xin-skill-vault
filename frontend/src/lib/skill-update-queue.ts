@@ -144,6 +144,24 @@ export function enqueueSkillWrite<T>(key: string, run: () => Promise<T>): Promis
   });
 }
 
+/** 串行跑更新队列：一次只执行一条，真实的技能写互斥由 installSkillWriteGuard 负责。 */
+function pumpUpdates(): void {
+  if (skillUpdateQueue.running || !jobs.length) return;
+  const job = jobs.shift() as QueueJob;
+  skillUpdateQueue.pending = skillUpdateQueue.pending.filter((key) => key !== job.key);
+  skillUpdateQueue.running = job.key;
+  void (async () => {
+    try {
+      await job.run();
+    } catch {
+      /* 单个任务失败不影响后续任务；失败提示由调用方负责。 */
+    } finally {
+      skillUpdateQueue.running = "";
+      queueMicrotask(pumpUpdates);
+    }
+  })();
+}
+
 /**
  * 排入一条更新任务。同一条重复点击不会重复排队。
  * 返回 true 表示已入队，false 表示同 key 已在跑或已排队。
@@ -155,20 +173,12 @@ export function enqueueSkillUpdate(job: QueueJob): boolean {
   if (skillUpdateQueue.pending.includes(job.key)) {
     return false; // 已经在队列里
   }
+  // 不再套 enqueueSkillWrite 全局锁：updateMarketItem 内部调用已守卫的
+  // installSkillsSh / installSiteSkill / installMarket，双层锁会互相等待造成
+  // 「更新中」永久不结束并锁死后续所有技能写操作。
   jobs.push(job);
   skillUpdateQueue.pending.push(job.key);
-  void enqueueSkillWrite(SKILL_WRITE_GLOBAL_KEY, async () => {
-    // 从待跑列表移走：正在跑的这一条由 skillUpdateQueue.running 计入总数。
-    const at = jobs.indexOf(job);
-    if (at >= 0) jobs.splice(at, 1);
-    skillUpdateQueue.pending = skillUpdateQueue.pending.filter((key) => key !== job.key);
-    skillUpdateQueue.running = job.key;
-    try {
-      await job.run();
-    } finally {
-      skillUpdateQueue.running = "";
-    }
-  });
+  pumpUpdates();
   return true;
 }
 
@@ -183,7 +193,8 @@ const GUARDED_ACTIONS = [
   "installSkillsSh",
   "installSiteSkill",
   "installMarket",
-  "updateMarketItem",
+  // updateMarketItem 是编排动作：它内部调用 installSkillsSh / installSiteSkill /
+  // installMarket（均已被守卫），再包一层会与内层同 key 写锁自死锁。
   "uninstallMarket",
   "deleteSkill",
   "deleteSkills",

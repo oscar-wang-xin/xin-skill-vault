@@ -61,6 +61,7 @@ export type {
     InstallURLRequest,
     ListSkillsRequest,
     LogClientErrorRequest,
+    LogClientEventRequest,
     MarketDetailDTO,
     MarketDetailRequest,
     MarketDetailResult,

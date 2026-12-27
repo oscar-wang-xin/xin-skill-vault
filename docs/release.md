@@ -13,9 +13,9 @@
 同步版本：
 
 ```bash
-python dev/tools/sync-version.py 0.5.0
+python dev/tools/sync-version.py 0.6.9
 cd frontend
-npm version 0.5.0 --no-git-tag-version
+npm version 0.6.9 --no-git-tag-version
 cd ..
 
 # 更新 Windows/macOS/iOS 构建资源里的版本号
@@ -43,6 +43,7 @@ wails3 task common:update:build-assets
 - **更新 `docs/help.md`**：改顶部的「适用版本」与「更新于」，并把本版新增/变更的操作写进对应章节。
   改完必须重跑 `node dev/tools/build-help-html.mjs` 重新生成 `docs/help.html`（`--check` 可校验是否同步），否则网页版会停在旧内容。
   这条不是可选项——`frontend/tests/help-doc.spec.ts` 会校验它与 `APP_META.version` 一致，忘了会挂测试。
+- 同步宣传页本地源 `D:/Workspace/workbuddy/公众号/outputs/xin-skill-vault/` 下的 `index.html` 与 `help.html`：版本号、日期、中文 DOM、`zh`/`en` 词典的更新说明与帮助页均对齐当前版本，并核对页面中的 Agent 数量等产品数字与当前版本一致；线上上传由维护者自行处理，助手不介入线上。
 - 确认公开文档不包含内部计划、临时路径或未公开的发布信息。
 
 ## 3. 质量检查

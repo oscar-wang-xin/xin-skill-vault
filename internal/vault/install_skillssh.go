@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"os"
@@ -70,15 +71,39 @@ func zipWrapperName(repo, branch string) string {
 func (s *Service) InstallSkillsSh(req ipc.SkillsShInstallRequest) (ipc.InstallResult, error) {
 	s.beginOp()
 	defer s.endOp()
+	// 阶段日志用于定位「更新中」卡住的具体步骤；不记录本机绝对路径与凭据。
+	startedAt := time.Now()
+	pathLog := ""
+	if req.Path != nil {
+		pathLog = *req.Path
+	}
+	baseLog := func() []any {
+		return []any{
+			"update", req.Update, "repo", strings.TrimSpace(req.Source),
+			"skill", strings.TrimSpace(req.SkillID), "path", pathLog,
+			"elapsed_ms", time.Since(startedAt).Milliseconds(),
+		}
+	}
+	logStage := func(stage string, extra ...any) {
+		slog.Info("skills-sh progress", append(append([]any{"stage", stage}, baseLog()...), extra...)...)
+	}
+	logFail := func(stage string, err error, extra ...any) {
+		slog.Warn("skills-sh failed", append(append([]any{"stage", stage}, append(baseLog(), "error", sanitizeLogText(fmt.Sprint(err)))...), extra...)...)
+	}
+	logStage("start")
 	if s.conn == nil {
-		return ipc.InstallResult{}, ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
+		err := ipc.NewError(ipc.CodeNotReady, "技能库还没初始化")
+		logFail("vault_not_ready", err)
+		return ipc.InstallResult{}, err
 	}
 	source := strings.TrimSpace(req.Source)
 	skillID := strings.TrimSpace(req.SkillID)
 	// skillID 会成为技能库里的目录名：除了分隔符，还要挡掉 "." 与 ".."，
 	// 以及以点开头的隐藏名，否则会写到库外或生成看不见的目录。
 	if !skillsShRepoPattern.MatchString(source) || !safeSkillDirName(skillID) {
-		return ipc.InstallResult{}, ipc.NewError(ipc.CodeInvalidArg, "skills.sh 来源或技能 ID 不合法")
+		err := ipc.NewError(ipc.CodeInvalidArg, "skills.sh 来源或技能 ID 不合法")
+		logFail("invalid_args", err)
+		return ipc.InstallResult{}, err
 	}
 	// 更新流程会带上技能记录里的仓库路径：空串表示仓库根，其余是子目录。
 	// 未带路径（首次安装）时仍按 skillID 在归档里找目录。
@@ -87,17 +112,24 @@ func (s *Service) InstallSkillsSh(req ipc.SkillsShInstallRequest) (ipc.InstallRe
 	if pathGiven {
 		normalized, pathErr := normalizeRepoPath(*req.Path)
 		if pathErr != nil {
-			return ipc.InstallResult{}, ipc.NewError(ipc.CodeInvalidArg, "技能目录路径不合法")
+			err := ipc.NewError(ipc.CodeInvalidArg, "技能目录路径不合法")
+			logFail("invalid_path", err, "path_err", pathErr)
+			return ipc.InstallResult{}, err
 		}
 		skillPath = normalized
 	}
 	branch, err := githubDefaultBranch(source)
 	if err != nil || strings.TrimSpace(branch) == "" {
+		logStage("branch_fallback", "branch_err", err, "branch", "main")
 		branch = "main"
+	} else {
+		logStage("branch_resolved", "branch", branch)
 	}
 	tmpRoot, err := os.MkdirTemp(filepath.Join(s.paths.AppDir, "cache"), "skillssh-*")
 	if err != nil {
-		return ipc.InstallResult{}, ipc.Wrap(ipc.CodeIO, "创建临时目录失败", err)
+		err = ipc.Wrap(ipc.CodeIO, "创建临时目录失败", err)
+		logFail("temp_dir", err)
+		return ipc.InstallResult{}, err
 	}
 	defer os.RemoveAll(tmpRoot)
 	archivePath := filepath.Join(tmpRoot, "repo.zip")
@@ -108,16 +140,21 @@ func (s *Service) InstallSkillsSh(req ipc.SkillsShInstallRequest) (ipc.InstallRe
 	var downloadErr error
 	usedBranch := branches[0]
 	for _, name := range branches {
+		logStage("download_start", "branch", name)
 		if err := downloadFile(githubCodeloadBase+source+"/zip/refs/heads/"+url.PathEscape(name), archivePath); err == nil {
 			downloadErr = nil
 			usedBranch = name
+			logStage("download_done", "branch", name)
 			break
 		} else {
 			downloadErr = err
+			logFail("download", err, "branch", name)
 		}
 	}
 	if downloadErr != nil {
-		return ipc.InstallResult{}, ipc.Wrap(ipc.CodeDownload, "下载 GitHub 归档失败", downloadErr)
+		err = ipc.Wrap(ipc.CodeDownload, "下载 GitHub 归档失败", downloadErr)
+		logFail("download_exhausted", err)
+		return ipc.InstallResult{}, err
 	}
 	extractDir := filepath.Join(tmpRoot, "repo")
 	// 归档是整个仓库。按技能目录名过滤，只解压名字对得上的条目：
@@ -131,25 +168,38 @@ func (s *Service) InstallSkillsSh(req ipc.SkillsShInstallRequest) (ipc.InstallRe
 			limits.Contains = "/" + id + "/"
 		}
 	}
+	logStage("extract_start", "contains", limits.Contains)
 	res, err := fsx.ExtractZipSkipSymlinks(archivePath, extractDir, limits)
 	if err != nil {
-		return ipc.InstallResult{}, ipc.Wrap(ipc.CodeZipUnsafe, "解压 GitHub 归档失败", err)
+		err = ipc.Wrap(ipc.CodeZipUnsafe, "解压 GitHub 归档失败", err)
+		logFail("extract", err)
+		return ipc.InstallResult{}, err
 	}
 	if res.Files == 0 {
 		// 技能目录名和条目 id 对不上（仓库自带前缀之类）：退回全量解压。
+		logStage("extract_fallback_full")
 		if _, fullErr := fsx.ExtractZipSkipSymlinks(archivePath, extractDir, fsx.DefaultZipLimits); fullErr != nil {
-			return ipc.InstallResult{}, ipc.Wrap(ipc.CodeZipUnsafe, "解压 GitHub 归档失败", fullErr)
+			err = ipc.Wrap(ipc.CodeZipUnsafe, "解压 GitHub 归档失败", fullErr)
+			logFail("extract_full", err)
+			return ipc.InstallResult{}, err
 		}
 	}
+	logStage("extract_done", "files", res.Files)
 	skillDir, err := locateSkillsShDir(extractDir, source, usedBranch, skillPath, pathGiven, skillID)
 	if err != nil {
-		return ipc.InstallResult{}, ipc.Wrap(ipc.CodeNotFound, "仓库里找不到技能目录", err)
+		err = ipc.Wrap(ipc.CodeNotFound, "仓库里找不到技能目录", err)
+		logFail("locate_dir", err)
+		return ipc.InstallResult{}, err
 	}
+	logStage("dir_located", "branch", usedBranch)
 	bundle := filepath.Join(tmpRoot, "skill.zip")
 	if err := zipDir(skillDir, bundle); err != nil {
-		return ipc.InstallResult{}, ipc.Wrap(ipc.CodeIO, "打包技能目录失败", err)
+		err = ipc.Wrap(ipc.CodeIO, "打包技能目录失败", err)
+		logFail("zip_skill", err)
+		return ipc.InstallResult{}, err
 	}
 	homepage := "https://skills.sh/" + source + "/" + skillID
+	logStage("install_archive_start")
 	result, err := s.InstallArchive(ipc.InstallArchiveRequest{
 		ArchivePath: bundle,
 		Slug:        skillID,
@@ -161,11 +211,13 @@ func (s *Service) InstallSkillsSh(req ipc.SkillsShInstallRequest) (ipc.InstallRe
 		Resolve:     req.Resolve,
 	})
 	if err != nil {
+		logFail("install_archive", err)
 		return result, err
 	}
 	// 记下技能在仓库里的目录和当前提交，之后判断更新时只查这一个目录。
 	wrapper := zipWrapperName(source, usedBranch)
 	s.recordUpstream(result.SkillID, source, repoRelativePath(extractDir, skillDir, wrapper), usedBranch)
+	logStage("finished", "skill_id", result.SkillID, "files", result.Files)
 	return result, nil
 }
 

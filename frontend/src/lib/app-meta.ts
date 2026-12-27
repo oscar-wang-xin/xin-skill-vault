@@ -6,20 +6,20 @@ export const APP_META = {
   name: "Xin Skill Vault",
   /** 一句话简介（界面展示统一走 settings.tagline 的 i18n key）。 */
   tagline: "Bring the skills scattered across Agents into one local vault.",
-  version: "0.6.8",
+  version: "0.6.9",
   license: "MIT",
   /** 发布仓库地址；未配置时更新检查与更新日志入口隐藏。 */
   releases: "https://github.com/oscar-wang-xin/xin-skill-vault/releases",
   /** 当前版本的更新说明，显示在总览页（随版本发布的中英文内容，非 UI 兜底文案）。 */
   releaseNotes: [
-    "会话页补充 Codex TUI 缓存来源；英文界面统一显示会话来源、清理说明与后端错误文案。",
-    "会话列表改用唯一 ID 管理勾选与删除，数据库型来源只列不删。",
-    "修复会话扫描上限、浮窗保存定时器并发与 MCP 错误 JSON 转义等问题。",
+    "修复开启划词后拖选影响系统速度与剪贴板内容的问题。",
+    "修复技能更新停留在「更新中」并阻塞后续技能写操作的问题。",
+    "修复市场详情缓存并发访问崩溃、总览页错误提示与英文单复数问题。",
   ],
   /** 与 releaseNotes 一一对应的英文版本。 */
   releaseNotesEn: [
-    "Added the Codex TUI cache session source; source notes, cleanup descriptions and backend error messages now follow the UI language.",
-    "Session selection and deletion now use unique IDs, keeping database-backed sources list-only.",
-    "Fixed session scan limits, floating-window save timer concurrency and MCP error JSON escaping.",
+    "Fixed text selection interfering with system performance and clipboard contents when word capture is enabled.",
+    "Fixed skill updates stalling in the Updating state and blocking subsequent skill writes.",
+    "Fixed a market detail cache race, the overview error message and an English pluralization issue.",
   ],
 } as const;

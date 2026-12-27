@@ -873,6 +873,16 @@ export interface LogClientErrorRequest {
 }
 
 /**
+ * LogClientEventRequest 记录前端关键阶段的诊断日志；由主进程写入 app 日志。
+ * Level 仅接受 "info" / "warn"，其余按 info 处理；不用于上报错误堆栈。
+ */
+export interface LogClientEventRequest {
+    "level"?: string;
+    "scope": string;
+    "message": string;
+}
+
+/**
  * MarketDetailDTO 是 skills.sh 详情页提取出的简介、安装量和 GitHub Stars。
  */
 export interface MarketDetailDTO {

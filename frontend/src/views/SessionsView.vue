@@ -217,8 +217,9 @@ onBeforeUnmount(() => {
 async function removeSessions(ids: string[]) {
   if (!ids.length) return;
   // 按会话 ID 定位，避免数据库索引型来源（Path 为空）互相串扰或把空路径送进删除接口。
+  const byId = new Map(sessions.value.map((s) => [s.id, s]));
   const list = ids
-    .map((id) => sessions.value.find((s) => s.id === id))
+    .map((id) => byId.get(id))
     .filter((s): s is SessionDTO => !!s && !!s.path);
   const paths = [...new Set(list.map((s) => s.path))];
   if (!paths.length) return;
@@ -299,7 +300,8 @@ function toggleAllClean() {
 async function cleanPicked() {
   const paths = [...picked.value];
   if (!paths.length) return;
-  const chosen = items.value.filter((i) => paths.includes(i.path));
+  const pathSet = new Set(paths);
+  const chosen = items.value.filter((i) => pathSet.has(i.path));
   const details = chosen
     .slice(0, 6)
     .map((i) => `${i.label}${i.version ? " " + i.version : ""} · ${fmtSize(i.size)}`);

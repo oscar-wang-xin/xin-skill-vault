@@ -8,10 +8,10 @@ import { ref, type Ref } from "vue";
 
 import { t } from "@/i18n";
 import { loadMarketUpdates, type MarketUpdate } from "@/lib/market-updates";
-import { enqueueSkillUpdate, isPendingKey, queuedToast } from "@/lib/skill-update-queue";
+import { enqueueSkillUpdate, isPendingKey, queuedToast, skillUpdateQueueSize } from "@/lib/skill-update-queue";
 import { setUpdatableSkillCount } from "@/lib/updatable-skills";
 import type { MarketItem, Skill } from "@/lib/types";
-import { serviceErrorText } from "@/services/vault";
+import { logClientEvent, serviceErrorText } from "@/services/vault";
 
 export interface MarketUpdateOptions {
   skills: Ref<Skill[]>;
@@ -59,13 +59,17 @@ export function useMarketUpdates({ skills, toast, updateItem }: MarketUpdateOpti
     const entry = updateFor(skill);
     if (!entry) return;
     const key = skill.slug || skill.id;
+    const stage = `skill=${skill.id} slug=${key} repo=${entry.item.repo ?? ""} path=${entry.item.path ?? ""}`;
+    void logClientEvent({ scope: "skill-update", message: `stage=click ${stage}` });
     const queued = enqueueSkillUpdate({
       key,
       name: skill.name,
       run: async () => {
+        void logClientEvent({ scope: "skill-update", message: `stage=run_start ${stage} queue=${skillUpdateQueueSize()}` });
         updatingSkillId.value = skill.id;
         try {
           const ok = await updateItem(entry.item);
+          void logClientEvent({ scope: "skill-update", message: `stage=update_item_done ${stage} ok=${ok}` });
           if (!ok) {
             const reason = serviceErrorText(t("common.update_failed_unknown_reason"));
             toast(t("library.update_failed_named", { name: skill.name, error: reason }), "warn");
@@ -76,6 +80,7 @@ export function useMarketUpdates({ skills, toast, updateItem }: MarketUpdateOpti
           toast(t("library.updated_named", { name: skill.name }), "ok");
           return true;
         } finally {
+          void logClientEvent({ scope: "skill-update", message: `stage=run_finally ${stage}` });
           updatingSkillId.value = "";
         }
       },

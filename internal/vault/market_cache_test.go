@@ -103,3 +103,20 @@ func TestMarketResultSearchesMergedDescription(t *testing.T) {
 		t.Fatalf("query should match merged description, got %+v", result.Items)
 	}
 }
+
+// 列表在锁外遍历详情缓存快照，快照必须是副本，避免与详情抓取并发写 map 崩溃。
+func TestMarketAboutSnapshotReturnsCopy(t *testing.T) {
+	const url = "https://skills.sh/a/b/alpha"
+	s := &Service{marketAbout: map[string]marketAboutCacheEntry{
+		url: {Description: "alpha", At: 1},
+	}}
+	snap := s.marketAboutSnapshot()
+	snap[url] = marketAboutCacheEntry{Description: "mutated"}
+	snap["https://skills.sh/a/b/new"] = marketAboutCacheEntry{Description: "new"}
+	if s.marketAbout[url].Description != "alpha" {
+		t.Fatal("snapshot mutation leaked into internal cache")
+	}
+	if _, ok := s.marketAbout["https://skills.sh/a/b/new"]; ok {
+		t.Fatal("snapshot insertion leaked into internal cache")
+	}
+}

@@ -94,7 +94,7 @@ const badges = computed(() => statusBadges(props.skill, props.updateAvailable));
           class="badge update-badge"
           :class="badge.cls"
           type="button"
-          :disabled="updating"
+          :disabled="updating || queued"
           :title="$t('library.update_named', { name: skill.name })"
           :aria-label="$t('library.update_named', { name: skill.name })"
           @click.stop="emit('update')"

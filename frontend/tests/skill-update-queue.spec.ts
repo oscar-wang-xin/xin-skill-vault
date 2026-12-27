@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  enqueueSkillWrite,
   enqueueSkillUpdate,
   isPendingKey,
   isRunningKey,
@@ -108,6 +109,25 @@ describe("skill update queue", () => {
     expect(after.run).toHaveBeenCalledTimes(1);
     after.release(true);
     await flush();
+    expect(skillUpdateQueue.running).toBe("");
+  });
+
+  it("更新任务内部再走技能写锁不会自死锁", async () => {
+    let innerDone = false;
+    enqueueSkillUpdate({
+      key: "handraw-style",
+      name: "handraw-style",
+      run: async () => {
+        const result = await enqueueSkillWrite("handraw-style", async () => {
+          innerDone = true;
+          return "ok";
+        });
+        expect(result).toBe("ok");
+      },
+    });
+    await flush();
+
+    expect(innerDone).toBe(true);
     expect(skillUpdateQueue.running).toBe("");
   });
 });

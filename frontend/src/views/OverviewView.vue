@@ -105,7 +105,7 @@ const applyUpdate = (entry: MarketUpdate) => {
       try {
         const ok = await vault.updateMarketItem(entry.item);
         if (!ok) {
-          ui.toast(t("overview.update_failed", { error: serviceErrorText(entry.skill.name) }), "warn");
+          ui.toast(t("overview.update_failed", { error: serviceErrorText(t("common.update_failed_unknown_reason")) }), "warn");
           return false;
         }
         ui.toast(t("overview.updated", { name: entry.skill.name }), "ok");

@@ -39,7 +39,9 @@ type Config struct {
 	WordHandle          bool    `json:"wordHandle"`
 	// Hidden 浮标被藏起来了（主程序托盘「提示词浮窗」切换的结果）。存盘 → 下次启动
 	// 还按这个状态显示 / 隐藏，而不是回到默认的「显示」。
-	Hidden              bool   `json:"hidden,omitempty"`
+	Hidden bool `json:"hidden,omitempty"`
+	// RestoreClipboard 控制「插入提示词」后是否还原剪贴板；
+	// 划词与收集始终在完整备份后还原，绝不会无备份覆盖系统剪贴板。
 	RestoreClipboard    bool   `json:"restoreClipboard"`
 	AutoStart           bool   `json:"autoStart"`
 	LastCollectCategory string `json:"lastCollectCategory,omitempty"`

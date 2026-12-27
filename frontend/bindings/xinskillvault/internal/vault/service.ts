@@ -682,6 +682,14 @@ export function LogClientError(req: ipc$0.LogClientErrorRequest): $CancellablePr
 }
 
 /**
+ * LogClientEvent writes a frontend stage marker to the application logger.
+ * Used to tell whether a UI action reached the backend binding or stalled earlier.
+ */
+export function LogClientEvent(req: ipc$0.LogClientEventRequest): $CancellablePromise<void> {
+    return $Call.ByID(1648413980, req);
+}
+
+/**
  * McpDoctor 探测并握手本地 MCP server，给「配置 MCP」引导页用。
  * 只探测同目录的 xinskillvault-mcp.exe（安装版与便携版都和主程序同目录），
  * 不扫描 PATH、不下载、不启动常驻进程。握手固定发 4 帧：

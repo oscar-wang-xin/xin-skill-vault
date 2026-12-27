@@ -373,7 +373,7 @@ export const settingsMessages = {
   "settings.agent_dirs.scan_check": { zh: "扫描时检查这个目录", en: "Check this directory during scans" },
   "settings.agent_dirs.scan_skip": { zh: "扫描时跳过", en: "Skip during scans" },
   "settings.agent_dirs.icon_aria": { zh: "图标 {color}", en: "Icon {color}" },
-  "settings.agent_dirs.restored_presets": { zh: "已恢复 {count} 项系统预置（自定义项保留）", en: "Restored {count} system presets (custom entries kept)" },
+  "settings.agent_dirs.restored_presets": { zh: "已恢复 {count} 项系统预置（自定义项保留）", en: "Restored {count} system presets (custom entries kept)", enOne: "Restored 1 system preset (custom entries kept)" },
   "settings.enable": { zh: "启用", en: "Enable" },
   "settings.disable": { zh: "停用", en: "Disable" },
   "settings.all": { zh: "全部", en: "All" },
