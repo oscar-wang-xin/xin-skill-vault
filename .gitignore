@@ -9,11 +9,6 @@ build/bin/
 build/linux/xinskillvault.desktop
 .task/
 .wails/
-.tmp/
-# 待开发功能清单：本地私有，不进仓库、不开源
-dev/待开发功能.md
-# 探查用的临时脚本，别进仓库（此前两次被 git add -A 带进去）
-dev/tmp-*
 *.exe
 *.dll
 *.so
@@ -41,7 +36,5 @@ secrets.*
 # 临时导出
 /_export/
 
-# 本机构建时生成的清单地址（官方包专用，绝不入库）
-internal/config/private_feeds.go
 __pycache__/
 *.pyc

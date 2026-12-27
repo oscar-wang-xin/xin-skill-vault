@@ -178,6 +178,7 @@ const {
   importSelectedDirEntries,
   syncAgent,
   repairInvalidLinks,
+  repairBusy,
 } = useAgentOperations({
   ui,
   vault,
@@ -375,6 +376,7 @@ onBeforeUnmount(() => {
             :delete-count="deleteSelectedCount"
             :export-count="selectedVaultSkills.length"
             :bulk-busy="bulkDeleteBusy"
+            :repair-busy="repairBusy"
             @edit="openEditAgent"
             @import-selected="importSelectedDirEntries"
             @remove-selected="batchRemove"

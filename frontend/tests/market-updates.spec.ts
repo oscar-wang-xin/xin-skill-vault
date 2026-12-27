@@ -7,6 +7,8 @@ vi.mock("@/services/vault", () => ({
 
 const { loadMarketUpdates, updateCommitLabel } = await import("@/lib/market-updates");
 import type { Skill } from "@/lib/types";
+import type { MarketUpdate } from "@/lib/market-updates";
+import { t } from "@/i18n";
 
 function skill(over: Partial<Skill> = {}): Skill {
   return {
@@ -76,5 +78,34 @@ describe("loadMarketUpdates（上游提交比对）", () => {
     checkMarketUpdates.mockClear();
     await loadMarketUpdates([skill({ sourceRepo: undefined })]);
     expect(checkMarketUpdates).not.toHaveBeenCalled();
+  });
+});
+
+describe("updateCommitLabel（空值兜底）", () => {
+  const entry = (over: Partial<MarketUpdate> = {}): MarketUpdate => ({
+    item: { id: "skill:a", name: "a", desc: "", author: "" },
+    skill: skill(),
+    ...over,
+  });
+
+  it("短 SHA 与日期齐全时按原格式显示", () => {
+    expect(updateCommitLabel(entry({ commit: "abcdef1234567", date: "2026-12-20T00:00:00Z" })))
+      .toBe("abcdef1 · 2026-12-20");
+  });
+
+  it("只有日期或只有 SHA 时只显示可用部分", () => {
+    expect(updateCommitLabel(entry({ date: "2026-12-20T00:00:00Z" }))).toBe("2026-12-20");
+    expect(updateCommitLabel(entry({ commit: "abcdef1234567" }))).toBe("abcdef1");
+  });
+
+  it("commit 与 date 全空时回落到「有更新」，不返回空串", () => {
+    const label = updateCommitLabel(entry({ message: "fix: newer" }));
+    expect(label).toBe(t("library.has_update"));
+    expect(label.length).toBeGreaterThan(0);
+  });
+
+  it("支持自定义兜底文案，供不带提交信息的 toast 使用", () => {
+    expect(updateCommitLabel(entry(), "")).toBe("");
+    expect(updateCommitLabel(entry(), "N/A")).toBe("N/A");
   });
 });

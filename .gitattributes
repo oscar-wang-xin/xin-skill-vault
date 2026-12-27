@@ -1,4 +1,4 @@
-# 换行统一（本文件由 dev/tools/publish-public.sh 复制到公开仓根目录）
+# 换行统一（公开发布版）
 * text=auto
 
 *.go      text eol=lf

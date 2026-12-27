@@ -175,6 +175,8 @@ export interface AgentDir {
   kind?: "system" | "user";
   /** 本机是否探测到该目录（只影响默认启用状态与提示，不落盘） */
   detected?: boolean;
+  /** 只留下技能或运行残留目录，未检测到工具本体 */
+  residual?: boolean;
 }
 
 export interface MarketSource {

@@ -18,6 +18,7 @@ const props = defineProps<{
   deleteCount: number;
   exportCount: number;
   bulkBusy: boolean;
+  repairBusy: boolean;
 }>();
 
 /**
@@ -118,6 +119,7 @@ const run = (action: () => void) => {
         type="button"
         :data-tip="$t('agents.check_and_repair_links_that_point_to_directories_that_no_longer_')"
         :aria-label="$t('agents.fix_invalid_link')"
+        :disabled="repairBusy"
         @click="emit('repair')"
       >
         <AppIcon name="unlink" :size="12" /> <span class="ag-action-label">{{ $t("agents.fix_invalid_link") }}</span>
@@ -152,7 +154,7 @@ const run = (action: () => void) => {
           <button type="button" role="menuitem" :disabled="!exportCount" @click="run(() => emit('exportSelected'))">
             <AppIcon name="download" :size="12" /> {{ $t("agents.export_selected") }}
           </button>
-          <button type="button" role="menuitem" @click="run(() => emit('repair'))">
+          <button type="button" role="menuitem" :disabled="repairBusy" @click="run(() => emit('repair'))">
             <AppIcon name="unlink" :size="12" /> {{ $t("agents.fix_invalid_link") }}
           </button>
           <button type="button" role="menuitem" @click="run(() => emit('refresh'))">

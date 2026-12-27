@@ -9,5 +9,6 @@ type AgentCatalogDTO struct {
 	Short      string `json:"short,omitempty"`
 	ProjectDir string `json:"projectDir,omitempty"`
 	Detected   bool   `json:"detected"`
+	Residual   bool   `json:"residual,omitempty"`
 	Enabled    bool   `json:"enabled"`
 }

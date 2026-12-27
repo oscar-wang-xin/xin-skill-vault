@@ -74,7 +74,7 @@
 - 分发使用链接或复制，删除时只处理 Agent 侧内容，不改技能库源文件。
 - 支持修复失效链接，并保留 Agent 目录的实际状态。
 
-#### 可自动扫描的 Agent（共 85 个）
+#### 可自动扫描的 Agent（共 103 个）
 
 下列目录是首次启动和「扫描本机」时检查的内置清单，定义在 `internal/agents/entries.go`。`~` 在 Windows 下展开为 `%USERPROFILE%`；下面两个 Agent 的技能目录由它们自己的配置决定，表中是回退值：
 
@@ -126,6 +126,8 @@
 | Refact.ai (`refact`) | `~/.refact/skills` |
 | Codeium (legacy) (`codeium`) | `~/.codeium/skills` |
 | Magpie (`magpie`) | `~/.config/magpie/library` |
+| pi (`pi`) | `~/.pi/agent/skills` |
+| Hermes Agent (`hermes`) | `~/.hermes/skills` |
 | T3 Code (`t3code`) | `~/.t3code/skills` |
 | Orca (`orca`) | `~/.orca/skills` |
 | 通义灵码 Lingma (`lingma`) | `~/.lingma/skills` |
@@ -168,6 +170,24 @@
 | OpenWrite (`openwrite`) | `~/Documents/skills`（实际路径读自 OpenWrite 配置） |
 | WriterX Hermes (`writerx-hermes`) | `%APPDATA%/WriterX Hermes/dsh-home/skills` |
 | Universal (`agents`) | `~/.agents/skills` |
+| AiderDesk (`aider-desk`) | `~/.aider-desk/skills` |
+| Antigravity (`antigravity`) | `~/.gemini/config/skills` |
+| AstrBot (`astrbot`) | `~/.astrbot/data/skills` |
+| IBM Bob (`bob`) | `~/.bob/skills` |
+| OpenClaw (`openclaw`) | `~/.openclaw/skills` |
+| CodeArts Agent (`codearts-agent`) | `~/.codeartsdoer/skills` |
+| Codemaker (`codemaker`) | `~/.codemaker/skills` |
+| Cortex Code (`cortex`) | `~/.snowflake/cortex/skills` |
+| inference.sh (`inference-sh`) | `~/.inferencesh/skills` |
+| Kode (`kode`) | `~/.kode/skills` |
+| Moxby (`moxby`) | `~/.moxby/skills` |
+| Ona (`ona`) | `~/.ona/skills` |
+| Terramind (`terramind`) | `~/.terramind/skills` |
+| Tinycloud (`tinycloud`) | `~/.tinycloud/skills` |
+| Trae CN (`trae-cn`) | `~/.trae-cn/skills` |
+| Neovate (`neovate`) | `~/.neovate/skills` |
+| AdaL (`adal`) | `~/.adal/skills` |
+| Universal (config) (`universal`) | `~/.config/agents/skills` |
 
 
 ### 资源：市场与推荐

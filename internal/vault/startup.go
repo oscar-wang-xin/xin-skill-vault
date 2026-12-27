@@ -7,9 +7,13 @@ import (
 
 // StartupAction 本次启动带的一次性动作，给前端首屏用。
 //
-// 目前只有浮窗托盘「配置」拉起主程序时传的 --settings：返回 "settings"，前端首屏看到
-// 就直接进「设置 → 浮动栏」。正常启动返回 ""。
+// 目前只有浮窗托盘「配置」拉起主程序时传的 --settings：首次返回 "settings"，前端首屏看到
+// 就直接进「设置 → 浮动栏」；消费后再调用返回 ""（与注释的一次性契约一致）。
+// 正常启动返回 ""。
 func (s *Service) StartupAction() string {
+	if s.startupActionTaken.Swap(true) {
+		return ""
+	}
 	for _, a := range os.Args[1:] {
 		if a == "--settings" {
 			return "settings"

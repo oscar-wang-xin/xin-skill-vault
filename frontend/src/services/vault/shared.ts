@@ -6,7 +6,8 @@
  */
 import { ref } from "vue";
 
-import { t } from "@/i18n";
+import { locale, t } from "@/i18n";
+import { translateErrorText } from "@/i18n/error-dict";
 
 export interface ServiceFailure {
   code: string;
@@ -22,10 +23,14 @@ export const serviceErrors = ref<ServiceFailure[]>([]);
 /** 记下一次后端调用失败；各域模块共用同一份环形缓冲。 */
 export function captureServiceError(error: unknown): void {
   const raw = error as { code?: unknown; message?: unknown; detail?: unknown } | null;
+  const rawMessage = typeof raw?.message === "string" ? raw.message : String(error ?? t("common.backend_call_failed"));
+  const rawDetail = typeof raw?.detail === "string" ? raw.detail : undefined;
+  // Go 侧中文错误在英文界面统一翻成英文（词典由 internal/errmsg/dict.go 生成，同源）。
+  const en = locale.value === "en";
   const failure: ServiceFailure = {
     code: typeof raw?.code === "string" ? raw.code : "E_UNKNOWN",
-    message: typeof raw?.message === "string" ? raw.message : String(error ?? t("common.backend_call_failed")),
-    detail: typeof raw?.detail === "string" ? raw.detail : undefined,
+    message: en ? translateErrorText(rawMessage) : rawMessage,
+    detail: en && rawDetail ? translateErrorText(rawDetail) : rawDetail,
     at: Date.now(),
   };
   lastServiceError.value = failure;

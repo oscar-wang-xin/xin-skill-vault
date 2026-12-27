@@ -42,6 +42,11 @@ export function mergeAgentDirs(
     }
     const merged: AgentDir = { ...item, ...patch, kind: "system" };
     delete (merged as { deleted?: boolean }).deleted;
+    // 改过路径后，旧路径的探测态不再成立，先清除再由后端重探。
+    if (typeof patch.path === "string" && patch.path !== item.path) {
+      delete merged.detected;
+      delete merged.residual;
+    }
     merged.detected = merged.detected ?? isDetectedPath(merged.path);
 
     // 只把真正改变字段的项算作「已改」；只剩 deleted 的旧存档不算

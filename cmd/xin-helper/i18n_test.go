@@ -4,6 +4,7 @@ package main
 
 import (
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -28,8 +29,8 @@ func TestSetHelperLanguage(t *testing.T) {
 	}
 	for _, tc := range cases {
 		setHelperLanguage(tc.lang)
-		if helperEnglish != tc.en {
-			t.Errorf("setHelperLanguage(%q) -> english=%v, want %v", tc.lang, helperEnglish, tc.en)
+		if helperEnglish.Load() != tc.en {
+			t.Errorf("setHelperLanguage(%q) -> english=%v, want %v", tc.lang, helperEnglish.Load(), tc.en)
 		}
 	}
 
@@ -111,4 +112,28 @@ func TestPromptCountText(t *testing.T) {
 			t.Errorf("en promptCountText(%d) = %q, want %q", tc.n, got, tc.want)
 		}
 	}
+}
+
+// 语言写入（watchConfig）与界面/后台读取（L、promptCountText）并发执行无数据竞争。
+func TestHelperLanguageConcurrentAccess(t *testing.T) {
+	defer setHelperLanguage("zh")
+	var wg sync.WaitGroup
+	for i := 0; i < 4; i++ {
+		wg.Add(2)
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 200; j++ {
+				setHelperLanguage("en")
+				setHelperLanguage("zh-CN")
+			}
+		}()
+		go func() {
+			defer wg.Done()
+			for j := 0; j < 200; j++ {
+				_ = L("中文", "English")
+				_ = promptCountText(j % 3)
+			}
+		}()
+	}
+	wg.Wait()
 }

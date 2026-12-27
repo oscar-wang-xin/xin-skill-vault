@@ -161,6 +161,7 @@ type hud struct {
 	iconPosX, iconPosY int // 浮标窗口（含阴影边）在屏幕上的位置
 	userResized        bool
 	userW, userH       int
+	layoutSaveStop     func() bool // 取消上一次去抖保存
 
 	// hover / 自动收起
 	hoverArmed  bool
@@ -384,18 +385,19 @@ func (a *hud) initialIconPos(cursorX, cursorY int) (int, int) {
 	return x - shadowPad, y - shadowPad
 }
 
-// clampPanelSize 把用户拉过的面板尺寸夹回可用范围。
+// clampPanelSize 把用户拉过的面板尺寸夹回当前显示器可用范围。
 func (a *hud) clampPanelSize(w, hh int) (int, int) {
 	minW, minH := 300+2*shadowPad, 260+2*shadowPad
-	maxW, maxH := 0, 0
-	for _, d := range a.app.Env().Displays() {
-		b := d.VisibleFrame
-		if int(b.Size.Width) > maxW {
-			maxW = int(b.Size.Width)
-		}
-		if int(b.Size.Height) > maxH {
-			maxH = int(b.Size.Height)
-		}
+	wa := a.workAreaAt(0, 0)
+	if a.panelWin != nil {
+		fr := a.panelWin.Frame()
+		wa = a.workAreaAt(int(fr.X), int(fr.Y))
+	}
+	if minW > wa.W {
+		minW = wa.W
+	}
+	if minH > wa.H {
+		minH = wa.H
 	}
 	if w < minW {
 		w = minW
@@ -403,11 +405,11 @@ func (a *hud) clampPanelSize(w, hh int) (int, int) {
 	if hh < minH {
 		hh = minH
 	}
-	if maxW > 0 && w > maxW {
-		w = maxW
+	if w > wa.W {
+		w = wa.W
 	}
-	if maxH > 0 && hh > maxH {
-		hh = maxH
+	if hh > wa.H {
+		hh = wa.H
 	}
 	return w, hh
 }
@@ -458,6 +460,34 @@ func (a *hud) setIconFrame() {
 	a.iconWin.SetFrame(core.WindowFrame{
 		X: core.Points(a.iconPosX), Y: core.Points(a.iconPosY),
 		Width: winIconW, Height: winIconW, Move: true,
+	})
+}
+
+// resizePanel 由面板边缘拖拽把手调用：夹回可用范围、立即改窗口尺寸并记住用户尺寸。
+func (a *hud) resizePanel(w, hh int) {
+	if a.panelWin == nil {
+		return
+	}
+	w, hh = a.clampPanelSize(w, hh)
+	a.userResized, a.userW, a.userH = true, w, hh
+	fr := a.panelWin.Frame()
+	wa := a.workAreaAt(int(fr.X), int(fr.Y))
+	x, y := int(fr.X), int(fr.Y)
+	if x+w > wa.X+wa.W {
+		x = wa.X + wa.W - w
+	}
+	if x < wa.X {
+		x = wa.X
+	}
+	if y+hh > wa.Y+wa.H {
+		y = wa.Y + wa.H - hh
+	}
+	if y < wa.Y {
+		y = wa.Y
+	}
+	a.panelWin.SetFrame(core.WindowFrame{
+		X: core.Points(x), Y: core.Points(y),
+		Width: core.Points(w), Height: core.Points(hh), Move: true,
 	})
 }
 
@@ -567,7 +597,13 @@ func (a *hud) snapIconToEdge() {
 
 // scheduleLayoutSave 去抖后把浮标位置 / 面板尺寸写回 hud.json。
 func (a *hud) scheduleLayoutSave(delay time.Duration) {
-	a.app.AfterFunc(delay, saveLayout)
+	if a.layoutSaveStop != nil {
+		a.layoutSaveStop()
+	}
+	a.layoutSaveStop = a.app.AfterFunc(delay, func() {
+		a.layoutSaveStop = nil
+		saveLayout()
+	})
 }
 
 // saveLayout 把浮标位置与面板尺寸写回 hud.json（只改浮窗自己的字段）。

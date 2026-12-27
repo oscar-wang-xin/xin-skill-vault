@@ -58,6 +58,7 @@ func New(opts Options) (*Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	initLanguage(paths.ConfigFile)
 	opts.Home = paths.Home
 	promptRoot := strings.TrimSpace(opts.PromptRoot)
 	if promptRoot == "" {

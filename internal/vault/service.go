@@ -41,8 +41,9 @@ type Service struct {
 	// modalOpen 由前端上报，窗口关闭钩子据此先关弹窗而不是退出程序。
 	modalOpen atomic.Bool
 
-	lifecycleWG sync.WaitGroup
-	cfgMu       sync.Mutex
+	lifecycleWG        sync.WaitGroup
+	cfgMu              sync.Mutex
+	startupActionTaken atomic.Bool
 
 	marketMu       sync.Mutex
 	marketAbout    map[string]marketAboutCacheEntry

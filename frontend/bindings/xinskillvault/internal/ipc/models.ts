@@ -34,6 +34,7 @@ export interface AgentCatalogDTO {
     "short"?: string;
     "projectDir"?: string;
     "detected": boolean;
+    "residual"?: boolean;
     "enabled": boolean;
 }
 
@@ -1051,6 +1052,8 @@ export interface PathStatus {
     "exists": boolean;
     "isDir": boolean;
     "writable": boolean;
+    "installed": boolean;
+    "residual"?: boolean;
 }
 
 /**

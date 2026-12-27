@@ -127,9 +127,9 @@ export const agentActions = {
   },
 
   /** 把目标已缺失的 Agent 链接重新指向技能库同名 Skill。 */
-  async repairAgentLink(this: VaultAgentsContext, req: AgentSkillRepairLinkRequest): Promise<boolean> {
+  async repairAgentLink(this: VaultAgentsContext, req: AgentSkillRepairLinkRequest, refresh = true): Promise<boolean> {
     const ok = await repairAgentLinkBackend(req);
-    if (ok) {
+    if (ok && refresh) {
       await this.scanAgentDirs();
       const list = await listSkillsStrict({ limit: -1 });
       this.replaceSkills(list);
@@ -216,7 +216,7 @@ export const directoryActions = {
     return result;
   },
 
-  /** 用后端 os.Stat 刷新 Agent 目录的「本机已安装」状态。 */
+  /** 用后端统一探测刷新 Agent 目录的「已安装 / 疑似残留」状态。 */
   async refreshAgentDetection(this: VaultAgentsContext) {
     if (this.agentDetectLoading) return;
     this.agentDetectLoading = true;
@@ -227,7 +227,8 @@ export const directoryActions = {
       for (const dir of this.agentDirs) {
         const status = byPath.get(dir.path);
         if (!status) continue;
-        dir.detected = status.exists && status.isDir;
+        dir.detected = !!status.installed;
+        dir.residual = !!status.residual;
         // 系统项按真实探测结果给默认值；用户的显式改动（含自定义项）保留。
         if (dir.kind === "system" && !this.agentDirEdited.includes(dir.id)) {
           dir.enabled = dir.detected;
@@ -236,9 +237,9 @@ export const directoryActions = {
       // 用真实探测结果重建 Agent 列表，避免示例 Agent 或已移除目录残留。
       // 只在拿到后端探测结果后执行；浏览器预览仍保留示例数据。
       const existingById = new Map(this.agents.map((agent) => [agent.id, agent]));
-      // 停用的 Agent 不进列表：设置里关掉之后，Agent 页不应该还列着它。
+      // 停用的 Agent 不进列表；用户显式启用的残留目录仍允许扫描。
       this.agents = this.agentDirs
-        .filter((dir) => dir.enabled && dir.detected)
+        .filter((dir) => dir.enabled && (dir.detected || dir.residual))
         .map((dir) => {
           const existing = existingById.get(dir.id);
           return {

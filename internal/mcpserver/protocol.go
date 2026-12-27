@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"xinskillvault/internal/errmsg"
 )
 
 const (
@@ -199,7 +201,7 @@ func (s *Server) dispatch(req rpcRequest) (any, *rpcError) {
 			// 工具级错误按 MCP 规范放在 result.isError，而不是 JSON-RPC error，
 			// 这样客户端能把错误展示给用户而不是当成协议故障。
 			return map[string]any{
-				"content": []toolContent{{Type: "text", Text: fmt.Sprintf(`{"error":%q}`, err.Error())}},
+				"content": []toolContent{{Type: "text", Text: fmt.Sprintf(`{"error":%q}`, errmsg.Translate(err.Error()))}},
 				"isError": true,
 			}, nil
 		}

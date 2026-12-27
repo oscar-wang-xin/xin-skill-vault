@@ -339,6 +339,8 @@ export const settingsMessages = {
   "settings.not_detected": { zh: "未检测到", en: "Not Detected" },
   "settings.remove": { zh: "移除", en: "Remove" },
   "settings.remove_from_scan_list": { zh: "从扫描清单移除", en: "Remove from scan list" },
+  "settings.residual_dir": { zh: "疑似残留", en: "Possible leftover" },
+  "settings.residual_dir_tip": { zh: "只检测到技能或运行残留目录，未检测到工具本体；若仍在使用请手动启用。", en: "Only skill or runtime leftover folders were found. Enable manually if the tool is still in use." },
   "settings.restore_defaults": { zh: "恢复默认", en: "Restore defaults" },
   "settings.restore_presets": { zh: "恢复预置", en: "Restore presets" },
   "settings.save": { zh: "保存", en: "Save" },

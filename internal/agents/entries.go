@@ -10,6 +10,8 @@ type CatalogEntry struct {
 	ProjectDir string
 	// Bins 是判定「已安装」时可用的命令行工具名；留空时只按目录信号判断。
 	Bins []string
+	// BinNot 排除同名但属于其他程序的命令；默认为空。
+	BinNot func(string) bool
 }
 
 // Entries 是 Agent 的单一清单；项目目录未在 projectDirs 中时使用 .<id>。
@@ -103,4 +105,24 @@ var Entries = []CatalogEntry{
 	// %APPDATA%/WriterX Hermes/dsh-home，技能目录在其下 skills/。
 	{ID: "writerx-hermes", Name: "WriterX Hermes", Path: "%APPDATA%/WriterX Hermes/dsh-home/skills", Icon: "📖", Short: "WX"},
 	{ID: "agents", Name: "Universal", Path: "~/.agents/skills", Icon: "🌐", Short: "UN"},
+	// 以下 18 项均使用各自独立的全局技能目录。
+	// 共享 ~/.agents/skills 的别名与仅支持项目目录的工具不重复列入（由 agents 条目覆盖）。
+	{ID: "aider-desk", Name: "AiderDesk", Path: "~/.aider-desk/skills", Icon: "🧑‍💻", Short: "AD"},
+	{ID: "antigravity", Name: "Antigravity", Path: "~/.gemini/config/skills", Icon: "🌌", Short: "AN"},
+	{ID: "astrbot", Name: "AstrBot", Path: "~/.astrbot/data/skills", Icon: "🛸", Short: "AB"},
+	{ID: "bob", Name: "IBM Bob", Path: "~/.bob/skills", Icon: "🤖", Short: "IB"},
+	{ID: "openclaw", Name: "OpenClaw", Path: "~/.openclaw/skills", Icon: "🦞", Short: "OX"},
+	{ID: "codearts-agent", Name: "CodeArts Agent", Path: "~/.codeartsdoer/skills", Icon: "🛠️", Short: "CE"},
+	{ID: "codemaker", Name: "Codemaker", Path: "~/.codemaker/skills", Icon: "🧱", Short: "CK"},
+	{ID: "cortex", Name: "Cortex Code", Path: "~/.snowflake/cortex/skills", Icon: "❄️", Short: "CT"},
+	{ID: "inference-sh", Name: "inference.sh", Path: "~/.inferencesh/skills", Icon: "⚡", Short: "IS"},
+	{ID: "kode", Name: "Kode", Path: "~/.kode/skills", Icon: "🗂️", Short: "KD"},
+	{ID: "moxby", Name: "Moxby", Path: "~/.moxby/skills", Icon: "🦊", Short: "MB"},
+	{ID: "ona", Name: "Ona", Path: "~/.ona/skills", Icon: "🎯", Short: "OA"},
+	{ID: "terramind", Name: "Terramind", Path: "~/.terramind/skills", Icon: "🧠", Short: "TM"},
+	{ID: "tinycloud", Name: "Tinycloud", Path: "~/.tinycloud/skills", Icon: "☁️", Short: "TI"},
+	{ID: "trae-cn", Name: "Trae CN", Path: "~/.trae-cn/skills", Icon: "🇨🇳", Short: "TN"},
+	{ID: "neovate", Name: "Neovate", Path: "~/.neovate/skills", Icon: "✨", Short: "NE"},
+	{ID: "adal", Name: "AdaL", Path: "~/.adal/skills", Icon: "🧮", Short: "AZ"},
+	{ID: "universal", Name: "Universal (config)", Path: "~/.config/agents/skills", Icon: "🌍", Short: "UC"},
 }

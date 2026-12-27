@@ -27,4 +27,14 @@ describe("mergeAgentDirs", () => {
     expect(result.list[0].enabled).toBe(false);
     expect(result.editedIds).toEqual(["test-agent"]);
   });
+
+  it("clears stale detected and residual state when path changes", () => {
+    const withResidual: AgentDir[] = [{ ...catalog[0], detected: false, residual: true }];
+    const result = mergeAgentDirs(withResidual, [], {
+      "test-agent": { path: "~/.moved-agent/skills" },
+    });
+    expect(result.list[0].detected).toBe(false);
+    expect(result.list[0].residual).toBeUndefined();
+    expect(result.list[0].path).toBe("~/.moved-agent/skills");
+  });
 });

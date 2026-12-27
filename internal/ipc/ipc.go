@@ -5,6 +5,8 @@ package ipc
 import (
 	"errors"
 	"fmt"
+
+	"xinskillvault/internal/errmsg"
 )
 
 // 稳定错误码（前端按 code 分支，不解析 message）。
@@ -38,7 +40,7 @@ func (e *AppError) Error() string {
 
 // NewError 构造一个 AppError。
 func NewError(code, message string) *AppError {
-	return &AppError{Code: code, Message: message}
+	return &AppError{Code: code, Message: errmsg.Translate(message)}
 }
 
 // Wrap 把底层错误包成稳定错误码。
@@ -46,7 +48,7 @@ func Wrap(code, message string, err error) *AppError {
 	if err == nil {
 		return NewError(code, message)
 	}
-	return &AppError{Code: code, Message: message, Detail: err.Error()}
+	return &AppError{Code: code, Message: errmsg.Translate(message), Detail: errmsg.Translate(err.Error())}
 }
 
 // AsAppError 尽量从 error 中取出 AppError。
@@ -134,11 +136,13 @@ type ScanResult struct {
 
 // PathStatus 是 Agent 目录探测结果。
 type PathStatus struct {
-	Path     string `json:"path"`
-	Resolved string `json:"resolved"`
-	Exists   bool   `json:"exists"`
-	IsDir    bool   `json:"isDir"`
-	Writable bool   `json:"writable"`
+	Path      string `json:"path"`
+	Resolved  string `json:"resolved"`
+	Exists    bool   `json:"exists"`
+	IsDir     bool   `json:"isDir"`
+	Writable  bool   `json:"writable"`
+	Installed bool   `json:"installed"`
+	Residual  bool   `json:"residual,omitempty"`
 }
 
 // DistributeTarget 是一个分发目标：Agent 的技能目录。

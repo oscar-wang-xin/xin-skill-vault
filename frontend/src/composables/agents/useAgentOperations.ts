@@ -382,51 +382,78 @@ export function useAgentOperations({
     ui.toast(t("agents.rescanned", { agent: current.value.name, path: current.value.path }), "ok");
   };
 
+  const repairBusy = ref(false);
+
   const repairInvalidLinks = async () => {
+    if (repairBusy.value) return;
     const invalid = directoryEntries.value.filter((entry) => entry.status === "invalid");
     if (!invalid.length) {
       ui.toast(t("agents.no_invalid_link_found"), "ok");
       return;
     }
 
+    // 列表可能残留跨 Agent 的条目；同一 Agent 的同一条失效链接只处理一次，
+    // 避免重复修复或同一条删除弹出多次确认。
+    const seen = new Set<string>();
+    const targets = invalid.filter((entry) => {
+      const agent = entryAgent(entry, current.value);
+      const key = `${agent.id}|${agent.path}|${entry.slug}|${entryDisabled(entry) ? "disabled" : "enabled"}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+
+    repairBusy.value = true;
     let repaired = 0;
     let deleted = 0;
     let skipped = 0;
     let failed = 0;
-    for (const entry of invalid) {
-      // 每条失效链接按它自己的 Agent 修复，避免列表跨 Agent 残留时改错目录。
-      const agent = entryAgent(entry, current.value);
-      const same = vault.skills.find((skill) => skill.slug === entry.slug);
-      if (same) {
-        const ok = await vault.repairAgentLink({
+    try {
+      for (const entry of targets) {
+        // 每条失效链接按它自己的 Agent 修复，避免列表跨 Agent 残留时改错目录。
+        const agent = entryAgent(entry, current.value);
+        const same = vault.skills.find((skill) => skill.slug === entry.slug);
+        if (same) {
+          const ok = await vault.repairAgentLink({
+            agentId: agent.id,
+            agentName: agent.name,
+            agentPath: agent.path,
+            slug: entry.slug,
+            disabled: entryDisabled(entry),
+          }, false);
+          if (ok) repaired++;
+          else failed++;
+          continue;
+        }
+
+        const remove = await confirmAction(
+          t("agents.invalid_link_confirm", { name: entry.name }),
+          { title: t("agents.invalid_link"), confirmText: t("agents.delete"), cancelText: t("agents.keep"), tone: "danger" },
+        );
+        if (!remove) {
+          skipped++;
+          continue;
+        }
+        const removedEntry = await vault.deleteAgentSkill({
           agentId: agent.id,
           agentName: agent.name,
           agentPath: agent.path,
           slug: entry.slug,
           disabled: entryDisabled(entry),
-        });
-        if (ok) repaired++;
+        }, false);
+        if (removedEntry) deleted++;
         else failed++;
-        continue;
       }
-
-      const remove = await confirmAction(
-        t("agents.invalid_link_confirm", { name: entry.name }),
-        { title: t("agents.invalid_link"), confirmText: t("agents.delete"), cancelText: t("agents.keep"), tone: "danger" },
-      );
-      if (!remove) {
-        skipped++;
-        continue;
+    } finally {
+      try {
+        // 批量处理完成后统一强制刷新一次，避免逐条刷新让列表反复重绘或复用过期扫描。
+        if (repaired || deleted) {
+          await vault.scanAgentDirs(true);
+        }
+      } finally {
+        // 即便刷新抛错也要解锁，避免按钮永久禁用。
+        repairBusy.value = false;
       }
-      const removedEntry = await vault.deleteAgentSkill({
-        agentId: agent.id,
-        agentName: agent.name,
-        agentPath: agent.path,
-        slug: entry.slug,
-        disabled: entryDisabled(entry),
-      });
-      if (removedEntry) deleted++;
-      else failed++;
     }
 
     const parts: string[] = [];
@@ -459,5 +486,6 @@ export function useAgentOperations({
     importSelectedDirEntries,
     syncAgent,
     repairInvalidLinks,
+    repairBusy,
   };
 }

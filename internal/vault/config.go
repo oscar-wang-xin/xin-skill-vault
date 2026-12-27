@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"xinskillvault/internal/config"
+	"xinskillvault/internal/errmsg"
 	"xinskillvault/internal/ipc"
 	"xinskillvault/internal/logs"
 )
@@ -185,6 +186,7 @@ func (s *Service) SaveConfig(req ipc.AppConfigDTO) (ipc.AppConfigDTO, error) {
 		return ipc.AppConfigDTO{}, ipc.Wrap(ipc.CodeIO, "保存设置失败", err)
 	}
 	s.cfg = cfg
+	errmsg.SetLanguage(cfg.Language) // 语言切换后，后续 Go 错误文案同口径
 	changed := oldMarketAuto != cfg.MarketAutoRefresh || oldMarketMinutes != cfg.MarketRefreshMinutes
 	s.cfgMu.Unlock()
 	locked = false

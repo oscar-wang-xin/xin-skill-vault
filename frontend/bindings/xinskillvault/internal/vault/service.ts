@@ -261,9 +261,8 @@ export function DeleteSkills(req: ipc$0.DeleteSkillsRequest): $CancellablePromis
 /**
  * DetectAgents 只读探测一组 Agent 技能目录，供前端刷新「本机已安装」状态。
  * 
- * 存在性按多信号判定：技能目录本身、Agent 配置根（带 skills 以外的真实内容）、
- * 清单登记的可执行文件，任一成立即算已安装。这与 GetAgentCatalog 的判定一致，
- * 只是入参是用户可编辑的路径列表，所以按路径反查清单里的命中项来取命令名。
+ * Exists/IsDir/Writable 描述技能目录本身；Installed/Residual 与 GetAgentCatalog 共用
+ * agents.Installed / agents.Residual，避免「目录在但工具已删」被误判为已安装。
  */
 export function DetectAgents(paths: string[] | null): $CancellablePromise<ipc$0.PathStatus[] | null> {
     return $Call.ByID(1572082602, paths);
@@ -349,10 +348,11 @@ export function ExportSkills(req: ipc$0.ExportSkillsRequest): $CancellablePromis
 }
 
 /**
- * GetAgentCatalog 返回 Go 侧的 Agent 单一清单，并按本机目录计算 detected。
+ * GetAgentCatalog 返回 Go 侧的 Agent 单一清单，并按本机目录计算 detected / residual。
  * 
- * 判定按多信号进行（见 agents.Installed）：技能目录、Agent 配置根、可执行文件，
- * 任一成立即视为已安装。只认技能目录会把「装了但还没分发过技能」的 Agent 漏掉。
+ * detected 表示 Agent 本体已安装（见 agents.Installed），residual 表示只留下目录痕迹
+ * 而未检测到本体（见 agents.Residual）。enabled 默认与 detected 一致，但尊重用户在
+ * agent_dir_overrides 中保存的启用状态，不因每次扫描而重置用户选择。
  */
 export function GetAgentCatalog(): $CancellablePromise<ipc$0.AgentCatalogDTO[] | null> {
     return $Call.ByID(1018668469);
@@ -1074,8 +1074,9 @@ export function StartHelperOnBoot(): $CancellablePromise<void> {
 /**
  * StartupAction 本次启动带的一次性动作，给前端首屏用。
  * 
- * 目前只有浮窗托盘「配置」拉起主程序时传的 --settings：返回 "settings"，前端首屏看到
- * 就直接进「设置 → 浮动栏」。正常启动返回 ""。
+ * 目前只有浮窗托盘「配置」拉起主程序时传的 --settings：首次返回 "settings"，前端首屏看到
+ * 就直接进「设置 → 浮动栏」；消费后再调用返回 ""（与注释的一次性契约一致）。
+ * 正常启动返回 ""。
  */
 export function StartupAction(): $CancellablePromise<string> {
     return $Call.ByID(4264525286);

@@ -7,6 +7,7 @@
  * 没有 sourceRepo / sourceCommit 的技能（本地导入、手动安装）无从判定，跳过。
  */
 import type { MarketItem, Skill } from "@/lib/types";
+import { t } from "@/i18n";
 import { checkMarketUpdates } from "@/services/vault";
 
 export interface MarketUpdate {
@@ -19,12 +20,12 @@ export interface MarketUpdate {
   url?: string;
 }
 
-/** 上游新提交的短说明：短 SHA · 日期。 */
-export function updateCommitLabel(entry: MarketUpdate): string {
+/** 上游新提交的短说明：短 SHA · 日期；两者都缺时用「有更新」兜底，避免出现空白徽章或空占位。 */
+export function updateCommitLabel(entry: MarketUpdate, fallback: string = t("library.has_update")): string {
   const parts: string[] = [];
   if (entry.commit) parts.push(entry.commit.slice(0, 7));
   if (entry.date) parts.push(entry.date.slice(0, 10));
-  return parts.join(" · ");
+  return parts.length ? parts.join(" · ") : fallback;
 }
 
 /**

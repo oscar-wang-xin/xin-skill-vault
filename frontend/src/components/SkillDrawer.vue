@@ -285,7 +285,8 @@ const checkSkillUpdate = async () => {
       return;
     }
     skillUpdate.value = found;
-    ui.toast(t("drawer.upstream_update_found", { commit: updateCommitLabel(found) }), "info");
+    const commit = updateCommitLabel(found, "");
+    ui.toast(commit ? t("drawer.upstream_update_found", { commit }) : t("library.has_update"), "info");
   } finally {
     checkingSkillUpdate.value = false;
   }

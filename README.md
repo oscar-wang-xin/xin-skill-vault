@@ -74,7 +74,7 @@ Screenshots come from the running desktop app; the data shown is illustrative.
 - Distribute with links or copies. Removing an agent copy never modifies the vault source.
 - Repair invalid links while preserving the actual state of each agent directory.
 
-#### Auto-detected agents (85)
+#### Auto-detected agents (103)
 
 These are the built-in directories checked on first launch and by **Scan this machine**, defined in `internal/agents/entries.go`. On Windows, `~` expands to `%USERPROFILE%`. Two agents resolve their skill directory from their own config; the table lists the fallback:
 
@@ -126,6 +126,8 @@ Enable, disable, or edit a path in **Settings → Agents**, or add a custom agen
 | Refact.ai (`refact`) | `~/.refact/skills` |
 | Codeium (legacy) (`codeium`) | `~/.codeium/skills` |
 | Magpie (`magpie`) | `~/.config/magpie/library` |
+| pi (`pi`) | `~/.pi/agent/skills` |
+| Hermes Agent (`hermes`) | `~/.hermes/skills` |
 | T3 Code (`t3code`) | `~/.t3code/skills` |
 | Orca (`orca`) | `~/.orca/skills` |
 | Lingma (`lingma`) | `~/.lingma/skills` |
@@ -168,6 +170,24 @@ Enable, disable, or edit a path in **Settings → Agents**, or add a custom agen
 | OpenWrite (`openwrite`) | `~/Documents/skills` (resolved from OpenWrite config) |
 | WriterX Hermes (`writerx-hermes`) | `%APPDATA%/WriterX Hermes/dsh-home/skills` |
 | Universal (`agents`) | `~/.agents/skills` |
+| AiderDesk (`aider-desk`) | `~/.aider-desk/skills` |
+| Antigravity (`antigravity`) | `~/.gemini/config/skills` |
+| AstrBot (`astrbot`) | `~/.astrbot/data/skills` |
+| IBM Bob (`bob`) | `~/.bob/skills` |
+| OpenClaw (`openclaw`) | `~/.openclaw/skills` |
+| CodeArts Agent (`codearts-agent`) | `~/.codeartsdoer/skills` |
+| Codemaker (`codemaker`) | `~/.codemaker/skills` |
+| Cortex Code (`cortex`) | `~/.snowflake/cortex/skills` |
+| inference.sh (`inference-sh`) | `~/.inferencesh/skills` |
+| Kode (`kode`) | `~/.kode/skills` |
+| Moxby (`moxby`) | `~/.moxby/skills` |
+| Ona (`ona`) | `~/.ona/skills` |
+| Terramind (`terramind`) | `~/.terramind/skills` |
+| Tinycloud (`tinycloud`) | `~/.tinycloud/skills` |
+| Trae CN (`trae-cn`) | `~/.trae-cn/skills` |
+| Neovate (`neovate`) | `~/.neovate/skills` |
+| AdaL (`adal`) | `~/.adal/skills` |
+| Universal (config) (`universal`) | `~/.config/agents/skills` |
 
 
 ### Resources: market and recommendations

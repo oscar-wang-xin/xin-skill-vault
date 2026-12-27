@@ -22,7 +22,7 @@ const vault = useVault();
 
 const rows = computed(() => vault.agentDirs);
 const enabledCount = computed(() => rows.value.filter((d) => d.enabled).length);
-const undetectedCount = computed(() => rows.value.filter((d) => d.detected === false).length);
+const undetectedCount = computed(() => rows.value.filter((d) => d.detected === false && !d.residual).length);
 
 const q = ref("");
 const status = ref<AgentStatusFilter>("all");
@@ -144,10 +144,11 @@ const save = () => {
     });
     ui.toast(t("settings.agent_dirs.added", { name }), "ok");
   } else if (target.value) {
-    // 不带 detected：改过路径后旧的探测结果不再成立，
-    // 让下一次扫描重新判断，否则新路径永远显示「未检测到」。
-    const { detected: _detected, ...rest } = target.value;
+    // 不带 detected / residual：改过路径后旧的探测结果不再成立，
+    // 让下一次扫描重新判断，否则新路径永远显示旧状态。
+    const { detected: _detected, residual: _residual, ...rest } = target.value;
     void _detected;
+    void _residual;
     vault.upsertAgentDir({
       ...rest,
       name,
@@ -304,7 +305,14 @@ const restorePresets = () => {
         </div>
         <div class="sr-ctl">
           <span
-            v-if="dir.detected === false"
+            v-if="dir.residual"
+            class="tag dir-tag-off"
+            tabindex="0"
+            :aria-label="$t('settings.residual_dir_tip')"
+            :data-tip="$t('settings.residual_dir_tip')"
+          >{{ $t("settings.residual_dir") }}</span>
+          <span
+            v-else-if="dir.detected === false"
             class="tag dir-tag-off"
             :data-tip="$t('settings.this_directory_is_not_found_on_this_machine_and_is_not_enabled_b')"
           >{{ $t("settings.not_detected") }}</span>
@@ -315,7 +323,7 @@ const restorePresets = () => {
             role="switch"
             :aria-checked="dir.enabled"
             :aria-label="$t('settings.agent_dirs.toggle_aria', { action: dir.enabled ? $t('settings.disable') : $t('settings.enable'), name: dir.name })"
-            :data-tip="$t(dir.enabled ? 'settings.agent_dirs.scan_check' : 'settings.agent_dirs.scan_skip')"
+            :data-tip="dir.residual && dir.enabled ? $t('settings.residual_dir_tip') : $t(dir.enabled ? 'settings.agent_dirs.scan_check' : 'settings.agent_dirs.scan_skip')"
             @click="vault.toggleAgentDir(dir.id)"
           ></button>
           <button class="icon-btn sm" type="button" :aria-label="$t('settings.edit')" :data-tip="$t('settings.modify_name_or_directory')" @click="openEdit(dir)">

@@ -4,7 +4,9 @@ package main
 
 import (
 	"fmt"
+	"time"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/desktop"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -188,24 +190,80 @@ func PanelView(cx *core.Scope) core.Node {
 					}
 				},
 				Children: []core.Node{
-					// 整个窗口内容留 5px 内边距：列表选中/hover 的底色、页脚文字都不贴卡片边缘
 					core.View{
-						Style: core.Style{FlexGrow: 1, Padding: core.All(5)},
+						Style: core.Style{FlexGrow: 1, Direction: core.Row},
 						Children: []core.Node{
-							// 只在「收集卡 ↔ 主面板」和「主题切换」时重建。
-							// 不能读 h.rev：core.Dynamic 重跑会 clear 整个 region 重新挂载，
-							// 那样每敲一个字搜索框都要重建一次、焦点直接丢。
-							core.Dynamic(func(cx *core.Scope) core.Node {
-								h.themeSig.Get()
-								if h.collectingSig.Get() {
-									return collectContent(cx)
-								}
-								return panelContent(cx)
-							}),
+							// 整个窗口内容留 5px 内边距：列表选中/hover 的底色、页脚文字都不贴卡片边缘
+							core.View{
+								Style: core.Style{FlexGrow: 1, Padding: core.All(5)},
+								Children: []core.Node{
+									// 只在「收集卡 ↔ 主面板」和「主题切换」时重建。
+									// 不能读 h.rev：core.Dynamic 重跑会 clear 整个 region 重新挂载，
+									// 那样每敲一个字搜索框都要重建一次、焦点直接丢。
+									core.Dynamic(func(cx *core.Scope) core.Node {
+										h.themeSig.Get()
+										if h.collectingSig.Get() {
+											return collectContent(cx)
+										}
+										return panelContent(cx)
+									}),
+								},
+							},
+							panelRightHandle(cx),
 						},
 					},
+					panelBottomHandle(cx),
 				},
 			},
+		},
+	}
+}
+
+// panelRightHandle / panelBottomHandle：透明 panel 没有系统边框，
+// 这两个极细命中带提供可预期的拖边缩放，拖动中即时改变窗口尺寸，
+// 松手后把 userW/userH 去抖写回 hud.json，下次展开沿用用户尺寸。
+func panelRightHandle(cx *core.Scope) core.Node {
+	startW, startH := 0, 0
+	return ui.ResizeHandle{
+		Axis:           base.Horizontal,
+		Edge:           base.HandleTrailing,
+		Thickness:      core.Points(6),
+		ThumbStyle:     ui.HandleThumb(cx),
+		ThumbStyleFunc: ui.HandleThumbColor(cx),
+		OnDragStart: func() {
+			if h.panelWin == nil {
+				return
+			}
+			fr := h.panelWin.Frame()
+			startW, startH = int(fr.Width), int(fr.Height)
+		},
+		OnDragMove: func(d core.Points) { h.resizePanel(startW+int(d), startH) },
+		OnDragEnd: func(d core.Points) {
+			h.resizePanel(startW+int(d), startH)
+			h.scheduleLayoutSave(300 * time.Millisecond)
+		},
+	}
+}
+
+func panelBottomHandle(cx *core.Scope) core.Node {
+	startW, startH := 0, 0
+	return ui.ResizeHandle{
+		Axis:           base.Vertical,
+		Edge:           base.HandleTrailing,
+		Thickness:      core.Points(6),
+		ThumbStyle:     ui.HandleThumb(cx),
+		ThumbStyleFunc: ui.HandleThumbColor(cx),
+		OnDragStart: func() {
+			if h.panelWin == nil {
+				return
+			}
+			fr := h.panelWin.Frame()
+			startW, startH = int(fr.Width), int(fr.Height)
+		},
+		OnDragMove: func(d core.Points) { h.resizePanel(startW, startH+int(d)) },
+		OnDragEnd: func(d core.Points) {
+			h.resizePanel(startW, startH+int(d))
+			h.scheduleLayoutSave(300 * time.Millisecond)
 		},
 	}
 }
@@ -756,7 +814,7 @@ func barView() core.Node {
 
 // promptCountText 页脚条数：英文分单复数，中文不分。
 func promptCountText(n int) string {
-	if helperEnglish {
+	if helperEnglish.Load() {
 		if n == 1 {
 			return "1 prompt"
 		}

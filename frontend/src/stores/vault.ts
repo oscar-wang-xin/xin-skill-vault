@@ -525,6 +525,7 @@ export const useVault = defineStore("vault", {
         preset: true,
         kind: "system",
         detected: d.detected,
+        residual: d.residual,
       }));
       this.agentDirsBackendLoaded = true;
       this.rebuildAgentDirs(false);

@@ -14,6 +14,7 @@ import (
 
 	"xinskillvault/internal/appdir"
 	"xinskillvault/internal/config"
+	"xinskillvault/internal/errmsg"
 	"xinskillvault/internal/logs"
 	"xinskillvault/internal/vault"
 	"xinskillvault/internal/version"
@@ -146,6 +147,7 @@ func main() {
 	tray.SetTooltip(version.AppName)
 	menu := app.NewMenu()
 	texts := nativeTextsFor(cfg.Language) // 托盘文案跟 config.json 的 language 走（见 i18n.go）
+	errmsg.SetLanguage(cfg.Language)      // 后端错误文案同口径，精确 "en" 才算英文
 	var items trayItems
 	if runtime.GOOS == "windows" {
 		// 提示词浮窗 / 划词助手只在 Windows 可用（xin-helper 只做 Windows）：

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Xin Skill Vault 使用帮助 · v0.6.6</title>
+<title>Xin Skill Vault 使用帮助 · v0.6.7</title>
 <meta name="description" content="Xin Skill Vault 的完整使用说明：安装、技能库、市场、分发、提示词、设置与备份。">
 <style>
   :root {
@@ -230,7 +230,7 @@
       <path d="M5 3h9l5 5v13H5Z"/><path d="M14 3v5h5"/>
     </svg>
     <b>Xin Skill Vault 使用帮助</b>
-    <span class="ver">v0.6.6</span>
+    <span class="ver">v0.6.7</span>
   </div>
   <span class="spacer"></span>
   <label class="search">
@@ -262,7 +262,7 @@
   <main id="doc">
 <h1>Xin Skill Vault 使用帮助</h1>
 <blockquote>
-<p>适用版本 <strong>0.6.6</strong> ｜ 更新于 2026-12-26</p>
+<p>适用版本 <strong>0.6.7</strong> ｜ 更新于 2026-12-27</p>
 <p>这份文档随每个版本更新。软件内点击右上角的 ? 图标（或「设置 → 关于 → 使用帮助」）打开的是同一份内容；
 HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.html</code>），在线版见 <a href="https://app.zhi-wo.com/app/xin-skill-vault-new/help.html">https://app.zhi-wo.com/app/xin-skill-vault-new/help.html</a>。</p>
 </blockquote>
@@ -840,6 +840,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <h3>11.4 Agent</h3>
 <p>Agent 目录清单，可增删改、设默认。系统预置的 Agent 不能删除，只能停用。</p>
 <p>这里有「扫描到的技能目录」探测结果，可以把没识别出来的目录手动加进来。</p>
+<p>工具是否「已安装」按命令行程序与配置根判断，不只看技能目录。只留下技能目录或运行日志等残留时，行尾显示「疑似残留」且不自动启用；若工具仍在使用，可手动打开开关。</p>
 <h3>11.5 浮动栏</h3>
 <p>「提示词浮窗」（xin-helper）的开关与参数（仅 Windows 提供；其它平台不显示本分区）：</p>
 <table>
@@ -946,6 +947,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <li>在「设置 → 通用 → MCP server」点「复制客户端配置」，把内容粘进客户端的 <code>mcpServers</code> 配置（Claude Code 可用 <code>claude mcp add</code> 或 <code>~/.claude.json</code>；Cursor 在 <code>.cursor/mcp.json</code>）。</li>
 <li>点「重新检测」可现场握手测试：会显示工具数、技能数、提示词数。这一步特意在主程序开着时跑，证明两者不冲突。</li>
 </ol>
+<p>MCP 进程在启动时读取界面语言；切换中英文后需重新检测或重启主程序，错误提示才会按新语言返回。</p>
 <p><strong>写工具（默认关闭）</strong>：在「设置 → 通用 → MCP server」打开「允许 MCP 修改提示词库」后，才会向客户端额外暴露 <code>save_prompt</code> 与 <code>update_prompt_meta</code>。只写提示词、不允许删除：</p>
 <ul>
 <li><code>save_prompt</code>：同标题同分类同内容视为幂等，返回已有 ID；同标题不同内容默认拒绝，<code>force=true</code> 才另建一条。</li>
@@ -1032,7 +1034,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 </div>
 
 <footer class="page-foot">
-  <span>与仓库里的 <code>docs/help.md</code> 是同一份内容，更新于 2026-12-26。</span>
+  <span>与仓库里的 <code>docs/help.md</code> 是同一份内容，更新于 2026-12-27。</span>
   <span class="spacer"></span>
   <a href="https://github.com/oscar-wang-xin/xin-skill-vault">GitHub 仓库</a>
   <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases">下载最新版本</a>
