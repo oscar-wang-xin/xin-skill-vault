@@ -221,16 +221,16 @@
 
 ### 提示词浮窗（xin-helper）
 
-- **xin-helper** 是随 Windows 安装包 / 便携包分发的独立小程序：把浮标图标贴在屏幕右边缘，`Ctrl+Alt+P`（可改）展开提示词面板，点一条就通过「剪贴板 + Ctrl+V」插到刚才那个窗口的光标处，插完恢复剪贴板。
+- **xin-helper** 是随 Windows 安装包分发的独立小程序：把浮标图标贴在屏幕右边缘，`Ctrl+Alt+P`（可改）展开提示词面板，点一条就直接通过 Unicode 键盘输入送到刚才那个窗口的光标处，不经过剪贴板。
 - 在任意应用选中文字后按 `Ctrl+Alt+S`，或点选区旁的划词工具条，弹出收纳卡，存成一条新提示词；分类默认用上次使用过的。
 - 关闭主程序不会关闭浮窗。浮窗没有独立托盘图标，统一从主程序托盘图标（任务栏右下角）控制：提示词浮窗（勾选=显示中）/ 划词助手（勾选=开）/ 打开主窗口 / 配置 / 退出；面板底部也有「退出」按钮（主程序托盘菜单的「退出」会一起退出）。在 **设置 → 浮动栏** 里调整（仅 Windows 显示本分区）。
 - 命令行：`xin-helper.exe --force` 即使 `hud.json` 里 `enabled: false`（或文件还没生成）也照样把浮窗起起来，手工调试时用；`--quit` 让正在跑的浮窗退出，`--version` 打印版本号。`hud.json` 解析不了时按「启用」继续跑（并记进 `XINHELPER_LOG`），不会静默退出。
 
 ### 本地 MCP server（可选，只读）
 
-Windows 安装包与便携包随附 `xinskillvault-mcp.exe`，可供 Claude Code、Cursor 等 MCP 客户端直接读取技能库与提示词库。它以 stdio 子进程方式运行，不申请端口、不联网、不需要 token 或云账号，只提供 7 个只读工具（`list_skills`、`search_skills`、`get_skill`、`list_prompts`、`search_prompts`、`get_prompt`、`list_agents`）。
+Windows 安装包随附 `xinskillvault-mcp.exe`，可供 Claude Code、Cursor 等 MCP 客户端直接读取技能库与提示词库。它以 stdio 子进程方式运行，不申请端口、不联网、不需要 token 或云账号，只提供 7 个只读工具（`list_skills`、`search_skills`、`get_skill`、`list_prompts`、`search_prompts`、`get_prompt`、`list_agents`）。
 
-在 **设置 → 通用 → MCP server** 可复制客户端配置并现场握手检测；主程序开着时也能正常运行，不抢锁。会话记录、回收站、备份、日志和配置里的路径一律不对外提供。不配置也不影响主程序任何功能。
+在 **设置 → MCP** 可复制客户端配置并现场握手检测；主程序开着时也能正常运行，不抢锁。会话记录、回收站、备份、日志和配置里的路径一律不对外提供。不配置也不影响主程序任何功能。
 
 在同一设置区打开「允许 MCP 修改提示词库」后，才会额外暴露 `save_prompt`、`update_prompt_meta` 两个可选写工具（默认关闭，只写提示词、不删文件）。提示词页也支持多选批量修改分类与标签。
 
@@ -249,7 +249,6 @@ Windows 安装包与便携包随附 `xinskillvault-mcp.exe`，可供 Claude Code
 | 平台 | 安装包 | 说明 |
 |:---|:---|:---|
 | Windows x64 | `xinskillvault-x.x.x-setup.exe` | 当前用户安装，无需管理员权限，可自选目录 |
-| Windows x64 | `xinskillvault-x.x.x-windows-amd64-portable.zip` | 免安装，解压即用 |
 | macOS arm64 | `xinskillvault-x.x.x-macos-arm64.zip` | 未签名，首次启动可能需要 `xattr -dr com.apple.quarantine` |
 | macOS x64 | `xinskillvault-x.x.x-macos-amd64.zip` | 未签名 |
 | Linux x64 | `xinskillvault-x.x.x-linux-amd64.deb` / `.tar.gz` | 需要 GTK4 与 WebKitGTK 6.0 |
@@ -258,7 +257,7 @@ Windows 安装包与便携包随附 `xinskillvault-mcp.exe`，可供 Claude Code
 
 ### 便携模式
 
-Release 里直接提供了 `xinskillvault-<版本>-windows-amd64-portable.zip`：解压到任意可写目录，双击即用，不用安装。也可以自己给已有安装目录加标记文件，方式如下。
+不单独提供便携压缩包。需要便携模式时，给程序所在目录加一个标记文件即可。
 
 在程序所在目录放一个空文件 `portable.txt`，启动后所有数据都写到同目录的 `data/` 下，不再写家目录：
 
@@ -392,6 +391,7 @@ docs/                    架构、开发与发布文档
 - [技巧清单格式](docs/prompt-tips.md)
 - [更新源格式](docs/update-sources.md)
 - [变更记录](CHANGELOG.md)
+- [v0.6.10 发布说明](docs/releases/v0.6.10.md)
 - [v0.6.9 发布说明](docs/releases/v0.6.9.md)
 - [v0.6.8 发布说明](docs/releases/v0.6.8.md)
 - [v0.6.7 发布说明](docs/releases/v0.6.7.md)

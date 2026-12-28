@@ -3,6 +3,7 @@ module xinskillvault
 go 1.27.5
 
 require (
+	github.com/go-ole/go-ole v1.3.0
 	github.com/klauspost/compress v1.20.5
 	github.com/nsgo-dev/nsgo v0.7.0
 	github.com/wailsapp/wails/v3 v3.1.0
@@ -19,7 +20,6 @@ require (
 	github.com/ebitengine/purego v0.11.3 // indirect
 	github.com/gdamore/encoding v1.0.1 // indirect
 	github.com/gdamore/tcell/v3 v3.6.0 // indirect
-	github.com/go-ole/go-ole v1.3.0 // indirect
 	github.com/godbus/dbus/v5 v5.2.2 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/lucasb-eyer/go-colorful v1.4.1 // indirect

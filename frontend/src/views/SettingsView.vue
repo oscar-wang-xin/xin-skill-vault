@@ -17,6 +17,7 @@ import SettingsAgents from "@/components/settings/SettingsAgents.vue";
 import SettingsData from "@/components/settings/SettingsData.vue";
 import SettingsAbout from "@/components/settings/SettingsAbout.vue";
 import SettingsGeneral from "@/components/settings/SettingsGeneral.vue";
+import SettingsMcp from "@/components/settings/SettingsMcp.vue";
 import SettingsHelper from "@/components/settings/SettingsHelper.vue";
 import ViewHead from "@/components/ViewHead.vue";
 import TrashManager from "@/components/TrashManager.vue";
@@ -33,7 +34,7 @@ const ui = useUiStore();
 const vault = useVault();
 const features = useFeatureStore();
 
-type SectionId = "general" | "appearance" | "distribute" | "agents" | "helper" | "data" | "about";
+type SectionId = "general" | "appearance" | "distribute" | "agents" | "mcp" | "helper" | "data" | "about";
 
 /** 设置分区与顺序 */
 const allSections: { id: SectionId; key: MessageKey; icon: string }[] = [
@@ -41,6 +42,7 @@ const allSections: { id: SectionId; key: MessageKey; icon: string }[] = [
   { id: "appearance", key: "settings.appearance", icon: "palette" },
   { id: "distribute", key: "settings.distribution_strategy", icon: "distribute" },
   { id: "agents", key: "settings.agent", icon: "plug" },
+  { id: "mcp", key: "settings.mcp", icon: "terminal" },
   { id: "helper", key: "settings.helper", icon: "helper" },
   { id: "data", key: "settings.data_and_backup", icon: "database" },
   { id: "about", key: "settings.about", icon: "info" },
@@ -555,6 +557,8 @@ provide("settingsCtx", {
         <SettingsDistribute v-else-if="active === 'distribute'" />
 
         <SettingsAgents v-else-if="active === 'agents'" />
+
+        <SettingsMcp v-else-if="active === 'mcp'" />
 
         <SettingsHelper v-else-if="active === 'helper'" />
 

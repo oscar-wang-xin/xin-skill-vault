@@ -221,16 +221,16 @@ Enable, disable, or edit a path in **Settings → Agents**, or add a custom agen
 
 ### Prompt floating window (xin-helper)
 
-- **xin-helper** is a standalone Windows app shipped with the Windows installer and portable zip. It docks a floating icon to the screen edge; `Ctrl+Alt+P` (configurable) toggles the prompt panel, and clicking a prompt inserts it at the cursor of the previously active window via clipboard + Ctrl+V, restoring the clipboard afterwards.
+- **xin-helper** is a standalone Windows app shipped with the Windows installer. It docks a floating icon to the screen edge; `Ctrl+Alt+P` (configurable) toggles the prompt panel, and clicking a prompt types it directly at the cursor of the previously active window using Unicode keyboard input, without touching the clipboard.
 - Select text in any app and press `Ctrl+Alt+S`, or click the selection toolbar that appears beside the selection, to open the collect card and save it as a new prompt. The category defaults to the last used one.
 - Closing the main app does not close the floating window. The floating window has no tray icon of its own: everything is controlled from the main app's tray icon in the notification area, whose right-click menu has Prompt window (checked while shown), Selection helper (checked while on), Open main window, Settings and Quit. The **Quit** button at the bottom of the panel works too. Tune it in **Settings → Floating window** (Windows only).
 - Command line: `xin-helper.exe --force` starts the floating window even when `hud.json` says `enabled: false` (or the file does not exist yet) — for running the helper by hand while debugging. `--quit` tells a running instance to exit, `--version` prints its version. A `hud.json` that cannot be parsed is treated as enabled (the helper keeps running and logs it to `XINHELPER_LOG`) rather than silently exiting.
 
 ### Local MCP server (optional, read-only)
 
-`xinskillvault-mcp.exe` (bundled with the Windows installer and portable zip) is a local, read-only MCP server for Claude Code, Cursor and other MCP clients. It runs as a stdio subprocess — no port, no network, no token, no cloud account — and exposes 7 read-only tools to browse and search your skill and prompt libraries (`list_skills`, `search_skills`, `get_skill`, `list_prompts`, `search_prompts`, `get_prompt`, `list_agents`).
+`xinskillvault-mcp.exe` (bundled with the Windows installer) is a local, read-only MCP server for Claude Code, Cursor and other MCP clients. It runs as a stdio subprocess — no port, no network, no token, no cloud account — and exposes 7 read-only tools to browse and search your skill and prompt libraries (`list_skills`, `search_skills`, `get_skill`, `list_prompts`, `search_prompts`, `get_prompt`, `list_agents`).
 
-Open **Settings → General → MCP server** to copy the client configuration and run a live handshake check. It works alongside the running main app without lock conflicts. Sessions, trash, backups, logs and configuration paths are never exposed. No configuration is required: the app works identically without it.
+Open **Settings → MCP** to copy the client configuration and run a live handshake check. It works alongside the running main app without lock conflicts. Sessions, trash, backups, logs and configuration paths are never exposed. No configuration is required: the app works identically without it.
 
 Two optional write tools (`save_prompt`, `update_prompt_meta`) are available only after enabling **Allow MCP to modify prompts** in the same settings section (off by default, prompts only, never deletions). The prompt page also supports multi-select for batch category and tag updates.
 
@@ -251,7 +251,6 @@ Download the installer from [Releases](https://github.com/oscar-wang-xin/xin-ski
 | Platform | Package | Notes |
 |:---|:---|:---|
 | Windows x64 | `xinskillvault-x.x.x-setup.exe` | Per-user installation; no administrator rights, choose your own folder |
-| Windows x64 | `xinskillvault-x.x.x-windows-amd64-portable.zip` | No installation; unzip and run |
 | macOS arm64 | `xinskillvault-x.x.x-macos-arm64.zip` | Unsigned; first launch may need `xattr -dr com.apple.quarantine` |
 | macOS x64 | `xinskillvault-x.x.x-macos-amd64.zip` | Unsigned |
 | Linux x64 | `xinskillvault-x.x.x-linux-amd64.deb` / `.tar.gz` | Requires GTK4 and WebKitGTK 6.0 |
@@ -260,9 +259,7 @@ Requirements: Windows 10/11 x64; macOS 12+; Linux with GTK4 and WebKitGTK 6.0. O
 
 ### Portable mode
 
-Each release ships `xinskillvault-<version>-windows-amd64-portable.zip`: unzip it into any writable folder and run the executable — no installation. To convert an existing install instead, add the marker file:
-
-Drop an empty `portable.txt` next to the executable. On launch everything is written to a `data/` folder beside it instead of your home directory:
+No separate portable archive is shipped. To convert an existing install into portable mode, drop an empty `portable.txt` next to the executable. On launch everything is written to a `data/` folder beside it instead of your home directory:
 
 ```text
 XinSkillVault/
@@ -396,6 +393,7 @@ Most project documentation is currently written in Simplified Chinese.
 - [Prompt tips feed format](docs/prompt-tips.md)
 - [Update source format](docs/update-sources.md)
 - [Changelog](CHANGELOG.md)
+- [v0.6.10 release notes](docs/releases/v0.6.10.md)
 - [v0.6.9 release notes](docs/releases/v0.6.9.md)
 - [v0.6.8 release notes](docs/releases/v0.6.8.md)
 - [v0.6.7 release notes](docs/releases/v0.6.7.md)

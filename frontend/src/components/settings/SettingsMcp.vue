@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /**
- * 设置 → 通用末尾的「MCP server」引导区块。
+ * 设置 → MCP 独立分区（与「通用」同级）。
  *
- * 不放一级导航：不用 MCP 的人不该被它打扰。
  * 只做三件事：探测 exe、复制配置片段、打开客户端配置目录。
  * 配置片段直接来自后端 McpDoctorDTO.ConfigSnippet（便携版含 env.XIN_HOME），
  * 前端不再自行拼 command 或路径。
@@ -90,63 +89,63 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="set-group">
-    <h3>{{ $t("settings.mcp_title") }}</h3>
+          <h2>{{ $t("settings.mcp_title") }}</h2>
+          <p>{{ $t("settings.mcp_desc") }}</p>
 
-    <div class="mcp-status">
-      <AppIcon name="plug" :size="14" />
-      <span v-if="checking" class="muted">{{ $t("settings.mcp_checking") }}</span>
-      <span v-else-if="info?.ok" class="mcp-ok">
-        {{ $t("settings.mcp_ready", { tools: info.toolCount, skills: info.skillCount, prompts: info.promptCount }) }}
-      </span>
-      <span v-else-if="info && !info.exists" class="mcp-warn">{{ $t("settings.mcp_missing") }}</span>
-      <span v-else-if="info?.error" class="mcp-warn" :data-tip="info.error">{{ info.error }}</span>
-      <span v-else class="muted">{{ $t("settings.mcp_unknown") }}</span>
+          <div class="set-group">
+            <div class="mcp-status">
+              <AppIcon name="plug" :size="14" />
+              <span v-if="checking" class="muted">{{ $t("settings.mcp_checking") }}</span>
+              <span v-else-if="info?.ok" class="mcp-ok">
+                {{ $t("settings.mcp_ready", { tools: info.toolCount, skills: info.skillCount, prompts: info.promptCount }) }}
+              </span>
+              <span v-else-if="info && !info.exists" class="mcp-warn">{{ $t("settings.mcp_missing") }}</span>
+              <span v-else-if="info?.error" class="mcp-warn" :data-tip="info.error">{{ info.error }}</span>
+              <span v-else class="muted">{{ $t("settings.mcp_unknown") }}</span>
 
-      <button class="btn sm" type="button" :disabled="checking" @click="check">
-        {{ $t("settings.mcp_recheck") }}
-      </button>
-    </div>
+              <button class="btn sm" type="button" :disabled="checking" @click="check">
+                {{ $t("settings.mcp_recheck") }}
+              </button>
+            </div>
 
-    <div class="mcp-write">
-      <div class="sr-text">
-        <b>{{ $t("settings.mcp_allow_write") }}</b>
-        <span>{{ $t("settings.mcp_allow_write_desc") }}</span>
-      </div>
-      <button
-        class="switch"
-        :class="{ on: settings.mcpAllowWrite }"
-        type="button"
-        role="switch"
-        :aria-checked="settings.mcpAllowWrite"
-        :aria-label="$t('settings.mcp_allow_write')"
-        @click="toggleWrite"
-      ></button>
-    </div>
+            <div class="mcp-write">
+              <div class="sr-text">
+                <b>{{ $t("settings.mcp_allow_write") }}</b>
+                <span>{{ $t("settings.mcp_allow_write_desc") }}</span>
+              </div>
+              <button
+                class="switch"
+                :class="{ on: settings.mcpAllowWrite }"
+                type="button"
+                role="switch"
+                :aria-checked="settings.mcpAllowWrite"
+                :aria-label="$t('settings.mcp_allow_write')"
+                @click="toggleWrite"
+              ></button>
+            </div>
 
-    <p class="mcp-desc">{{ $t("settings.mcp_desc") }}</p>
-    <p v-if="info?.exePath" class="mcp-path" :data-tip="info.exePath">
-      {{ $t("settings.mcp_exe") }} <code>{{ maskPath(info.exePath) }}</code>
-    </p>
+            <p v-if="info?.exePath" class="mcp-path" :data-tip="info.exePath">
+              {{ $t("settings.mcp_exe") }} <code>{{ maskPath(info.exePath) }}</code>
+            </p>
 
-    <div class="mcp-actions">
-      <button class="btn primary sm" type="button" :disabled="!info?.exists || !snippet()" @click="copyConfig">
-        {{ copied ? $t("settings.mcp_copied_btn") : $t("settings.mcp_copy_config") }}
-      </button>
-      <button class="btn sm" type="button" :disabled="!info?.exists || !snippet()" @click="showSnippet = !showSnippet">
-        {{ showSnippet ? $t("settings.mcp_hide_config") : $t("settings.mcp_view_config") }}
-      </button>
-      <button class="btn sm" type="button" @click="openConfigDir">
-        {{ $t("settings.mcp_open_data_dir") }}
-      </button>
-    </div>
+            <div class="mcp-actions">
+              <button class="btn primary sm" type="button" :disabled="!info?.exists || !snippet()" @click="copyConfig">
+                {{ copied ? $t("settings.mcp_copied_btn") : $t("settings.mcp_copy_config") }}
+              </button>
+              <button class="btn sm" type="button" :disabled="!info?.exists || !snippet()" @click="showSnippet = !showSnippet">
+                {{ showSnippet ? $t("settings.mcp_hide_config") : $t("settings.mcp_view_config") }}
+              </button>
+              <button class="btn sm" type="button" @click="openConfigDir">
+                {{ $t("settings.mcp_open_data_dir") }}
+              </button>
+            </div>
 
-    <p v-if="isPortable" class="mcp-portable">
-      <b>{{ $t("settings.portable_mode") }}</b> {{ $t("settings.portable_mode_hint") }}
-    </p>
+            <p v-if="isPortable" class="mcp-portable">
+              <b>{{ $t("settings.portable_mode") }}</b> {{ $t("settings.portable_mode_hint") }}
+            </p>
 
-    <pre v-if="showSnippet" class="mcp-snippet">{{ snippet() }}</pre>
-  </div>
+            <pre v-if="showSnippet" class="mcp-snippet">{{ snippet() }}</pre>
+          </div>
 </template>
 
 <style scoped>
@@ -202,13 +201,6 @@ onBeforeUnmount(() => {
 
 .mcp-write .switch {
   flex: none;
-}
-
-.mcp-desc {
-  font-size: 10.5px;
-  line-height: 1.6;
-  color: var(--text-3);
-  margin: 4px 0 0;
 }
 
 .mcp-path {

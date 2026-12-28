@@ -40,8 +40,8 @@ type Config struct {
 	// Hidden 浮标被藏起来了（主程序托盘「提示词浮窗」切换的结果）。存盘 → 下次启动
 	// 还按这个状态显示 / 隐藏，而不是回到默认的「显示」。
 	Hidden bool `json:"hidden,omitempty"`
-	// RestoreClipboard 控制「插入提示词」后是否还原剪贴板；
-	// 划词与收集始终在完整备份后还原，绝不会无备份覆盖系统剪贴板。
+	// RestoreClipboard 为历史兼容保留：插入提示词已改为 Unicode 键盘输入，
+	// 划词与收集只读选区或只读剪贴板文本，全程不修改系统剪贴板。
 	RestoreClipboard    bool   `json:"restoreClipboard"`
 	AutoStart           bool   `json:"autoStart"`
 	LastCollectCategory string `json:"lastCollectCategory,omitempty"`
@@ -64,7 +64,7 @@ func ConfigPath(appDir string) string { return filepath.Join(appDir, FileName) }
 // DefaultConfig 返回设计稿（2026-12-20）里定下的默认值。
 //
 // 默认：右边缘、收起成图标、悬停展开、Ctrl+Alt+P / Ctrl+Alt+S、
-// 收集分类用「上次使用过的」、划词助手开、插入后恢复剪贴板。
+// 收集分类用「上次使用过的」、划词助手开。
 func DefaultConfig() Config {
 	return Config{
 		Enabled:             false,

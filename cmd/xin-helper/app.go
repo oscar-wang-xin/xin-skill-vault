@@ -180,15 +180,10 @@ type hud struct {
 	pinSeq     map[string]uint64
 	pinAcked   map[string]uint64
 
-	// 划词工具条
+	// 划词工具条（文本来自 UI Automation 只读选区，不碰剪贴板）
 	barText string
-	barHwnd uintptr // 触发划词时的前台窗口；点击工具条时先切回它再读选区
+	barHwnd uintptr
 	barSeq  int64
-
-	// 全局指针拖选检测（WatchPointer 回调）
-	barDownX, barDownY core.Points
-	barArmed           bool
-	barDragging        bool
 
 	// 最近一次读到的光标（points）
 	lastCursorX, lastCursorY int
@@ -294,12 +289,9 @@ func App(app *core.Scope) {
 	h.installHotkeys()
 	writeHelperStatus() // 让主程序托盘知道浮窗现在显示着（Hidden=false）
 
-	// 全局指针：拖选文字（划词工具条）
-	desktop.WatchPointer(app, h.onGlobalPointer)
-
-	// 每 ~120ms 的 tick：悬停展开 / 离开收起 / 拖拽落位
+	// 每 ~250ms 的 tick：悬停展开 / 离开收起 / 拖拽落位（不装全局鼠标钩子）
 	go func() {
-		t := time.NewTicker(120 * time.Millisecond)
+		t := time.NewTicker(250 * time.Millisecond)
 		defer t.Stop()
 		for range t.C {
 			app.Post(h.tick)
@@ -307,6 +299,7 @@ func App(app *core.Scope) {
 	}()
 
 	go pinWorker()
+	go watchSelection()
 	go trackForeground()
 	go watchConfig()
 
@@ -794,46 +787,38 @@ func (a *hud) iconPan(ev core.PanEvent) {
 	}
 }
 
-// ---------- 全局指针（WatchPointer）：拖选 → 划词工具条 ----------
+// ---------- 非侵入式划词检测（零系统钩子、零剪贴板写入） ----------
 
-func (a *hud) onGlobalPointer(ev desktop.PointerEvent) {
-	switch ev.Kind {
-	case core.PointerDown:
-		if ev.Button == core.MouseButtonLeft {
-			// 在别处按一下 = 原来的选区没了 → 划词工具条立刻收起（不等 5 秒自动隐藏）。
-			// 点工具条自己不会进到这里（WatchPointer 按 WindowFromPoint 的 PID 过滤掉本进程窗口）；
-			// 这里再按工具条矩形兜一道，万一窗口刚 Show 还没成为命中目标也不会把自己点没了。
-			if a.barWin != nil && a.barWin.Visible() && !inRect(a.barWin.Frame(), ev.Point) {
-				a.barClose()
-			}
-			a.barDownX, a.barDownY = ev.Point.X, ev.Point.Y
-			a.barDragging, a.barArmed = false, true
+// watchSelection 低频检测左键「按下 → 松开」并用 UI Automation 只读选区。
+// 只用用户态 GetAsyncKeyState，不安装 WH_MOUSE_LL 之类的全局系统钩子，
+// 不会拦截或拖慢系统鼠标输入；划词助手关闭时完全不读选区。
+func watchSelection() {
+	t := time.NewTicker(180 * time.Millisecond)
+	defer t.Stop()
+	wasDown := false
+	for range t.C {
+		down := xinhelper.LeftButtonDown()
+		if down && !wasDown {
+			// 在别处按下 = 选区将改变 → 划词工具条立刻收起；点工具条自己不收。
+			desktop.CursorPoint(h.app, func(pt core.Point, ok bool) {
+				if ok && h.barWin != nil && h.barWin.Visible() && inRect(h.barWin.Frame(), pt) {
+					return
+				}
+				h.app.Post(func() { h.barClose() })
+			})
 		}
-	case core.PointerDrag:
-		if a.barArmed {
-			dx := float64(ev.Point.X - a.barDownX)
-			dy := float64(ev.Point.Y - a.barDownY)
-			if dx*dx+dy*dy >= 64 { // 8px 阈值：小抖动不算拖选
-				a.barDragging = true
-			}
+		if wasDown && !down && snapshotCfg().WordHandle {
+			go onDragSelect()
 		}
-	case core.PointerUp:
-		if ev.Button == core.MouseButtonLeft && a.barArmed {
-			a.barArmed = false
-			if a.barDragging {
-				a.barDragging = false
-				go onDragSelect()
-			}
-		}
+		wasDown = down
 	}
 }
 
-// onDragSelect 拖选松手后只在鼠标旁显示划词工具条，绝不读选区、绝不触碰系统剪贴板。
-// 只有用户主动点击工具条（保存 / 复制）时才短暂借用剪贴板并原样还原，
-// 避免影响系统里正常的拖选、复制与剪贴板内容。
+// onDragSelect 拖选松手后通过 UI Automation 只读选区文本，有字就在鼠标旁显示划词工具条。
+// 全程不调用 SendInput、不打开剪贴板、不改剪贴板内容或序列号。
 func onDragSelect() {
 	if !snapshotCfg().WordHandle {
-		return // 划词助手被关掉了（主程序托盘 / 设置里随时可关）
+		return
 	}
 	fg := xinhelper.ForegroundWindow()
 	if fg != 0 {
@@ -841,16 +826,21 @@ func onDragSelect() {
 			return // 我们自己的窗口
 		}
 		if xinhelper.IsConsoleWindow(fg) {
-			return // 终端：Ctrl+C 是中断信号，不是复制
+			return // 终端不需要划词工具条
 		}
 	}
-	showRocket(fg)
+	time.Sleep(60 * time.Millisecond)
+	text := strings.TrimSpace(xinhelper.SelectedText())
+	if text == "" {
+		return
+	}
+	showRocket(text, fg)
 }
 
 // showRocket 在鼠标旁显示划词工具条（5 秒没人理就自己收起来）。
-func showRocket(fg uintptr) {
+func showRocket(text string, fg uintptr) {
 	h.app.Post(func() {
-		h.barText = ""
+		h.barText = text
 		h.barHwnd = fg
 		h.barSeq++
 		seq := h.barSeq
@@ -887,14 +877,16 @@ func showRocket(fg uintptr) {
 	})
 }
 
-// collectFromHotkey 全局收集快捷键（默认 Ctrl+Alt+S）：模拟 Ctrl+C 读选区 → 弹收纳卡。
+// collectFromHotkey 全局收集快捷键（默认 Ctrl+Alt+S）：UIA 只读选区 → 弹收纳卡。
+// 当前应用不支持 UIA 选区时只读剪贴板文本兜底（用户自己复制的内容，只读不写）。
 func collectFromHotkey() {
 	go func() {
-		// 快捷键是在按键按下那一刻回调的，先等 Ctrl/Alt 松开，否则 Ctrl+C 会变成 Ctrl+Alt+C
-		xinhelper.WaitKeysReleased(600 * time.Millisecond)
-		text := xinhelper.ReadSelection(400*time.Millisecond, true)
+		text := strings.TrimSpace(xinhelper.SelectedText())
+		if text == "" {
+			text = strings.TrimSpace(xinhelper.GetClipboardText())
+		}
 		dbg("collect hotkey: got %d chars", len(text))
-		if strings.TrimSpace(text) == "" {
+		if text == "" {
 			return
 		}
 		h.app.Post(func() { showCollect(text) })
@@ -971,7 +963,7 @@ func (a *hud) installHotkeys() {
 
 // trackForeground 记住「上一个不是本进程的前台窗口」——插入前要靠它切回去。
 func trackForeground() {
-	t := time.NewTicker(120 * time.Millisecond)
+	t := time.NewTicker(300 * time.Millisecond)
 	defer t.Stop()
 	myPID := uint32(os.Getpid())
 	for range t.C {
@@ -1020,11 +1012,11 @@ func promptsFingerprint() string {
 	return b.String()
 }
 
-// watchConfig 每秒看下 hud.json / 主程序 config.json / 提示词库有没有被改。
+// watchConfig 每 2 秒看下 hud.json / 主程序 config.json / 提示词库有没有被改。
 func watchConfig() {
 	last, lastMain := modTime(cfgPath), modTime(mainCfgPath)
 	lastPrompts := promptsFingerprint()
-	t := time.NewTicker(time.Second)
+	t := time.NewTicker(2 * time.Second)
 	defer t.Stop()
 	for range t.C {
 		// 提示词库变了（主程序新增 / 编辑 / 删除、切置顶版本，或外部改了 md）→ 重读列表
@@ -1453,23 +1445,19 @@ func (a *hud) saveCollect() {
 
 // ---------- 划词工具条动作 ----------
 
-// takeBarText 取划词工具条文本。拖选松手时不再预读，只有用户点击保存 / 复制后
-// 才切回原窗口、完整备份剪贴板并短暂注入 Ctrl+C 读取选区，随后原样还原。
+// takeBarText 取划词工具条文本。优先用拖选时 UIA 只读到的内容；
+// 兜底再读一次 UIA 选区或用户自己复制的剪贴板文本，全程不写剪贴板、不注入按键。
 func (a *hud) takeBarText() string {
 	text := a.barText
-	hwnd := a.barHwnd
 	a.barText = ""
 	a.barHwnd = 0
-	if strings.TrimSpace(text) != "" || hwnd == 0 {
+	if strings.TrimSpace(text) != "" {
 		return text
 	}
-	xinhelper.ActivateWindow(hwnd)
-	time.Sleep(60 * time.Millisecond)
-	if xinhelper.ForegroundWindow() != hwnd {
-		dbg("bar read skipped: foreground window did not switch back")
-		return ""
+	if s := strings.TrimSpace(xinhelper.SelectedText()); s != "" {
+		return s
 	}
-	return xinhelper.ReadSelection(350*time.Millisecond, true)
+	return xinhelper.GetClipboardText()
 }
 
 func (a *hud) barSave() {

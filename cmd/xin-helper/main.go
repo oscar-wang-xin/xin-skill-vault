@@ -43,6 +43,7 @@ func main() {
 	}
 
 	xinhelper.Debugf = dbg
+	xinhelper.ApplyResourceLimits() // 空闲优先级 + CPU 10% / 内存 256 MiB 硬上限
 
 	paths, pathErr := appdir.Resolve()
 	if pathErr != nil {

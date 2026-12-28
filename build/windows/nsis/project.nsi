@@ -134,9 +134,9 @@ Function .onVerifyInstDir
         ${If} "$R2" == ""
         ${OrIf} "$R2" == "$R0"
             ${If} $LANGUAGE == ${LANG_SIMPCHINESE}
-                MessageBox MB_ICONSTOP|MB_OK "这个目录无法写入：$\r$\n$INSTDIR$\r$\n$\r$\n用户级安装只需要你有写权限的位置，请使用默认位置，或下载便携版。"
+                MessageBox MB_ICONSTOP|MB_OK "这个目录无法写入：$\r$\n$INSTDIR$\r$\n$\r$\n用户级安装只需要你有写权限的位置，请使用默认位置。"
             ${Else}
-                MessageBox MB_ICONSTOP|MB_OK "This folder cannot be written to:$\r$\n$INSTDIR$\r$\n$\r$\nThe per-user installer only needs a folder you own. Use the default location, or download the portable build."
+                MessageBox MB_ICONSTOP|MB_OK "This folder cannot be written to:$\r$\n$INSTDIR$\r$\n$\r$\nThe per-user installer only needs a folder you own. Use the default location."
             ${EndIf}
             Abort
         ${EndIf}

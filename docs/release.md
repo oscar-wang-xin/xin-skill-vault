@@ -13,9 +13,9 @@
 同步版本：
 
 ```bash
-python dev/tools/sync-version.py 0.6.9
+python dev/tools/sync-version.py 0.6.10
 cd frontend
-npm version 0.6.9 --no-git-tag-version
+npm version 0.6.10 --no-git-tag-version
 cd ..
 
 # 更新 Windows/macOS/iOS 构建资源里的版本号
@@ -141,7 +141,6 @@ git tag -a v0.5.0 -m "Xin Skill Vault v0.5.0"
 建议附件：
 
 - `xinskillvault-<version>-setup.exe`
-- `xinskillvault-<version>-windows-amd64-portable.zip`
 - `xinskillvault-<version>-macos-arm64.zip`
 - `xinskillvault-<version>-macos-amd64.zip`
 - `xinskillvault-<version>-linux-amd64.deb`

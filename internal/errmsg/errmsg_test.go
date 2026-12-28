@@ -47,8 +47,8 @@ func TestTranslatePreservesPlaceholdersAndNesting(t *testing.T) {
 		{"E_IO: 扫描提示词目录失败: %w", "E_IO: failed to scan prompts directory: %w"},
 		{"E_NOT_FOUND: 提示词 %q 不存在", "E_NOT_FOUND: prompt %q does not exist"},
 		{"E_UNKNOWN_TOOL: 未知工具 %q", "E_UNKNOWN_TOOL: unknown tool %q"},
-		{"E_WRITE_DISABLED: MCP 写工具已关闭，请在应用「设置 → 通用 → MCP server」或 config.json 里打开 mcpAllowWrite",
-			"E_WRITE_DISABLED: MCP write tools are disabled; enable mcpAllowWrite in Settings → General → MCP server or config.json"},
+		{"E_WRITE_DISABLED: MCP 写工具已关闭，请在应用「设置 → MCP」或 config.json 里打开 mcpAllowWrite",
+			"E_WRITE_DISABLED: MCP write tools are disabled; enable mcpAllowWrite in Settings → MCP or config.json"},
 		{"E_IO: 读取项目失败: open C:\\Users\\demo\\config.json: no such file", "E_IO: failed to read project: open C:\\Users\\demo\\config.json: no such file"},
 	}
 	for _, c := range cases {
@@ -105,6 +105,10 @@ func TestAllChineseErrorTemplatesTranslated(t *testing.T) {
 		t.Fatal("no Chinese error templates scanned")
 	}
 	if len(missing) > 0 {
-		t.Fatalf("%d/%d templates still contain Chinese:\n%s", len(missing), count, strings.Join(missing[:20], "\n"))
+		limit := len(missing)
+		if limit > 20 {
+			limit = 20
+		}
+		t.Fatalf("%d/%d templates still contain Chinese:\n%s", len(missing), count, strings.Join(missing[:limit], "\n"))
 	}
 }

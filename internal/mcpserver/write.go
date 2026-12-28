@@ -86,7 +86,7 @@ func (s *Server) writeTools() []toolDef {
 
 func (s *Server) callWriteTool(name string, args map[string]any) (any, error) {
 	if !s.allowWrite() {
-		return nil, fmt.Errorf("E_WRITE_DISABLED: MCP 写工具已关闭，请在应用「设置 → 通用 → MCP server」或 config.json 里打开 mcpAllowWrite")
+		return nil, fmt.Errorf("E_WRITE_DISABLED: MCP 写工具已关闭，请在应用「设置 → MCP」或 config.json 里打开 mcpAllowWrite")
 	}
 	switch name {
 	case "save_prompt":

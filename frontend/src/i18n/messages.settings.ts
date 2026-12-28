@@ -454,6 +454,7 @@ export const settingsMessages = {
   },
   "settings.helper_saved": { zh: "浮动栏设置已保存", en: "Floating window settings saved" },
   "settings.helper_save_failed": { zh: "保存浮动栏设置失败", en: "Failed to save floating window settings" },
+  "settings.mcp": { zh: "MCP", en: "MCP" },
   "settings.mcp_title": { zh: "MCP server（本地只读）", en: "MCP server (local, read-only)" },
   "settings.mcp_desc": {
     zh: "让 Claude Code、Cursor 等客户端直接读取你的技能库与提示词库。完全在本机运行，不联网、不需要 token，只提供 7 个只读工具。把配置片段粘贴到客户端配置即可；不配置不影响主程序。",
