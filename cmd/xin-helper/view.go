@@ -275,6 +275,8 @@ func panelContent(cx *core.Scope) core.Node {
 			headerRow(),
 			// 快捷键失败横幅：只有「有失败 ↔ 没有」切换时才重建（Show 的 When 走 memo，不是每次 touch 都重建）
 			core.Show{When: func() bool { h.rev.Get(); return len(hotkeyFailures) > 0 }, Then: hotkeyBanner},
+			// 插入失败横幅：仅失败期间短暂展示
+			core.Show{When: func() bool { h.rev.Get(); return h.insertErr != "" }, Then: insertErrBanner},
 			searchRow(),
 			// 分类胶囊：cats / catFilter 变了才重建（chipsSig），不跟每次 touch 走
 			core.Dynamic(func(cx *core.Scope) core.Node { h.chipsSig.Get(); return chipsRow(cx) }),
@@ -330,6 +332,19 @@ func hotkeyBanner(cx *core.Scope) core.Node {
 			core.Text{ContentFunc: func() string {
 				h.rev.Get()
 				return L("快捷键没生效：", "Hotkey not active: ") + hotkeyFailureText(hotkeyFailures)
+			}, Style: core.Style{FontSize: 10.5, Color: colWarning}, MaxLines: 1, EllipsizeMode: core.EllipsizeTail},
+		},
+	}
+}
+
+// insertErrBanner 插入失败时的一行提示（剪贴板含无法备份的格式）。
+func insertErrBanner(cx *core.Scope) core.Node {
+	return core.View{
+		Style: core.Style{Padding: core.Symmetric(2, 14)},
+		Children: []core.Node{
+			core.Text{ContentFunc: func() string {
+				h.rev.Get()
+				return h.insertErr
 			}, Style: core.Style{FontSize: 10.5, Color: colWarning}, MaxLines: 1, EllipsizeMode: core.EllipsizeTail},
 		},
 	}

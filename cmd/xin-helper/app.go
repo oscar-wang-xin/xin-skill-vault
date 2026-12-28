@@ -156,6 +156,7 @@ type hud struct {
 	// 收集 / 添加卡片的字段
 	cTitle, cCategory, cTags, cBody string
 	cErr                            string // 保存失败时的提示（显示在卡片按钮行左侧）
+	insertErr                       string // 插入失败时的提示（显示在面板横幅，短暂展开面板可见）
 
 	// 几何（points）
 	iconPosX, iconPosY int // 浮标窗口（含阴影边）在屏幕上的位置
@@ -1202,7 +1203,12 @@ func (a *hud) insertPrompt(p xinhelper.Prompt) {
 	go insertText(p)
 }
 
+// insertMu 串行化连续点击插入，避免多次 Ctrl+V 与剪贴板备份还原互相交错。
+var insertMu sync.Mutex
+
 func insertText(p xinhelper.Prompt) {
+	insertMu.Lock()
+	defer insertMu.Unlock()
 	target := lastForeground.Load()
 	dbg("insert: id=%s target=%d", p.ID, target)
 	if target != 0 {
@@ -1210,9 +1216,32 @@ func insertText(p xinhelper.Prompt) {
 		time.Sleep(80 * time.Millisecond)
 		dbg("insert: activate=%v fgNow=%d", ok, xinhelper.ForegroundWindow())
 	}
-	if err := xinhelper.InsertText(p.Body, snapshotCfg().RestoreClipboard); err != nil {
+	if err := xinhelper.InsertText(p.Body, true); err != nil {
 		dbg("insert: %v", err)
+		msg := L("插入失败：剪贴板含无法备份的内容，已取消操作", "Insert cancelled: clipboard contains content that cannot be backed up")
+		h.app.Post(func() {
+			h.insertErr = msg
+			h.expandPanelInactive() // 不抢前台焦点，仅让用户看到失败原因
+			h.touch()
+		})
+		go func() {
+			time.Sleep(5 * time.Second)
+			h.app.Post(func() {
+				h.insertErr = ""
+				if h.open && !h.keepOpen && !h.collecting && !h.addMode {
+					h.collapsePanel()
+				}
+				h.touch()
+			})
+		}()
+		return
 	}
+	h.app.Post(func() {
+		if h.insertErr != "" {
+			h.insertErr = ""
+			h.touch()
+		}
+	})
 }
 
 func (a *hud) insertActive() {

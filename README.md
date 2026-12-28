@@ -221,7 +221,7 @@ Enable, disable, or edit a path in **Settings → Agents**, or add a custom agen
 
 ### Prompt floating window (xin-helper)
 
-- **xin-helper** is a standalone Windows app shipped with the Windows installer. It docks a floating icon to the screen edge; `Ctrl+Alt+P` (configurable) toggles the prompt panel, and clicking a prompt types it directly at the cursor of the previously active window using Unicode keyboard input, without touching the clipboard.
+- **xin-helper** is a standalone Windows app shipped with the Windows installer. It docks a floating icon to the screen edge; `Ctrl+Alt+P` (configurable) toggles the prompt panel, and clicking a prompt pastes it as a single block at the cursor of the previously active window; the clipboard is only borrowed after a complete backup and restored verbatim, otherwise the insert is cancelled.
 - Select text in any app and press `Ctrl+Alt+S`, or click the selection toolbar that appears beside the selection, to open the collect card and save it as a new prompt. The category defaults to the last used one.
 - Closing the main app does not close the floating window. The floating window has no tray icon of its own: everything is controlled from the main app's tray icon in the notification area, whose right-click menu has Prompt window (checked while shown), Selection helper (checked while on), Open main window, Settings and Quit. The **Quit** button at the bottom of the panel works too. Tune it in **Settings → Floating window** (Windows only).
 - Command line: `xin-helper.exe --force` starts the floating window even when `hud.json` says `enabled: false` (or the file does not exist yet) — for running the helper by hand while debugging. `--quit` tells a running instance to exit, `--version` prints its version. A `hud.json` that cannot be parsed is treated as enabled (the helper keeps running and logs it to `XINHELPER_LOG`) rather than silently exiting.
@@ -393,6 +393,7 @@ Most project documentation is currently written in Simplified Chinese.
 - [Prompt tips feed format](docs/prompt-tips.md)
 - [Update source format](docs/update-sources.md)
 - [Changelog](CHANGELOG.md)
+- [v0.6.11 release notes](docs/releases/v0.6.11.md)
 - [v0.6.10 release notes](docs/releases/v0.6.10.md)
 - [v0.6.9 release notes](docs/releases/v0.6.9.md)
 - [v0.6.8 release notes](docs/releases/v0.6.8.md)

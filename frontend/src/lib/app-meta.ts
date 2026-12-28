@@ -6,20 +6,16 @@ export const APP_META = {
   name: "Xin Skill Vault",
   /** 一句话简介（界面展示统一走 settings.tagline 的 i18n key）。 */
   tagline: "Bring the skills scattered across Agents into one local vault.",
-  version: "0.6.10",
+  version: "0.6.11",
   license: "MIT",
   /** 发布仓库地址；未配置时更新检查与更新日志入口隐藏。 */
   releases: "https://github.com/oscar-wang-xin/xin-skill-vault/releases",
   /** 当前版本的更新说明，显示在总览页（随版本发布的中英文内容，非 UI 兜底文案）。 */
   releaseNotes: [
-    "MCP 配置独立为一级设置分区（设置 → MCP）。",
-    "修复划词助手影响系统剪贴板与拖慢系统的问题，并设置 CPU、内存与优先级上限。",
-    "不再提供 Windows 便携版压缩包。",
+    "修复快速插入提示词时内容断续与缺字的问题。",
   ],
   /** 与 releaseNotes 一一对应的英文版本。 */
   releaseNotesEn: [
-    "MCP settings moved to a top-level section (Settings → MCP).",
-    "Fixed word capture interfering with the clipboard and system performance, with CPU, memory and priority limits added.",
-    "Removed the Windows portable ZIP archive.",
+    "Fixed interrupted or missing text when quickly inserting prompts.",
   ],
 } as const;

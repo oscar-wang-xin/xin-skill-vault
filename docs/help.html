@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Xin Skill Vault 使用帮助 · v0.6.10</title>
+<title>Xin Skill Vault 使用帮助 · v0.6.11</title>
 <meta name="description" content="Xin Skill Vault 的完整使用说明：安装、技能库、市场、分发、提示词、设置与备份。">
 <style>
   :root {
@@ -230,7 +230,7 @@
       <path d="M5 3h9l5 5v13H5Z"/><path d="M14 3v5h5"/>
     </svg>
     <b>Xin Skill Vault 使用帮助</b>
-    <span class="ver">v0.6.10</span>
+    <span class="ver">v0.6.11</span>
   </div>
   <span class="spacer"></span>
   <label class="search">
@@ -262,7 +262,7 @@
   <main id="doc">
 <h1>Xin Skill Vault 使用帮助</h1>
 <blockquote>
-<p>适用版本 <strong>0.6.10</strong> ｜ 更新于 2026-12-28</p>
+<p>适用版本 <strong>0.6.11</strong> ｜ 更新于 2026-12-29</p>
 <p>这份文档随每个版本更新。软件内点击右上角的 ? 图标（或「设置 → 关于 → 使用帮助」）打开的是同一份内容；
 HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.html</code>），在线版见 <a href="https://app.zhi-wo.com/app/xin-skill-vault-new/help.html">https://app.zhi-wo.com/app/xin-skill-vault-new/help.html</a>。</p>
 </blockquote>
@@ -707,9 +707,9 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <li><strong>形态</strong>：贴屏幕边缘的一个小火箭图标；鼠标在它上面<strong>停留约 1 秒</strong>、单击它、或按 <code>Ctrl+Alt+P</code> 展开面板（搜索 + 分类 + 列表）。按住图标可拖动（松手时离屏幕边缘 8px 以内自动吸附）。</li>
 <li><strong>自动收起</strong>：鼠标移出面板就自动收起；标题行的「保持打开」可让它保持展开（再点「取消保持」恢复自动收起）。</li>
 <li><strong>记忆</strong>：浮标位置、以及它当前是显示还是隐藏，都会被记住，下次启动沿用；设置里选「默认展开」时启动后直接展开面板。在设置里重新打开「启用浮动栏」会恢复成显示。</li>
-<li><strong>插入</strong>：在任意应用里把光标放好 → 点面板里的提示词 → 文字直接送到光标处（Unicode 键盘输入，不经过剪贴板，也不会改动原有剪贴内容）。</li>
+<li><strong>插入</strong>：在任意应用里把光标放好 → 点面板里的提示词 → 文字整段粘贴到光标处；仅在完整备份系统剪贴板后短暂借用并原样还原，备份不了则取消插入，不覆盖原有剪贴内容。</li>
 <li><strong>收集</strong>：选中一段文字 → 按 <code>Ctrl+Alt+S</code>，或点选区旁的划词工具条 → 弹出「收纳卡」→ 保存成一条新提示词；分类默认用上次使用过的，可在设置里改成固定分类。选区通过系统 UI Automation 只读；读不到时只读剪贴板文本兜底，全程不修改剪贴板、不注入按键。</li>
-<li><strong>划词工具条</strong>：开启「划词助手」后，选中文字时在光标旁出现：保存提示词 / 复制 / 关闭；在别处点一下（选区取消）会立刻收起。不安装全局鼠标钩子、不模拟 Ctrl+C、不触碰系统剪贴板；只有点「复制」时才会把结果写入剪贴板。</li>
+<li><strong>划词工具条</strong>：开启「划词助手」后，选中文字时在光标旁出现：保存提示词 / 复制 / 关闭；在别处点一下（选区取消）会立刻收起。不安装全局鼠标钩子、不模拟 Ctrl+C；点「保存提示词」不写剪贴板，点「复制」才写入剪贴板，点提示词插入则在完整备份后短暂借用并还原。</li>
 <li><strong>资源上限</strong>：浮窗进程使用空闲优先级运行，CPU 上限 10%、内存上限 384 MiB，不会抢占系统其它程序的资源。</li>
 <li><strong>新增提示词</strong>：面板顶部的「新增提示词」按钮可直接新建一条提示词（标题 / 分类 / 标签 / 正文）。</li>
 <li><strong>置顶</strong>：列表每条的图钉可置顶 / 取消，可多条置顶，最后置顶的排最上。</li>
@@ -884,8 +884,8 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <td align="left">选中文字时在光标旁出现划词工具条（保存提示词 / 复制 / 关闭）</td>
 </tr>
 <tr>
-<td align="left"><strong>插入不经过剪贴板</strong></td>
-<td align="left">插入走 Unicode 键盘输入，不改动系统剪贴内容</td>
+<td align="left"><strong>插入与剪贴板</strong></td>
+<td align="left">仅在完整备份后短暂借用并还原剪贴板，备份不了则取消插入</td>
 </tr>
 <tr>
 <td align="left"><strong>开机自启</strong></td>
@@ -1035,7 +1035,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 </div>
 
 <footer class="page-foot">
-  <span>与仓库里的 <code>docs/help.md</code> 是同一份内容，更新于 2026-12-28。</span>
+  <span>与仓库里的 <code>docs/help.md</code> 是同一份内容，更新于 2026-12-29。</span>
   <span class="spacer"></span>
   <a href="https://github.com/oscar-wang-xin/xin-skill-vault">GitHub 仓库</a>
   <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases">下载最新版本</a>

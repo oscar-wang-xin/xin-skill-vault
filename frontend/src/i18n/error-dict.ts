@@ -692,6 +692,7 @@ const DICT: [string, string][] = [
   ["xinhelper: 锁定剪贴板内存失败", "xinhelper: failed to lock clipboard memory"],
   ["xinhelper: 写入剪贴板失败", "xinhelper: failed to write to the clipboard"],
   ["xinhelper: 键盘输入发送失败", "xinhelper: failed to send keyboard input"],
+  ["E_INSERT_CLIPBOARD_UNSAFE: 剪贴板含无法备份的内容，已取消插入", "E_INSERT_CLIPBOARD_UNSAFE: clipboard contains content that cannot be backed up; insert cancelled"],
   ["该技能在 Agent 目录中已不存在，已清理分发记录：%s", "the skill no longer exists in the agent directory; distribution record removed: %s"],
   ["每个会话一个 <uuid>.jsonl；cwd 与首条用户消息在文件头部；多账号按 CLAUDE_CONFIG_DIR 与 ~/.claude-* 展开", "One <uuid>.jsonl per session; cwd and the first user message are in the file header; multi-account roots expand via CLAUDE_CONFIG_DIR and ~/.claude-*"],
   ["sessions/YYYY/MM/DD/rollout-*.jsonl；首行 session_meta 带 cwd；多账号按 CODEX_HOME 与 ~/.codex-* 展开", "sessions/YYYY/MM/DD/rollout-*.jsonl; the first session_meta line carries cwd; multi-account roots expand via CODEX_HOME and ~/.codex-*"],
