@@ -1219,19 +1219,26 @@ func insertText(p xinhelper.Prompt) {
 	if err := xinhelper.InsertText(p.Body, true); err != nil {
 		dbg("insert: %v", err)
 		msg := L("插入失败：剪贴板含无法备份的内容，已取消操作", "Insert cancelled: clipboard contains content that cannot be backed up")
+		switch {
+		case strings.Contains(err.Error(), "E_INSERT_CLIPBOARD_BUSY"):
+			msg = L("插入失败：剪贴板暂时被其它程序占用，请稍后重试", "Insert cancelled: clipboard is busy; please try again")
+		case strings.Contains(err.Error(), "E_INSERT_CLIPBOARD_CHANGED"):
+			msg = L("插入后剪贴板被其它程序改写，未能还原原内容", "Clipboard changed after insert; original content could not be restored")
+		case strings.Contains(err.Error(), "E_INSERT_CLIPBOARD_RESTORE_FAILED"):
+			msg = L("插入后未能完整还原剪贴板，请注意核对", "Clipboard could not be fully restored after insert")
+		}
+		// 不改面板显隐、不抢焦点，仅短时显示提示后自动清除，避免残留或跳动。
 		h.app.Post(func() {
 			h.insertErr = msg
-			h.expandPanelInactive() // 不抢前台焦点，仅让用户看到失败原因
 			h.touch()
 		})
 		go func() {
 			time.Sleep(5 * time.Second)
 			h.app.Post(func() {
-				h.insertErr = ""
-				if h.open && !h.keepOpen && !h.collecting && !h.addMode {
-					h.collapsePanel()
+				if h.insertErr == msg {
+					h.insertErr = ""
+					h.touch()
 				}
-				h.touch()
 			})
 		}()
 		return
