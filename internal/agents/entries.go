@@ -125,4 +125,11 @@ var Entries = []CatalogEntry{
 	{ID: "neovate", Name: "Neovate", Path: "~/.neovate/skills", Icon: "✨", Short: "NE"},
 	{ID: "adal", Name: "AdaL", Path: "~/.adal/skills", Icon: "🧮", Short: "AZ"},
 	{ID: "universal", Name: "Universal (config)", Path: "~/.config/agents/skills", Icon: "🌍", Short: "UC"},
+	// ADE（多 Agent 工作台）与同类工具：各自的全局技能目录。
+	{ID: "mira", Name: "Mira", Path: "~/.mirasim/skills", Icon: "🌠", Short: "MR"},
+	{ID: "kettu", Name: "Kettu", Path: "~/.kettu/skills", Icon: "🐾", Short: "KT"},
+	// Oh My Pi 是 pi 的同源分支，另有自己的目录与共享 ~/.agents/skills。
+	{ID: "omp", Name: "Oh My Pi", Path: "~/.omp/agent/skills", Icon: "🥧", Short: "OP"},
+	{ID: "prime-agent", Name: "Prime Agent", Path: "~/.prime/agent/skills", Icon: "🪐", Short: "PR"},
+	{ID: "muse", Name: "Muse Code", Path: "~/.config/muse/skills", Icon: "🎭", Short: "MU"},
 }

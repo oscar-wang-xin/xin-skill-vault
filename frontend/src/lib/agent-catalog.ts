@@ -123,6 +123,12 @@ const ROWS: Row[] = [
   ["neovate", "Neovate", "~/.neovate/skills", "✨", "NE"],
   ["adal", "AdaL", "~/.adal/skills", "🧮", "AZ"],
   ["universal", "Universal (config)", "~/.config/agents/skills", "🌍", "UC"],
+  // ADE（多 Agent 工作台）与同类工具
+  ["mira", "Mira", "~/.mirasim/skills", "🌠", "MR"],
+  ["kettu", "Kettu", "~/.kettu/skills", "🐾", "KT"],
+  ["omp", "Oh My Pi", "~/.omp/agent/skills", "🥧", "OP"],
+  ["prime-agent", "Prime Agent", "~/.prime/agent/skills", "🪐", "PR"],
+  ["muse", "Muse Code", "~/.config/muse/skills", "🎭", "MU"],
 ];
 
 /** 品牌色优先，其次按顺序取一个稳定色 */

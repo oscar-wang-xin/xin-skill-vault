@@ -13,9 +13,9 @@
 同步版本：
 
 ```bash
-python dev/tools/sync-version.py 0.6.12
+python dev/tools/sync-version.py 0.6.13
 cd frontend
-npm version 0.6.12 --no-git-tag-version
+npm version 0.6.13 --no-git-tag-version
 cd ..
 
 # 更新 Windows/macOS/iOS 构建资源里的版本号

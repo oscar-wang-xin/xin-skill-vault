@@ -90,6 +90,9 @@ var projectDirs = map[string]string{
 	"minicpm":       ".minicpm",
 	"tencent-ai":    ".tencentai",
 	"dsh":           ".dsh",
+	"mira":          ".mirasim",
+	"omp":           ".omp",
+	"prime-agent":   ".prime/agent",
 }
 
 var safeID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)

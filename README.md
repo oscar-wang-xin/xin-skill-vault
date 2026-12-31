@@ -74,7 +74,7 @@ Screenshots come from the running desktop app; the data shown is illustrative.
 - Distribute with links or copies. Removing an agent copy never modifies the vault source.
 - Repair invalid links while preserving the actual state of each agent directory.
 
-#### Auto-detected agents (103)
+#### Auto-detected agents (108)
 
 These are the built-in directories checked on first launch and by **Scan this machine**, defined in `internal/agents/entries.go`. On Windows, `~` expands to `%USERPROFILE%`. Two agents resolve their skill directory from their own config; the table lists the fallback:
 
@@ -188,6 +188,11 @@ Enable, disable, or edit a path in **Settings → Agents**, or add a custom agen
 | Neovate (`neovate`) | `~/.neovate/skills` |
 | AdaL (`adal`) | `~/.adal/skills` |
 | Universal (config) (`universal`) | `~/.config/agents/skills` |
+| Mira (`mira`) | `~/.mirasim/skills` |
+| Kettu (`kettu`) | `~/.kettu/skills` |
+| Oh My Pi (`omp`) | `~/.omp/agent/skills` |
+| Prime Agent (`prime-agent`) | `~/.prime/agent/skills` |
+| Muse Code (`muse`) | `~/.config/muse/skills` |
 
 
 ### Resources: market and recommendations
@@ -393,6 +398,7 @@ Most project documentation is currently written in Simplified Chinese.
 - [Prompt tips feed format](docs/prompt-tips.md)
 - [Update source format](docs/update-sources.md)
 - [Changelog](CHANGELOG.md)
+- [v0.6.13 release notes](docs/releases/v0.6.13.md)
 - [v0.6.12 release notes](docs/releases/v0.6.12.md)
 - [v0.6.11 release notes](docs/releases/v0.6.11.md)
 - [v0.6.10 release notes](docs/releases/v0.6.10.md)

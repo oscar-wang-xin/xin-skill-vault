@@ -74,7 +74,7 @@
 - 分发使用链接或复制，删除时只处理 Agent 侧内容，不改技能库源文件。
 - 支持修复失效链接，并保留 Agent 目录的实际状态。
 
-#### 可自动扫描的 Agent（共 103 个）
+#### 可自动扫描的 Agent（共 108 个）
 
 下列目录是首次启动和「扫描本机」时检查的内置清单，定义在 `internal/agents/entries.go`。`~` 在 Windows 下展开为 `%USERPROFILE%`；下面两个 Agent 的技能目录由它们自己的配置决定，表中是回退值：
 
@@ -188,6 +188,11 @@
 | Neovate (`neovate`) | `~/.neovate/skills` |
 | AdaL (`adal`) | `~/.adal/skills` |
 | Universal (config) (`universal`) | `~/.config/agents/skills` |
+| Mira (`mira`) | `~/.mirasim/skills` |
+| Kettu (`kettu`) | `~/.kettu/skills` |
+| Oh My Pi (`omp`) | `~/.omp/agent/skills` |
+| Prime Agent (`prime-agent`) | `~/.prime/agent/skills` |
+| Muse Code (`muse`) | `~/.config/muse/skills` |
 
 
 ### 资源：市场与推荐
@@ -391,6 +396,7 @@ docs/                    架构、开发与发布文档
 - [技巧清单格式](docs/prompt-tips.md)
 - [更新源格式](docs/update-sources.md)
 - [变更记录](CHANGELOG.md)
+- [v0.6.13 发布说明](docs/releases/v0.6.13.md)
 - [v0.6.12 发布说明](docs/releases/v0.6.12.md)
 - [v0.6.11 发布说明](docs/releases/v0.6.11.md)
 - [v0.6.10 发布说明](docs/releases/v0.6.10.md)
