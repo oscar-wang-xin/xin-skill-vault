@@ -225,7 +225,7 @@ const scanAgents = async () => {
         </ul>
       </section>
 
-      <section class="panel">
+      <section v-if="releaseNotes.length" class="panel">
         <div class="panel-head">
           <div>
             <h3>{{ $t("overview.release_notes") }}</h3>
