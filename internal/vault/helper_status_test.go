@@ -159,3 +159,23 @@ func TestSaveHelperConfigRecoversFromBrokenFile(t *testing.T) {
 		t.Fatalf("edge = %v", onDisk["edge"])
 	}
 }
+
+// HealHelperIfMissing：未启用（无 hud.json）或主程序正在退出时都不该拉浮窗。
+func TestHealHelperIfMissingSkipsWhenDisabledOrQuitting(t *testing.T) {
+	paths := appdir.Paths{AppDir: t.TempDir()}
+	svc := &Service{paths: paths}
+
+	// 没有 hud.json → 默认 enabled=false → 不拉。
+	if svc.HealHelperIfMissing() {
+		t.Fatal("no config: should not heal")
+	}
+
+	// enabled=true 但主程序正在退出 → 不拉。
+	if err := os.WriteFile(filepath.Join(paths.AppDir, "hud.json"), []byte(`{"enabled": true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	svc.quitting.Store(true)
+	if svc.HealHelperIfMissing() {
+		t.Fatal("quitting: should not heal")
+	}
+}

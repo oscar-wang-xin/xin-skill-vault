@@ -481,6 +481,14 @@ export function GetStorageUsage(): $CancellablePromise<ipc$0.StorageUsageDTO> {
 }
 
 /**
+ * HealHelperIfMissing enabled=true 但 xin-helper 不在跑（崩了 / 被任务管理器结束）时把它拉起来。
+ * 返回这次是否尝试了拉起；冷却（如 30 秒）由调用方控制。退出过程中不拉。
+ */
+export function HealHelperIfMissing(): $CancellablePromise<boolean> {
+    return $Call.ByID(4092915022);
+}
+
+/**
  * HelperEnabled 是否启用了提示词浮窗（hud.json 的 enabled）。
  * 
  * 启用了的话：主程序点 × 只收进托盘（「关闭行为」设置不生效），托盘常驻。

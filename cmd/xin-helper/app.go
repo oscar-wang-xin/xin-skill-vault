@@ -314,6 +314,28 @@ func quitApp() {
 	h.app.Quit() // 走 NSGo 的正常退出：托盘图标、窗口等一并 dispose（os.Exit 会留下幽灵托盘图标）
 }
 
+// quitFromPanel 面板底部「退出」：先把「启用浮动栏」关掉（hud.json enabled=false）再退出。
+//
+// 只退进程、不写 enabled=false 的话，设置里「启用浮动栏」仍是开，托盘「提示词浮窗」的
+// 勾选（看的是进程在不在、有没有被藏起来）却变灰、浮标也一并消失——用户看到的就是
+// 「明明启用了，不知什么时候被取消」。与「设置 → 浮动栏 → 启用浮动栏」保持一致：
+// 退出 = 关闭。
+func quitFromPanel() {
+	disableEnabledFromPanel(cfgPath)
+	quitApp()
+}
+
+// disableEnabledFromPanel 把 hud.json 的 enabled 置 false（其余字段原样保留）；
+// path 为空时什么都不做。
+func disableEnabledFromPanel(path string) {
+	if path == "" {
+		return
+	}
+	if _, err := xinhelper.UpdateConfig(path, func(c *xinhelper.Config) { c.Enabled = false }); err != nil {
+		dbg("quit from panel: persist enabled=false: %v", err)
+	}
+}
+
 // ---------- 显示器 / 几何 ----------
 
 // workAreaAt 返回 (x,y) 所在显示器的工作区（不含任务栏）；不在任何屏幕上就取最近的。

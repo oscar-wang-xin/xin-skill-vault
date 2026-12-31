@@ -5,7 +5,8 @@ import type { MarketItem } from "@/lib/types";
 
 const props = defineProps<{
   item: MarketItem;
-  installed: boolean;
+  /** 技能库里已有同 slug 的条目（不管来源）：不再显示「安装」，改为「卸载」。 */
+  inVault?: boolean;
   version: string;
   updatable: boolean;
   busy?: boolean;
@@ -45,7 +46,7 @@ const activate = () => {
 <template>
   <div
     class="mk-row"
-    :class="{ busy, queued, installed }"
+    :class="{ busy, queued, installed: inVault }"
     :data-tip="note ? $t('market.note_tip', { note }) : null"
     :data-tip-wrap="note ? '' : null"
     data-tip-side="left"
@@ -87,7 +88,7 @@ const activate = () => {
         <span v-if="item.stars" class="mk-stars" :data-tip="$t('market.github_stars_positive_reviews')">★ {{ starText }}</span>
       </div>
       <button
-        v-if="!installed"
+        v-if="!inVault"
         class="btn sm primary mk-action"
         type="button"
         :data-tip="$t('market.install_into_the_skill_library_first_will_not_be_distributed_dir')"

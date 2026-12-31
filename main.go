@@ -230,6 +230,9 @@ func main() {
 // helperMenuWatchInterval 是托盘菜单跟设置 / 浮窗状态同步的轮询间隔。
 const helperMenuWatchInterval = 2 * time.Second
 
+// helperHealInterval 是浮窗自愈（enabled=true 但进程不在时重新拉起）的最短间隔。
+const helperHealInterval = 30 * time.Second
+
 // trayItems 是托盘菜单里需要程序化更新的项（float / word 只在 Windows 上有）。
 type trayItems struct {
 	float, word          *application.MenuItem
@@ -257,6 +260,9 @@ func watchTrayMenu(items trayItems, svc *vault.Service) (stop func()) {
 			lastFloat = items.float.Checked()
 		}
 		lastLang := svc.GetConfig().Language
+		// 自愈冷却：以上次（假装）拉起的时刻起算 30 秒；初始为 now，避开刚好拉起、
+		// 事件还没建好的启动窗口（否则会抢着再起一个实例）。
+		lastHeal := time.Now()
 		for {
 			select {
 			case <-done:
@@ -288,6 +294,11 @@ func watchTrayMenu(items trayItems, svc *vault.Service) (stop func()) {
 						items.settings.SetLabel(tx.Settings)
 						items.quit.SetLabel(tx.Quit)
 					})
+				}
+				// 自愈：enabled=true 却不在跑（浮窗崩了 / 被任务管理器结束）→ 低频拉回来，
+				// 免得「启用着却不见浮标」只能靠手动点托盘勾选或重启主程序。
+				if time.Since(lastHeal) >= helperHealInterval && svc.HealHelperIfMissing() {
+					lastHeal = time.Now()
 				}
 			}
 		}

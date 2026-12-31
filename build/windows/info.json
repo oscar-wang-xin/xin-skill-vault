@@ -1,12 +1,12 @@
 {
 	"fixed": {
-		"file_version": "0.6.13",
-		"product_version": "0.6.13"
+		"file_version": "0.6.14",
+		"product_version": "0.6.14"
 	},
 	"info": {
 		"0409": {
-			"FileVersion": "0.6.13",
-			"ProductVersion": "0.6.13",
+			"FileVersion": "0.6.14",
+			"ProductVersion": "0.6.14",
 			"CompanyName": "Oscar",
 			"FileDescription": "Local-first skill vault for AI agents",
 			"LegalCopyright": "(c) 2026, Oscar",

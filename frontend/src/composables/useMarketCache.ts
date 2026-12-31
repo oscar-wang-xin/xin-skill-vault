@@ -82,3 +82,16 @@ export const matchInstalledSkill = <T extends { slug: string; source: string; so
   const sameUpstream = !!hit.sourceRepo && !!m.repo && hit.sourceRepo.toLowerCase() === m.repo.toLowerCase();
   return hit.source === "market" || sameUpstream ? hit : undefined;
 };
+
+/**
+ * 技能库里是否已有同 slug 的条目——不管它是从市场装的、网址装的，还是手动放进去的。
+ *
+ * 只用于把「安装」按钮换成禁用的「已安装」：同 slug 但非同源的技能不能再被市场
+ * 「安装」一份（否则要么冲突、要么并存出两份）。更新 / 卸载仍按 matchInstalledSkill
+ * 的同源判定，别拿这个函数去驱动它们。
+ */
+export const vaultHasSkillSlug = <T extends { slug: string }>(m: MarketItem, skills: T[]): boolean => {
+  const slug = m.slug || m.name;
+  if (!slug) return false;
+  return skills.some((s) => s.slug === slug);
+};

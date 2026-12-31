@@ -645,7 +645,7 @@ func footerRow() core.Node {
 			},
 			core.View{
 				Style:   core.Style{Padding: core.Symmetric(2, 8), CornerRadius: 7, Hover: &core.Style{Background: colHover}},
-				OnPress: func(core.PressEvent) { quitApp() },
+				OnPress: func(core.PressEvent) { quitFromPanel() },
 				Children: []core.Node{
 					core.Text{
 						ContentFunc: func() string { h.rev.Get(); return L("退出", "Quit") },

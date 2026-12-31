@@ -21,7 +21,7 @@ includes:
 tasks:
   # 一条命令走完本地发版：版本号、编译、各平台产物、校验、提交、tag。
   # 加 --publish 会额外打印远端三步命令（不自动推远端），加 --dry-run 只看步骤。
-  # 用法：wails3 task release VERSION=0.6.13 ["ARGS=--dry-run|--publish"]
+  # 用法：wails3 task release VERSION=0.6.14 ["ARGS=--dry-run|--publish"]
   release:
     summary: Cuts a release locally (ARGS=--publish prints remote steps)
     cmds:

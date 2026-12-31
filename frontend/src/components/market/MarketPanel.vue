@@ -28,6 +28,7 @@ import {
   initialLastSync,
   matchInstalledSkill,
   readMarketCache,
+  vaultHasSkillSlug,
   writeMarketCache,
 } from "@/composables/useMarketCache";
 import { filterAndSortMarket } from "@/lib/market-filter";
@@ -64,6 +65,11 @@ const lastSync = ref(initialLastSync(cachedMarket));
 
 const installedSkill = (m: MarketItem) => matchInstalledSkill(m, vault.skills);
 const isInstalled = (m: MarketItem) => !!installedSkill(m);
+/** 库里同 slug 的技能（不分来源）；「已安装」状态与「在技能库中查看」用它。 */
+const vaultSkill = (m: MarketItem) =>
+  installedSkill(m) ?? vault.skills.find((s) => s.slug === (m.slug || m.name));
+/** 库里已有同 slug 的技能（不管来源）：这一项不再给「安装」，按钮显示禁用的「已安装」。 */
+const isInVault = (m: MarketItem) => isInstalled(m) || vaultHasSkillSlug(m, vault.skills);
 
 /**
  * 备注快照：市场备注存在 localStorage 里，本身没有响应性。
@@ -173,7 +179,7 @@ const uninstalling = ref<MarketItem | null>(null);
 const detailItem = ref<MarketItem | null>(null);
 const busyMarketId = ref<string | null>(null);
 
-const installedCount = computed(() => items.value.filter((m) => isInstalled(m)).length);
+const installedCount = computed(() => items.value.filter((m) => isInVault(m)).length);
 const updatableCount = computed(() => items.value.filter((m) => hasUpdate(m)).length);
 /** 批量更新正在跑或已排队：按钮要显示状态并禁用，避免「确认完没反应」。 */
 const batchUpdating = computed(() => isRunningKey("market:all") || isPendingKey("market:all"));
@@ -368,7 +374,7 @@ const visibleItems = computed(() =>
     sortBy: sortBy.value,
     sortDir: sortDir.value,
     favoriteIds: favoriteIds.value,
-    isInstalled,
+    isInstalled: isInVault,
     hasUpdate,
   }),
 );
@@ -709,7 +715,7 @@ const updateAll = async () => {
 
 const install = async (m: MarketItem) => {
   if (busyMarketId.value) return;
-  if (isInstalled(m)) {
+  if (isInVault(m)) {
     ui.toast(t("market.already_in_vault", { name: m.name }), "warn");
     return;
   }
@@ -819,14 +825,17 @@ const cancelUninstall = () => {
 const confirmUninstall = async () => {
   const m = uninstalling.value;
   if (!m || busyMarketId.value) return;
-  const skill = installedSkill(m);
+  const skill = vaultSkill(m);
   if (!skill) {
     uninstalling.value = null;
     return;
   }
   busyMarketId.value = m.id;
   try {
-    const result = await vault.uninstallMarket(skill.id);
+    // 市场装的那份走「卸载」（后端只允许 source=market 的技能）；库里其他来源的同名技能
+    // 走通用删除（同样进回收站，可从回收站恢复）。
+    const result =
+      skill.source === "market" ? await vault.uninstallMarket(skill.id) : await vault.deleteSkill(skill.id);
     if (!result) {
       ui.toast(t("market.uninstall_failed_vault"), "warn");
       return;
@@ -857,7 +866,7 @@ const openLibraryFromDetail = () => {
   const m = detailItem.value;
   detailItem.value = null;
   if (!m) return;
-  const real = installedSkill(m);
+  const real = vaultSkill(m);
   if (real) ui.openSkill(real);
 };
 
@@ -1076,7 +1085,7 @@ const uninstallFromDetail = () => {
         </span>
         <div class="mk-confirm-copy">
           <strong>{{ $t("market.uninstall_named", { name: uninstalling.name }) }}</strong>
-          <p class="mk-uninstall-text">{{ $t("market.uninstalling_deletes_the_skill_library_and_all_assigned_correspo") }}</p>
+          <p class="mk-uninstall-text">{{ $t(isInstalled(uninstalling) ? "market.uninstalling_deletes_the_skill_library_and_all_assigned_correspo" : "market.uninstalling_deletes_the_same_name_vault_skill_and_its_agent_distributions") }}</p>
         </div>
         <div class="mk-confirm-actions">
           <button class="btn sm" type="button" :disabled="busyMarketId !== null" @click="cancelUninstall">{{ $t("market.cancel") }}</button>
@@ -1090,7 +1099,7 @@ const uninstallFromDetail = () => {
           v-for="m in displayedItems"
           :key="m.id"
           :item="m"
-          :installed="isInstalled(m)"
+          :in-vault="isInVault(m)"
           :version="installedSkill(m)?.version || m.version"
           :updatable="hasUpdate(m)"
           :busy="busyMarketId === m.id"
@@ -1113,7 +1122,7 @@ const uninstallFromDetail = () => {
           v-for="m in displayedItems"
           :key="m.id"
           :item="m"
-          :installed="isInstalled(m)"
+          :in-vault="isInVault(m)"
           :version="installedSkill(m)?.version || m.version"
           :updatable="hasUpdate(m)"
           :busy="busyMarketId === m.id"
@@ -1134,6 +1143,7 @@ const uninstallFromDetail = () => {
       v-if="detailItem"
       :item="detailItem"
       :installed="isInstalled(detailItem)"
+      :in-vault="isInVault(detailItem)"
       :version="installedSkill(detailItem)?.version || detailItem.version"
       :updatable="hasUpdate(detailItem)"
       :favorite="isFavorite(detailItem)"

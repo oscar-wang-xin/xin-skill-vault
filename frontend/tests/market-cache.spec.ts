@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { matchInstalledSkill } from "@/composables/useMarketCache";
+import { matchInstalledSkill, vaultHasSkillSlug } from "@/composables/useMarketCache";
 import type { MarketItem } from "@/lib/types";
 
 const market = (patch: Partial<MarketItem> = {}): MarketItem =>
@@ -44,5 +44,22 @@ describe("matchInstalledSkill", () => {
 
   it("returns undefined when nothing matches the slug", () => {
     expect(matchInstalledSkill(market(), [skill({ slug: "other" })])).toBeUndefined();
+  });
+});
+
+describe("vaultHasSkillSlug", () => {
+  it("treats any vault skill with the same slug as already in the vault, whatever its source", () => {
+    expect(vaultHasSkillSlug(market(), [skill({ source: "market" })])).toBe(true);
+    expect(vaultHasSkillSlug(market(), [skill({ source: "manual" })])).toBe(true);
+    expect(vaultHasSkillSlug(market(), [skill({ source: "scan", sourceRepo: "other/repo" })])).toBe(true);
+  });
+
+  it("returns false when no vault skill shares the slug", () => {
+    expect(vaultHasSkillSlug(market(), [skill({ slug: "other" })])).toBe(false);
+    expect(vaultHasSkillSlug(market(), [])).toBe(false);
+  });
+
+  it("falls back to the market name when slug is empty", () => {
+    expect(vaultHasSkillSlug(market({ slug: "" }), [skill({ slug: "demo" })])).toBe(true);
   });
 });

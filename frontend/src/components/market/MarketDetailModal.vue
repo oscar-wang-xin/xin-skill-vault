@@ -13,6 +13,8 @@ const ui = useUiStore();
 const props = defineProps<{
   item: MarketItem;
   installed: boolean;
+  /** 技能库里已有同 slug 的条目（不管来源）：安装按钮改成禁用的「已安装」。 */
+  inVault?: boolean;
   version: string;
   updatable: boolean;
   favorite?: boolean;
@@ -94,7 +96,7 @@ const openURL = async (url: string) => {
               <div class="mk-detail-name-row">
                 <h3>{{ item.name }}</h3>
                 <span v-if="item.official" class="badge soft">{{ $t("market.official") }}</span>
-                <span v-if="installed" class="badge accent">{{ $t("market.installed") }}</span>
+                <span v-if="installed || inVault" class="badge accent">{{ $t("market.installed") }}</span>
                 <span v-if="updatable" class="badge soft">{{ $t("market.update_available") }}</span>
               </div>
               <p>{{ item.author }} · {{ item.source }}<span v-if="version && version !== '—'"> · v{{ version }}</span></p>
@@ -175,7 +177,7 @@ const openURL = async (url: string) => {
         <footer class="modal-foot mk-detail-foot">
           <button class="btn" type="button" :disabled="busy" @click="emit('close')">{{ $t("market.close") }}</button>
           <div class="grow"></div>
-          <button v-if="installed" class="btn" type="button" :disabled="busy" @click="emit('open-library')">
+          <button v-if="installed || inVault" class="btn" type="button" :disabled="busy" @click="emit('open-library')">
             {{ $t("market.view_in_skill_library") }}
           </button>
           <button v-if="installed && !updatable" class="btn" type="button" :disabled="busy" @click="emit('update')">
@@ -194,10 +196,10 @@ const openURL = async (url: string) => {
           >
             <AppIcon name="star" :size="13" /> {{ favorite ? $t("market.unfavorite") : $t("market.favorite") }}
           </button>
-          <button v-if="!installed" class="btn primary mk-detail-install" type="button" :disabled="busy" @click="emit('install')">
+          <button v-if="!inVault" class="btn primary mk-detail-install" type="button" :disabled="busy" @click="emit('install')">
             <AppIcon name="inbox" :size="13" /> {{ busy ? $t("market.installing") : $t("market.install_to_vault") }}
           </button>
-          <button v-if="installed" class="btn danger" type="button" :disabled="busy" @click="emit('uninstall')">
+          <button v-if="installed || inVault" class="btn danger" type="button" :disabled="busy" @click="emit('uninstall')">
             {{ $t("market.uninstall") }}
           </button>
         </footer>

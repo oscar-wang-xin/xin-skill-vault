@@ -8,6 +8,7 @@
 import { onMounted, reactive, ref } from "vue";
 
 import { t } from "@/i18n";
+import { helperConfigPatch } from "@/lib/helper-patch";
 import type { HelperConfigDTO } from "@/services/vault";
 import { getHelperConfig, getHelperStatus, saveHelperConfig } from "@/services/vault";
 import { useUiStore } from "@/stores/ui";
@@ -37,13 +38,38 @@ const h = reactive<HelperConfigDTO>({
   autoStart: false,
 });
 
-async function save(): Promise<void> {
-  const out = await saveHelperConfig({ ...h });
+/** 上次与后端同步（读到或写回）后的快照；save 时只回写 h 相对它改过的字段。 */
+let synced: HelperConfigDTO = { ...h };
+/** 保存队列：连点多个开关时逐次落盘，后一次读到的 synced 已包含前一次的结果。 */
+let saving: Promise<void> = Promise.resolve();
+
+function save(): void {
+  saving = saving.then(saveOnce).catch(() => {});
+}
+
+async function saveOnce(): Promise<void> {
+  // 以磁盘上的最新配置为基底（托盘菜单 / 浮窗自己可能刚改过 enabled、wordHandle 等），
+  // 只覆盖本页这次真正改过的字段，免得旧快照整份回写把并发改动抹掉。
+  const fresh = await getHelperConfig();
+  if (!fresh) {
+    // 读不到磁盘现状就不写：兜底拿旧快照整份写回会把用户的其它设置覆盖掉。
+    ui.toast(t("settings.helper_save_failed"), "warn");
+    return;
+  }
+  const patch = helperConfigPatch(h, synced);
+  const keys = Object.keys(patch) as (keyof HelperConfigDTO)[];
+  if (!keys.length) return;
+  const out = await saveHelperConfig({ ...fresh, ...patch });
   if (!out) {
     ui.toast(t("settings.helper_save_failed"), "warn");
     return;
   }
-  Object.assign(h, out);
+  // 只回写这次提交的字段，而且只在用户没有再次改动它时回写：排队期间用户又改的
+  // 开关留在 h 里，由下一轮保存接着写，不能被这次返回覆盖。
+  for (const key of keys) {
+    if (h[key] === patch[key]) (h as unknown as Record<string, unknown>)[key] = out[key];
+  }
+  synced = { ...out };
   ui.toast(t("settings.helper_saved"), "ok");
   // 浮窗每秒看一次 hud.json，发现快捷键变了会重注册并把结果写回 hud-status.json。
   window.setTimeout(() => void loadHelperStatus(), 1300);
@@ -61,7 +87,10 @@ function onText(field: "toggleHotkey" | "collectHotkey" | "fixedCategory", event
 
 onMounted(async () => {
   const cfg = await getHelperConfig();
-  if (cfg) Object.assign(h, cfg);
+  if (cfg) {
+    Object.assign(h, cfg);
+    synced = { ...cfg };
+  }
   void loadHelperStatus();
 });
 </script>

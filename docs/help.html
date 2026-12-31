@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Xin Skill Vault 使用帮助 · v0.6.13</title>
+<title>Xin Skill Vault 使用帮助 · v0.6.14</title>
 <meta name="description" content="Xin Skill Vault 的完整使用说明：安装、技能库、市场、分发、提示词、设置与备份。">
 <style>
   :root {
@@ -230,7 +230,7 @@
       <path d="M5 3h9l5 5v13H5Z"/><path d="M14 3v5h5"/>
     </svg>
     <b>Xin Skill Vault 使用帮助</b>
-    <span class="ver">v0.6.13</span>
+    <span class="ver">v0.6.14</span>
   </div>
   <span class="spacer"></span>
   <label class="search">
@@ -262,7 +262,7 @@
   <main id="doc">
 <h1>Xin Skill Vault 使用帮助</h1>
 <blockquote>
-<p>适用版本 <strong>0.6.13</strong> ｜ 更新于 2026-12-31</p>
+<p>适用版本 <strong>0.6.14</strong> ｜ 更新于 2026-12-31</p>
 <p>这份文档随每个版本更新。软件内点击右上角的 ? 图标（或「设置 → 关于 → 使用帮助」）打开的是同一份内容；
 HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.html</code>），在线版见 <a href="https://app.zhi-wo.com/app/xin-skill-vault-new/help.html">https://app.zhi-wo.com/app/xin-skill-vault-new/help.html</a>。</p>
 </blockquote>
@@ -550,6 +550,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <h3>5.2 浏览与安装</h3>
 <p>市场页签：<strong>全部 / 已安装 / 可更新 / 未安装</strong>。</p>
 <p>卡片上能看到名称、来源、下载量、简介。点「安装」直接进技能库。</p>
+<p>技能库里已经有同名（同 slug）技能时，这一条不再显示「安装」，和已安装条目一样显示「卸载」（不会再装一份）；这类条目也算在「已安装」筛选里，看详情可点「在技能库中查看」。同源且上游有更新时显示「可更新」。库里那份若不是从市场装的，卸载走的是从技能库删除（进回收站，可恢复）。</p>
 <p>安装只入库，<strong>不会自动分发</strong>。要去 Agent 那边手动分，或者用组合/场景批量分。</p>
 <p>搜索进行时列表区显示「搜索中…」，等结果返回后才判定有没有命中。</p>
 <p><strong>网址安装</strong>在工具栏右上角，支持 GitHub 仓库、技能目录、<code>SKILL.md</code> 或 ZIP 地址。安装期间窗口保持打开，输入框变只读并显示「安装中…」；成功后给出「打开技能库查看」，失败会写明原因（下载失败、仓库里没有技能、找到多个技能需要指定目录等），网址保留可直接重试。</p>
@@ -715,7 +716,8 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <li><strong>置顶</strong>：列表每条的图钉可置顶 / 取消，可多条置顶，最后置顶的排最上。</li>
 <li><strong>悬停提示</strong>：鼠标在列表行上停一会儿会显示这条提示词的正文；正文取「提示词管理」里置顶的那个版本，不是最新草稿。</li>
 <li><strong>同步</strong>：提示词库变了（在主程序里新增、编辑、删除、置顶，或直接改了提示词文件），已经展开的列表会自动刷新。</li>
-<li><strong>退出</strong>：面板底部的「退出」可直接退出浮窗；主程序托盘菜单的「退出」会连同主程序一起退出。</li>
+<li><strong>退出</strong>：面板底部的「退出」会把「启用浮动栏」一起关掉（设置里的开关同步变为关闭）再退出浮窗；主程序托盘菜单的「退出」会连同主程序一起退出。</li>
+<li><strong>自愈</strong>：启用浮动栏后，浮窗进程若意外退出（崩溃或被任务管理器结束），主程序约 30 秒内会自动把它重新拉起来。</li>
 <li><strong>语言</strong>：界面语言跟随主程序的语言设置（设置 → 通用 → 语言），在主程序里切换后，浮窗面板与主程序托盘菜单的文案都会立刻跟着换，不用重启。</li>
 <li><strong>托盘</strong>：浮窗自己没有托盘图标，一切都从主程序的托盘图标（任务栏右下角）控制。右键菜单：提示词浮窗（勾选=显示中）/ 划词助手（勾选=开）/ 打开主窗口 / 配置 / 退出。「提示词浮窗」显示或隐藏浮动图标（浮窗没启用时点它会先启用并拉起），「划词助手」开关划词工具条，「打开主窗口」把主窗口叫到前台，「配置」把主窗口叫到前台并进入「设置 → 浮动栏」。</li>
 <li><strong>常驻</strong>：启用浮动栏时，关闭主程序只是收进托盘；要完全退出用托盘菜单的「退出」。</li>
@@ -853,7 +855,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 </thead>
 <tbody><tr>
 <td align="left"><strong>启用浮动栏</strong></td>
-<td align="left">打开后拉起 <code>xin-helper.exe</code>；关闭则让它退出</td>
+<td align="left">打开后拉起 <code>xin-helper.exe</code>；关闭则让它退出。浮窗面板底部的「退出」等同把这一项关掉</td>
 </tr>
 <tr>
 <td align="left"><strong>放置位置</strong></td>

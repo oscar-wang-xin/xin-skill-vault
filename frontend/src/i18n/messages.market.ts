@@ -95,6 +95,7 @@ export const marketMessages = {
   "market.uninstall": { zh: "卸载", en: "Uninstall" },
   "market.uninstall_from_the_vault_deletes_the_vault_copy": { zh: "从技能库卸载（会删除库内副本）", en: "Uninstall from the vault (deletes the vault copy)" },
   "market.uninstalling_deletes_the_skill_library_and_all_assigned_correspo": { zh: "卸载会删除技能库和所有已分配的对应 Skill。", en: "Uninstalling deletes the skill library and all assigned corresponding skills." },
+  "market.uninstalling_deletes_the_same_name_vault_skill_and_its_agent_distributions": { zh: "这份同名技能不是从市场安装的：卸载会从技能库删除它并解除到 Agent 的分配，可在回收站恢复。", en: "This same-name skill was not installed from the market: uninstalling deletes it from the vault and removes its Agent distributions; it can be restored from the trash." },
   "market.unknown_error": { zh: "未知错误", en: "Unknown Error" },
   "market.unsaved": { zh: "未保存", en: "Unsaved" },
   "market.updatable": { zh: "可更新", en: "Updatable" },
