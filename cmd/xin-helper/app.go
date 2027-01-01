@@ -43,6 +43,13 @@ const (
 	// 鼠标在浮标上要停留多久才自动展开（原 500ms 太短：鼠标路过或正准备按住拖动就展开了）
 	hoverDwell = 1000 * time.Millisecond
 
+	// 浮标右键菜单：卡片 150×72（两项各 30 高 + 上下内边距 6），窗口四周留 menuPad 给阴影
+	menuCardW = 150
+	menuCardH = 72
+	menuPad   = 14
+	menuWinW  = menuCardW + 2*menuPad
+	menuWinH  = menuCardH + 2*menuPad
+
 	// 窗口实际尺寸 = 卡片 + 四周的阴影边
 	winIconW  = iconSize + 2*shadowPad
 	winPanelW = panelWidth + 2*shadowPad
@@ -170,6 +177,27 @@ type hud struct {
 	tipRun        *core.AnimationRun
 	tipArmed      bool // tipEnter 已排队，避免 OnMouseEnter + OnFocus 双触发把 500ms 延迟重置
 
+	themeOpen bool // 主题色下拉是否展开
+
+	// 列表 / 卡片 两种展示
+	cardView      bool              // true = 卡片式（hud.json 的 cardView）
+	viewSig       *core.Signal[int] // 列表 ↔ 卡片 的结构切换
+	cardHover     int               // 鼠标停着的卡片 index（-1 没有）
+	cardHoverProg float64           // 悬停抬起进度 0→1
+	cardHoverRun  *core.AnimationRun
+	cardProg      float64 // 卡片入场进度 0→1（每张按序号错开）
+	cardRun       *core.AnimationRun
+
+	// 面板窗口拖动（标题行 OnPan）：位置只记在内存里，重启回到默认位置
+	panelDragged   bool
+	panelX, panelY int // 拖动后窗口左上角（含阴影边，窗口坐标）
+	panelDragOffX  int
+	panelDragOffY  int
+
+	// 浮标右键菜单（独立小窗口）：隐藏 / 常开 / 退出
+	menuWin  *core.Window
+	menuOpen bool
+
 	closing  bool    // 收起动画进行中
 	closeGen int     // 收起动画代际：后起的展开/收起会让旧的 done 回调失效
 	originX  float64 // 面板缩放原点（相对卡片宽度的百分比 0..100）
@@ -229,6 +257,7 @@ var h = &hud{
 	pinSeq:     map[string]uint64{},
 	pinAcked:   map[string]uint64{},
 	hoverRow:   -1,
+	cardHover:  -1,
 	searchRef:  &core.Ref{},
 	listRef:    &core.Ref{},
 }
@@ -254,7 +283,11 @@ func (a *hud) scrollToActiveNow() {
 	if a.listRef == nil {
 		return
 	}
-	a.listRef.ScrollToIndexAt(a.active, 0.5, 0, false)
+	row := a.active
+	if a.cardView {
+		row = a.active / 2 // 卡片模式一行两张卡
+	}
+	a.listRef.ScrollToIndexAt(row, 0.5, 0, false)
 }
 
 // ---------- 应用入口 ----------
@@ -265,9 +298,12 @@ func App(app *core.Scope) {
 	h.themeSig = core.NewSignal(app, 0)
 	h.collectingSig = core.NewSignal(app, false)
 	h.chipsSig = core.NewSignal(app, 0)
+	h.viewSig = core.NewSignal(app, 0)
 	h.panelScale, h.panelFade = 1, 1
 	h.iconScale, h.iconFade = 1, 1
 	h.sheenVal = 0
+	h.cardProg = 1
+	h.cardView = snapshotCfg().CardView
 	h.helperHidden = snapshotCfg().Hidden // 上次被藏起来了 → 这次启动仍保持隐藏
 	h.reload()
 
@@ -290,6 +326,12 @@ func App(app *core.Scope) {
 		Transparent: true,
 		NoActivate:  true,
 	}, BarView)
+
+	// 浮标右键菜单（隐藏 / 常开 / 退出）：独立的小窗口，点开时出现在指针旁
+	h.menuWin = desktop.OpenPanel(app, desktop.PanelOptions{
+		Width: menuWinW, Height: menuWinH,
+		Transparent: true,
+	}, MenuView)
 
 	// 初始位置：光标所在的显示器（有记住的位置就用记住的）
 	desktop.CursorPoint(app, func(pt core.Point, ok bool) {
@@ -515,7 +557,7 @@ func (a *hud) resizePanel(w, hh int) {
 	w, hh = a.clampPanelSize(w, hh)
 	a.userResized, a.userW, a.userH = true, w, hh
 	fr := a.panelWin.Frame()
-	wa := a.workAreaAt(int(fr.X), int(fr.Y))
+	wa := a.workAreaAt(int(fr.X+fr.Width/2), int(fr.Y+fr.Height/2))
 	x, y := int(fr.X), int(fr.Y)
 	if x+w > wa.X+wa.W {
 		x = wa.X + wa.W - w
@@ -533,6 +575,7 @@ func (a *hud) resizePanel(w, hh int) {
 		X: core.Points(x), Y: core.Points(y),
 		Width: core.Points(w), Height: core.Points(hh), Move: true,
 	})
+	a.panelX, a.panelY = x, y
 }
 
 // ---------- 展开 / 收起动画 ----------
@@ -646,7 +689,16 @@ func (a *hud) stopIntroAnims() {
 		a.tipRun.Stop()
 		a.tipRun = nil
 	}
+	if a.cardHoverRun != nil {
+		a.cardHoverRun.Stop()
+		a.cardHoverRun = nil
+	}
+	if a.cardRun != nil {
+		a.cardRun.Stop()
+		a.cardRun = nil
+	}
 	a.sheenVal, a.tipProg, a.tipArmed = 0, 0, false
+	a.cardHover, a.cardHoverProg, a.cardProg = -1, 0, 1
 }
 
 // animatePanelOpen 展开动画：气泡从浮标处弹出来（轻微过冲）淡入；浮标放大融化。
@@ -691,7 +743,13 @@ func (a *hud) expandPanelWith(activate bool) {
 		// 浮标是「卡片 + 阴影边」的窗口：用卡片中心当锚点
 		cx := a.iconPosX + shadowPad + iconSize/2
 		cy := a.iconPosY + shadowPad + iconSize/2
-		x, y := a.expandPoint(cx, cy, w-2*shadowPad, hh-2*shadowPad)
+		var x, y int
+		if a.panelDragged {
+			// 这次运行里拖动过：回到上次拖到的位置（重启后不保留，回默认展开点）
+			x, y = a.draggedCardPos(w-2*shadowPad, hh-2*shadowPad)
+		} else {
+			x, y = a.expandPoint(cx, cy, w-2*shadowPad, hh-2*shadowPad)
+		}
 		a.panelWin.SetFrame(core.WindowFrame{
 			X: core.Points(x - shadowPad), Y: core.Points(y - shadowPad),
 			Width: core.Points(w), Height: core.Points(hh), Move: true,
@@ -720,6 +778,7 @@ func (a *hud) collapsePanel() {
 	a.open = false
 	a.setCollecting(false)
 	a.addMode = false
+	a.themeOpen = false
 	a.query = ""
 	a.active = 0
 	a.keepOpen = false
@@ -841,6 +900,7 @@ func saveLayout() {
 // toggleHelperVisibility 主程序托盘「提示词浮窗」：显示 / 隐藏浮动图标。
 // 变完写一次 hud-status.json，主程序托盘的勾选（每 2 秒轮询）才能跟上。
 func (a *hud) toggleHelperVisibility() {
+	a.hideMenu() // 浮标一藏 / 一露，右键菜单都跟着收起
 	if !a.helperHidden {
 		a.helperHidden = true
 		a.iconWin.Hide()
@@ -875,6 +935,9 @@ func (a *hud) applyHiddenFromConfig(hidden bool) {
 	if a.helperHidden == hidden {
 		return
 	}
+	if hidden {
+		a.hideMenu()
+	}
 	a.helperHidden = hidden
 	if hidden {
 		a.collapsePanel() // helperHidden=true 时它不会再把浮标显示出来
@@ -902,6 +965,7 @@ func (a *hud) persistHidden(hidden bool) {
 // ---------- tick：悬停展开 / 离开收起 / 拖拽落位 ----------
 
 func (a *hud) tick() {
+	a.menuTick() // 右键菜单：点了别处（前台换了窗口）就收起
 	desktop.CursorPoint(a.app, func(pt core.Point, ok bool) {
 		if !ok {
 			return
@@ -925,6 +989,9 @@ func (a *hud) tickAt(px, py int) {
 
 	if a.helperHidden {
 		return
+	}
+	if a.menuOpen {
+		return // 右键菜单开着：不悬停展开
 	}
 	if !snapshotCfg().HoverExpand {
 		a.hoverArmed = true
@@ -1252,6 +1319,17 @@ func watchConfig() {
 				hidden := next.Hidden
 				h.app.Post(func() { h.applyHiddenFromConfig(hidden) })
 			}
+			if next.Theme != prev.Theme {
+				h.app.Post(func() {
+					if applyTheme(resolveTheme()) {
+						h.touch()
+					}
+				})
+			}
+			if next.CardView != prev.CardView {
+				cardView := next.CardView
+				h.app.Post(func() { h.setCardView(cardView) })
+			}
 			h.app.Post(h.touch)
 		}
 		if mt := modTime(mainCfgPath); mt != lastMain {
@@ -1261,11 +1339,12 @@ func watchConfig() {
 				dbg("config.json 读失败，语言/主题这次先不动: %v", err)
 				continue
 			}
-			dark := mainCfg.Theme == "night"
+			theme := mainCfg.Theme
 			lang := mainCfg.Language
 			h.app.Post(func() {
 				changedLang := setHelperLanguage(lang)
-				setDarkTheme(dark)
+				mainThemeID = theme
+				applyTheme(resolveTheme())
 				if changedLang {
 					writeHelperStatus()
 					h.chipsSig.Update(func(n int) int { return n + 1 })
@@ -1401,6 +1480,10 @@ func (a *hud) refilter() {
 	if filterChanged || a.hoverRow >= len(out) {
 		a.hoverRow = -1
 	}
+	if filterChanged || a.cardHover >= len(out) {
+		a.cardHover = -1
+		a.stopCardHover()
+	}
 	if filterChanged || clamped {
 		a.scrollToActiveNow()
 	}
@@ -1465,6 +1548,15 @@ func (a *hud) insertActive() {
 	if a.active >= 0 && a.active < len(a.visible) {
 		a.insertPrompt(a.visible[a.active])
 	}
+}
+
+// moveVertical ↑↓：列表里一行一条，动一格；卡片式一行两张卡，动两格。
+func (a *hud) moveVertical(d int) {
+	if a.cardView {
+		a.moveActive(2 * d)
+		return
+	}
+	a.moveActive(d)
 }
 
 func (a *hud) moveActive(d int) {

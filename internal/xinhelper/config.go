@@ -46,6 +46,11 @@ type Config struct {
 	AutoStart           bool   `json:"autoStart"`
 	LastCollectCategory string `json:"lastCollectCategory,omitempty"`
 
+	// Theme 浮窗自己选的主题色 id（主程序 10 个主题之一）；空 = 跟随主程序的主题。
+	Theme string `json:"theme,omitempty"`
+	// CardView 提示词列表用卡片式展示（false = 列表）。
+	CardView bool `json:"cardView,omitempty"`
+
 	// 浮标位置（窗口左上角，DIP，含四周阴影边）与展开面板的尺寸（含阴影边）。
 	// nil（JSON 里没有这两个键）表示还没记过：启动时回落到 placePoint（贴配置里的
 	// 那条边）。不能用 0 当哨兵 —— (0,0) 是合法坐标（左上角那块屏的原点）。

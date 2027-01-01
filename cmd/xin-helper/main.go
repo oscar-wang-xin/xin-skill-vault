@@ -57,8 +57,8 @@ func main() {
 		if mainCfg.PromptRoot != "" {
 			promptsRoot = mainCfg.PromptRoot
 		}
-		setHelperLanguage(mainCfg.Language)    // 界面语言跟着主程序的语言设置走
-		setDarkTheme(mainCfg.Theme == "night") // 浮窗跟着主程序的主题走
+		setHelperLanguage(mainCfg.Language) // 界面语言跟着主程序的语言设置走
+		mainThemeID = mainCfg.Theme         // 「跟随主程序」时用的主题（真正上色在 hud.json 读完后）
 	} else {
 		dbg("config.json 读失败，语言/主题先用默认值: %v", err)
 	}
@@ -75,6 +75,8 @@ func main() {
 		cfg.Enabled = true
 	}
 	storeCfg(cfg)
+	// 浮窗主题：hud.json 里自己选过（theme）就用它，否则跟随主程序的主题。
+	applyTheme(resolveTheme())
 
 	// 主程序「设置 → 浮动栏」关掉之后（enabled=false）浮窗不该再跑：开机自启那条登记键
 	// 是按 autoStart 写的，登录时仍会把本进程拉起来 —— 这里直接退出。
