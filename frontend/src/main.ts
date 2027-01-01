@@ -7,7 +7,6 @@ import { t } from "./i18n";
 import { initLocale } from "./lib/i18n";
 import { logClientError } from "./services/vault";
 import "./styles/app.css";
-import "./lib/fireworks-2027";
 
 initLocale();
 

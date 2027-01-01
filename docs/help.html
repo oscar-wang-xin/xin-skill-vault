@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Xin Skill Vault 使用帮助 · v0.6.15</title>
+<title>Xin Skill Vault 使用帮助 · v0.6.16</title>
 <meta name="description" content="Xin Skill Vault 的完整使用说明：安装、技能库、市场、分发、提示词、设置与备份。">
 <style>
   :root {
@@ -230,7 +230,7 @@
       <path d="M5 3h9l5 5v13H5Z"/><path d="M14 3v5h5"/>
     </svg>
     <b>Xin Skill Vault 使用帮助</b>
-    <span class="ver">v0.6.15</span>
+    <span class="ver">v0.6.16</span>
   </div>
   <span class="spacer"></span>
   <label class="search">
@@ -262,7 +262,7 @@
   <main id="doc">
 <h1>Xin Skill Vault 使用帮助</h1>
 <blockquote>
-<p>适用版本 <strong>0.6.15</strong> ｜ 更新于 2026-12-31</p>
+<p>适用版本 <strong>0.6.16</strong> ｜ 更新于 2027-01-01</p>
 <p>这份文档随每个版本更新。软件内点击右上角的 ? 图标（或「设置 → 关于 → 使用帮助」）打开的是同一份内容；
 HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.html</code>），在线版见 <a href="https://app.zhi-wo.com/app/xin-skill-vault-new/help.html">https://app.zhi-wo.com/app/xin-skill-vault-new/help.html</a>。</p>
 </blockquote>
@@ -705,16 +705,16 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <h3>7.8 提示词浮窗（xin-helper）</h3>
 <p>「提示词浮窗」是独立的桌面小工具（<code>xin-helper.exe</code>，随 Windows 安装包一起提供），不用打开主程序也能在别的应用里用提示词库。</p>
 <ul>
-<li><strong>形态</strong>：贴屏幕边缘的一个小火箭图标；鼠标在它上面<strong>停留约 1 秒</strong>、单击它、或按 <code>Ctrl+Alt+P</code> 展开面板（搜索 + 分类 + 列表）。按住图标可拖动（松手时离屏幕边缘 8px 以内自动吸附）。</li>
+<li><strong>形态</strong>：贴屏幕边缘的一个小火箭图标；鼠标在它上面<strong>停留约 1 秒</strong>、单击它、或按 <code>Ctrl+Alt+P</code> 展开面板（搜索 + 分类 + 列表）。按住图标可拖动（松手时离屏幕边缘 8px 以内自动吸附）。面板是液体玻璃外观；展开时从浮标位置缩放弹出，收起时缩回浮标处。</li>
 <li><strong>自动收起</strong>：鼠标移出面板就自动收起；标题行的「保持打开」可让它保持展开（再点「取消保持」恢复自动收起）。</li>
 <li><strong>记忆</strong>：浮标位置、以及它当前是显示还是隐藏，都会被记住，下次启动沿用；设置里选「默认展开」时启动后直接展开面板。在设置里重新打开「启用浮动栏」会恢复成显示。</li>
 <li><strong>插入</strong>：在任意应用里把光标放好 → 点面板里的提示词 → 文字整段粘贴到光标处；仅在完整备份系统剪贴板后短暂借用并原样还原，备份不了则取消插入，不覆盖原有剪贴内容。</li>
 <li><strong>收集</strong>：选中一段文字 → 按 <code>Ctrl+Alt+S</code>，或点选区旁的划词工具条 → 弹出「收纳卡」→ 保存成一条新提示词；分类默认用上次使用过的，可在设置里改成固定分类。选区通过系统 UI Automation 只读；读不到时只读剪贴板文本兜底，全程不修改剪贴板、不注入按键。</li>
 <li><strong>划词工具条</strong>：开启「划词助手」后，选中文字时在光标旁出现：保存提示词 / 复制 / 关闭；在别处点一下（选区取消）会立刻收起。不安装全局鼠标钩子、不模拟 Ctrl+C；点「保存提示词」不写剪贴板，点「复制」才写入剪贴板，点提示词插入则在完整备份后短暂借用并还原。</li>
 <li><strong>资源上限</strong>：浮窗进程使用空闲优先级运行，CPU 上限 10%、内存上限 384 MiB，不会抢占系统其它程序的资源。</li>
-<li><strong>新增提示词</strong>：面板顶部的「新增提示词」按钮可直接新建一条提示词（标题 / 分类 / 标签 / 正文）。</li>
+<li><strong>新增提示词</strong>：面板顶部的「新增提示词」按钮可直接新建一条提示词（标题 / 分类 / 标签 / 正文）；分类框右侧的下拉箭头可展开已有分类选用，也可直接在分类框里输入新分类名。</li>
 <li><strong>置顶</strong>：列表每条的图钉可置顶 / 取消，可多条置顶，最后置顶的排最上。</li>
-<li><strong>悬停提示</strong>：鼠标在列表行上停一会儿会显示这条提示词的正文；正文取「提示词管理」里置顶的那个版本，不是最新草稿。</li>
+<li><strong>悬停提示</strong>：鼠标在列表行上停一会儿会显示这条提示词的正文；正文取「提示词管理」里置顶的那个版本，不是最新草稿。浮层是液体玻璃外观，出现时从下方浮起淡入。</li>
 <li><strong>同步</strong>：提示词库变了（在主程序里新增、编辑、删除、置顶，或直接改了提示词文件），已经展开的列表会自动刷新。</li>
 <li><strong>退出</strong>：面板底部的「退出」会把「启用浮动栏」一起关掉（设置里的开关同步变为关闭）再退出浮窗；主程序托盘菜单的「退出」会连同主程序一起退出。</li>
 <li><strong>自愈</strong>：启用浮动栏后，浮窗进程若意外退出（崩溃或被任务管理器结束），主程序约 30 秒内会自动把它重新拉起来。</li>
@@ -1037,7 +1037,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 </div>
 
 <footer class="page-foot">
-  <span>与仓库里的 <code>docs/help.md</code> 是同一份内容，更新于 2026-12-31。</span>
+  <span>与仓库里的 <code>docs/help.md</code> 是同一份内容，更新于 2027-01-01。</span>
   <span class="spacer"></span>
   <a href="https://github.com/oscar-wang-xin/xin-skill-vault">GitHub 仓库</a>
   <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases">下载最新版本</a>

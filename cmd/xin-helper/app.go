@@ -152,6 +152,28 @@ type hud struct {
 	collecting bool
 	addMode    bool
 	keepOpen   bool
+	catOpen    bool // 分类下拉是否展开（收集卡 / 新增提示词卡共用）
+
+	// 展开 / 收起动画（每帧由 Tween 写回这些数值并 touch 重画）
+	panelScale float64 // 卡片缩放：0.22 ↔ 1
+	panelFade  float64 // 卡片透明度：0 ↔ 1
+	iconScale  float64 // 浮标缩放（展开时放大融化、收起后弹回）
+	iconFade   float64 // 浮标透明度
+	sheenVal   float64 // 展开时扫过玻璃的高光进度 0→1
+
+	panelScaleRun *core.AnimationRun
+	panelFadeRun  *core.AnimationRun
+	iconScaleRun  *core.AnimationRun
+	iconFadeRun   *core.AnimationRun
+	sheenRun      *core.AnimationRun
+	tipProg       float64 // 悬停正文 tip 的入场进度 0→1
+	tipRun        *core.AnimationRun
+	tipArmed      bool // tipEnter 已排队，避免 OnMouseEnter + OnFocus 双触发把 500ms 延迟重置
+
+	closing  bool    // 收起动画进行中
+	closeGen int     // 收起动画代际：后起的展开/收起会让旧的 done 回调失效
+	originX  float64 // 面板缩放原点（相对卡片宽度的百分比 0..100）
+	originY  float64 // 同上，高度
 
 	// 收集 / 添加卡片的字段
 	cTitle, cCategory, cTags, cBody string
@@ -220,6 +242,7 @@ func (a *hud) touch() {
 // setCollecting 切「收集卡 ↔ 主面板」：结构信号变了，视图那边才会重建那棵子树。
 func (a *hud) setCollecting(v bool) {
 	a.collecting = v
+	a.catOpen = false // 卡片开/关都把分类下拉收起
 	if a.collectingSig != nil {
 		a.collectingSig.Set(v)
 	}
@@ -242,6 +265,9 @@ func App(app *core.Scope) {
 	h.themeSig = core.NewSignal(app, 0)
 	h.collectingSig = core.NewSignal(app, false)
 	h.chipsSig = core.NewSignal(app, 0)
+	h.panelScale, h.panelFade = 1, 1
+	h.iconScale, h.iconFade = 1, 1
+	h.sheenVal = 0
 	h.helperHidden = snapshotCfg().Hidden // 上次被藏起来了 → 这次启动仍保持隐藏
 	h.reload()
 
@@ -509,6 +535,139 @@ func (a *hud) resizePanel(w, hh int) {
 	})
 }
 
+// ---------- 展开 / 收起动画 ----------
+
+// 缓动：展开带一点回弹（outBack），收起往里收（inCubic）。
+var (
+	easeOutBack  = core.BezierEasing(core.Curve{X1: 0.34, Y1: 1.56, X2: 0.64, Y2: 1})
+	easeOutCubic = core.BezierEasing(core.Curve{X1: 0.22, Y1: 0.61, X2: 0.36, Y2: 1})
+	easeInCubic  = core.BezierEasing(core.Curve{X1: 0.32, Y1: 0, X2: 0.67, Y2: 0.78})
+)
+
+// animTimeUnit 动画时长单位：正常 1ms；排查动画时可临时调大做慢放。
+var animTimeUnit = time.Millisecond
+
+func animDur(ms int) time.Duration { return time.Duration(ms) * animTimeUnit }
+
+// setOrigin 用展开时算出的卡片左上角 (x, y) 与窗口尺寸 (w, hh) 求缩放原点（百分比）：
+// 面板从浮标这一侧「长出来」，缩到最小时缩回浮标处。
+// 不用 Frame()：刚 SetFrame 完立刻读还是旧值（第一帧会读成 0,0）。
+func (a *hud) setOrigin(x, y, w, hh int) {
+	icx := float64(a.iconPosX + shadowPad + iconSize/2)
+	icy := float64(a.iconPosY + shadowPad + iconSize/2)
+	cardW := float64(w - 2*shadowPad)
+	cardH := float64(hh - 2*shadowPad)
+	ox := (icx - float64(x)) / cardW
+	oy := (icy - float64(y)) / cardH
+	a.originX = clamp01(ox) * 100
+	a.originY = clamp01(oy) * 100
+	dbg("origin %.0f,%.0f (x=%d y=%d w=%d h=%d)", a.originX, a.originY, x, y, w, hh)
+}
+
+func clamp01(v float64) float64 {
+	if v < 0 {
+		return 0
+	}
+	if v > 1 {
+		return 1
+	}
+	return v
+}
+
+// animTo 把某数值在 ms 内从 cur 缓动到 to：每帧写回并 touch 重画；开始时停掉同类上一段动画。
+func (a *hud) animTo(slot **core.AnimationRun, set func(float64), cur, to float64, ms int, e core.Easing, done func(bool)) {
+	if a.app == nil {
+		return
+	}
+	if *slot != nil {
+		(*slot).Stop()
+	}
+	*slot = a.app.Tween(cur, to, core.TimingConfig{Duration: animDur(ms), Easing: e}, func(v float64) {
+		set(v)
+		a.touch()
+	}, done)
+}
+
+// playSheen 展开时让一道高光斜着扫过玻璃一次（sheenVal 0→1）。
+func (a *hud) playSheen() {
+	if a.app == nil {
+		return
+	}
+	if a.sheenRun != nil {
+		a.sheenRun.Stop()
+	}
+	a.sheenVal = 0
+	a.touch()
+	a.sheenRun = a.app.Tween(0, 1, core.TimingConfig{Duration: animDur(660), Delay: animDur(70), Easing: easeOutCubic}, func(v float64) {
+		a.sheenVal = v
+		a.touch()
+	}, nil)
+}
+
+// tipEnter 鼠标停在某条提示词上：延迟（对齐 NSGo tooltip 的 500ms）后播正文 tip 的入场动画。
+// tipArmed 防重入：OnMouseEnter 与 OnFocus 接连触发时，只排一次（不然延迟会被重置）。
+func (a *hud) tipEnter() {
+	if a.app == nil || a.tipArmed {
+		return
+	}
+	a.tipArmed = true
+	if a.tipRun != nil {
+		a.tipRun.Stop()
+	}
+	a.tipProg = 0
+	a.touch()
+	a.tipRun = a.app.Tween(0, 1, core.TimingConfig{Duration: animDur(320), Delay: animDur(500), Easing: easeOutBack}, func(v float64) {
+		a.tipProg = v
+		a.touch()
+	}, nil)
+}
+
+// tipLeave 鼠标离开：停掉入场动画并复原（tip 本身由 NSGo 收起）。
+func (a *hud) tipLeave() {
+	a.tipArmed = false
+	if a.tipRun != nil {
+		a.tipRun.Stop()
+		a.tipRun = nil
+	}
+	if a.tipProg != 0 {
+		a.tipProg = 0
+		a.touch()
+	}
+}
+
+// stopIntroAnims 面板收起时停掉只服务于展开态的两段动画（扫光 / 悬停 tip 入场）并归零，
+// 免得窗口藏起来后 Tween 还在空转重画；不清的话下次展开的首次悬停也可能跳过入场动画。
+func (a *hud) stopIntroAnims() {
+	if a.sheenRun != nil {
+		a.sheenRun.Stop()
+		a.sheenRun = nil
+	}
+	if a.tipRun != nil {
+		a.tipRun.Stop()
+		a.tipRun = nil
+	}
+	a.sheenVal, a.tipProg, a.tipArmed = 0, 0, false
+}
+
+// animatePanelOpen 展开动画：气泡从浮标处弹出来（轻微过冲）淡入；浮标放大融化。
+func (a *hud) animatePanelOpen(fresh bool) {
+	if fresh {
+		// 先把起始帧摆好再 Show，避免闪一帧「完全展开」
+		a.panelScale, a.panelFade = 0.22, 0
+		a.touch()
+		a.panelWin.Show()
+	}
+	a.animTo(&a.panelScaleRun, func(v float64) { a.panelScale = v }, a.panelScale, 1, 400, easeOutBack, nil)
+	a.animTo(&a.panelFadeRun, func(v float64) { a.panelFade = v }, a.panelFade, 1, 240, easeOutCubic, nil)
+	a.animTo(&a.iconScaleRun, func(v float64) { a.iconScale = v }, a.iconScale, 1.4, 170, easeOutCubic, nil)
+	a.animTo(&a.iconFadeRun, func(v float64) { a.iconFade = v }, a.iconFade, 0, 150, easeOutCubic, func(finished bool) {
+		if finished && a.open && !a.helperHidden {
+			a.iconWin.Hide()
+		}
+	})
+	a.playSheen()
+}
+
 // expandPanel 展开面板：显示、聚焦、重读提示词。
 func (a *hud) expandPanel() { a.expandPanelWith(true) }
 
@@ -521,6 +680,8 @@ func (a *hud) expandPanelWith(activate bool) {
 	}
 	wasOpen := a.open
 	a.open = true
+	a.closing = false
+	a.closeGen++ // 让上一段收起的 done 回调失效
 	a.reloadAsync()
 	w, hh := winPanelW, winPanelH
 	if a.userResized {
@@ -535,9 +696,12 @@ func (a *hud) expandPanelWith(activate bool) {
 			X: core.Points(x - shadowPad), Y: core.Points(y - shadowPad),
 			Width: core.Points(w), Height: core.Points(hh), Move: true,
 		})
+		a.setOrigin(x, y, w, hh)
+		a.animatePanelOpen(true)
+	} else {
+		a.iconWin.Hide()
+		a.panelWin.Show()
 	}
-	a.iconWin.Hide()
-	a.panelWin.Show()
 	if activate {
 		a.panelWin.Focus()
 		if a.searchRef != nil {
@@ -551,7 +715,7 @@ func (a *hud) expandPanelWith(activate bool) {
 	dbg("expandPanel activate=%v frame=%.0f,%.0f,%.0f,%.0f cursor=%d,%d insideArmed=%v", activate, fr.X, fr.Y, fr.Width, fr.Height, a.lastCursorX, a.lastCursorY, a.insideArmed)
 }
 
-// collapsePanel 收起成 44×44 浮标（回到浮标原来的位置）。
+// collapsePanel 收起成 44×44 浮标（回到浮标原来的位置）：先播收回动画，缩回浮标处后再换回浮标。
 func (a *hud) collapsePanel() {
 	a.open = false
 	a.setCollecting(false)
@@ -562,13 +726,37 @@ func (a *hud) collapsePanel() {
 	a.insideArmed = false
 	a.hoverArmed = false // 鼠标还停在图标上的话，先移开才允许再次悬停展开
 	a.hoverSince = time.Time{}
+	a.stopIntroAnims() // 扫光 / 悬停 tip 入场动画停掉归零
 	a.touch()
-	if a.panelWin != nil {
+	if a.panelWin == nil {
+		return
+	}
+	if a.closing {
+		return
+	}
+	a.closing = true
+	a.closeGen++
+	gen := a.closeGen
+	a.animTo(&a.panelFadeRun, func(v float64) { a.panelFade = v }, a.panelFade, 0, 190, easeInCubic, nil)
+	a.animTo(&a.panelScaleRun, func(v float64) { a.panelScale = v }, a.panelScale, 0.22, 230, easeInCubic, func(finished bool) {
+		if gen != a.closeGen {
+			return // 已被更晚的展开 / 收起取代，旧回调不再动状态
+		}
+		a.closing = false
+		if !finished || a.open {
+			return
+		}
 		a.panelWin.Hide()
-	}
-	if a.iconWin != nil && !a.helperHidden {
-		a.iconWin.Show()
-	}
+		if a.iconWin != nil && !a.helperHidden {
+			// 先把浮标摆到「弹回」的起始帧再显示，避免闪一帧旧状态
+			a.iconScale, a.iconFade = 0.55, 0
+			a.touch()
+			a.iconWin.Show()
+			a.animTo(&a.iconScaleRun, func(v float64) { a.iconScale = v }, a.iconScale, 1, 320, easeOutBack, nil)
+			a.animTo(&a.iconFadeRun, func(v float64) { a.iconFade = v }, a.iconFade, 1, 200, easeOutCubic, nil)
+		}
+		dbg("collapsePanel: done")
+	})
 	dbg("collapsePanel")
 }
 
