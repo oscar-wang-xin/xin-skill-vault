@@ -79,6 +79,7 @@ export const settingsMessages = {
   "settings.export": { zh: "导出", en: "Export" },
   "settings.export_a_backup_package_without_the_skill_body": { zh: "导出一份不含技能正文的备份包", en: "Export a backup package without the skill body" },
   "settings.export_configurations_tags_notes_and_lists_without_skill_text": { zh: "导出配置、标签、笔记与清单（不含技能正文）", en: "Export configurations, tags, notes and lists (without skill text)" },
+  "settings.backup_excludes_attachments": { zh: "备份不包括附件类资源（效果附件的图片、视频、PDF 等文件）", en: "Backups do not include attachments (effect images, videos, PDFs and other files)" },
   "settings.export_desensitization_configuration_logs_environment_and_databa": { zh: "导出脱敏配置、日志、环境与数据库统计", en: "Export desensitization configuration, logs, environment and database statistics" },
   "settings.export_diagnostic_package": { zh: "导出诊断包", en: "Export diagnostic package" },
   "settings.failed_to_clear_logs_backend_unavailable": { zh: "清除日志失败：后端不可用", en: "Failed to clear logs: backend unavailable" },

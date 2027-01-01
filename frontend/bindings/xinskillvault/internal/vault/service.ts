@@ -19,6 +19,14 @@ import * as ipc$0 from "../ipc/models.js";
 import * as $models from "./models.js";
 
 /**
+ * AddPromptAsset 给某个提示词的某个版本新增一条效果附件。DataBase64 是文件内容的
+ * base64；写盘后给图片生成缩略图（<id>.thumb.jpg）。单个 ≤ 50MB，最多可添加 20 个附件。
+ */
+export function AddPromptAsset(req: ipc$0.AddPromptAssetRequest): $CancellablePromise<ipc$0.PromptAssetDTO> {
+    return $Call.ByID(4173279764, req);
+}
+
+/**
  * AddPromptTip 把一条技巧写进「我的提示词」，分类不存在时自动创建。
  */
 export function AddPromptTip(req: ipc$0.AddPromptTipRequest): $CancellablePromise<ipc$0.PromptDTO> {
@@ -214,6 +222,13 @@ export function DeleteProject(id: string): $CancellablePromise<void> {
  */
 export function DeletePrompt(id: string): $CancellablePromise<void> {
     return $Call.ByID(518754246, id);
+}
+
+/**
+ * DeletePromptAsset 删除一条效果附件：先删文件（原件 + 缩略图）再删索引。
+ */
+export function DeletePromptAsset(id: string): $CancellablePromise<void> {
+    return $Call.ByID(3923414834, id);
 }
 
 /**
@@ -620,6 +635,13 @@ export function ListProjects(): $CancellablePromise<ipc$0.ProjectDTO[] | null> {
 }
 
 /**
+ * ListPromptAssets 列出某个提示词的全部效果附件（所有版本，按创建时间正序）。
+ */
+export function ListPromptAssets(promptID: string): $CancellablePromise<ipc$0.PromptAssetDTO[] | null> {
+    return $Call.ByID(454342556, promptID);
+}
+
+/**
  * ListPromptCategories 扫描 promptRoot，返回真实目录与每个分类的提示词数量。
  */
 export function ListPromptCategories(): $CancellablePromise<ipc$0.PromptCategoryDTO[] | null> {
@@ -741,6 +763,13 @@ export function OpenPath(which: string): $CancellablePromise<void> {
 }
 
 /**
+ * OpenPromptAsset 用系统默认程序打开效果附件的原件（视频/PDF/其他格式的兜底预览）。
+ */
+export function OpenPromptAsset(id: string): $CancellablePromise<void> {
+    return $Call.ByID(1146738827, id);
+}
+
+/**
  * OpenPromptInboxDir 在文件管理器里打开收件箱；目录不存在时先建出来。
  * 用户点「打开收件箱」通常是想往里丢文件，所以不存在就建，
  * 不像 OpenPath 那样对不存在的目录报错。
@@ -788,6 +817,13 @@ export function PinPromptVersion(req: ipc$0.PinPromptVersionRequest): $Cancellab
  */
 export function Ping(): $CancellablePromise<ipc$0.PingResponse> {
     return $Call.ByID(1687028903);
+}
+
+/**
+ * PromptAssetFile 资源服务（/__prompt-assets/<id>[?thumb=1]）用：返回磁盘路径与 MIME。
+ */
+export function PromptAssetFile(id: string, thumb: boolean): $CancellablePromise<ipc$0.PromptAssetFileDTO> {
+    return $Call.ByID(2692787041, id, thumb);
 }
 
 /**
@@ -1179,6 +1215,13 @@ export function UpdateProject(req: ipc$0.UpdateProjectRequest): $CancellableProm
  */
 export function UpdatePrompt(req: ipc$0.UpdatePromptRequest): $CancellablePromise<ipc$0.PromptDTO> {
     return $Call.ByID(3010446176, req);
+}
+
+/**
+ * UpdatePromptAssetNote 改某条效果附件的备注（最多 500 字）。
+ */
+export function UpdatePromptAssetNote(req: ipc$0.UpdatePromptAssetNoteRequest): $CancellablePromise<void> {
+    return $Call.ByID(3751911884, req);
 }
 
 /**

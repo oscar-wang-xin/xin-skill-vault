@@ -216,6 +216,10 @@ func (s *Service) syncPromptIndexScoped(files map[string][]promptFile, scoped bo
 			present[fmt.Sprintf("%s-v%d", id, v.Version)] = true
 		}
 	}
+	// 索引里被清掉的版本 / 提示词：事务提交后把各自的效果附件一起清掉（附件文件不在索引事务里）。
+	type removedAsset struct{ promptID, tag string }
+	var removedAssets []removedAsset
+	var removedPrompts []string
 	for versionID := range known {
 		if present[versionID] {
 			continue
@@ -229,8 +233,20 @@ func (s *Service) syncPromptIndexScoped(files map[string][]promptFile, scoped bo
 		if _, err := tx.Exec("DELETE FROM prompt_versions WHERE id = ?", versionID); err != nil {
 			return ipc.Wrap(ipc.CodeDB, "清理提示词版本索引失败", err)
 		}
+		if idx := strings.LastIndex(versionID, "-v"); idx > 0 {
+			removedAssets = append(removedAssets, removedAsset{promptID: owner[versionID], tag: versionID[idx+1:]})
+		}
 	}
-	// 版本已经全没了的提示词行也清掉，避免列表里出现空壳。
+	// 版本已经全没了的提示词行也清掉，避免列表里出现空壳；先记下 id，提交后清它们的效果附件。
+	if ids, qerr := tx.Query("SELECT id FROM prompts WHERE id NOT IN (SELECT DISTINCT prompt_id FROM prompt_versions)"); qerr == nil {
+		for ids.Next() {
+			var id string
+			if err := ids.Scan(&id); err == nil {
+				removedPrompts = append(removedPrompts, id)
+			}
+		}
+		ids.Close()
+	}
 	if _, err := tx.Exec("DELETE FROM prompts WHERE id NOT IN (SELECT DISTINCT prompt_id FROM prompt_versions)"); err != nil {
 		return ipc.Wrap(ipc.CodeDB, "清理提示词索引失败", err)
 	}
@@ -283,7 +299,17 @@ ON CONFLICT(id) DO UPDATE SET
 			}
 		}
 	}
-	return tx.Commit()
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	// 索引里清掉的版本 / 提示词，对应的效果附件（文件 + 记录）一并清理，避免留下孤儿附件。
+	for _, r := range removedAssets {
+		s.deletePromptAssetsWhere(r.promptID, r.tag)
+	}
+	for _, id := range removedPrompts {
+		s.deletePromptAssetsWhere(id, "")
+	}
+	return nil
 }
 
 // promptCreatedTime 返回提示词的创建时间。
@@ -1134,6 +1160,8 @@ WHERE pv.prompt_id = ? AND pv.tag = ?`, req.PromptID, req.Tag).Scan(&promptID, &
 	if _, err := s.conn.Exec("DELETE FROM prompt_versions WHERE prompt_id = ? AND tag = ?", promptID, tag); err != nil {
 		return out, ipc.Wrap(ipc.CodeDB, "删除提示词版本失败", err)
 	}
+	// 这个版本的效果附件一并删掉。
+	s.deletePromptAssetsWhere(promptID, tag)
 	list, err := s.ListPrompts()
 	if err != nil {
 		return out, err
@@ -1198,6 +1226,8 @@ func (s *Service) DeletePrompt(id string) error {
 	if _, err := s.conn.Exec("DELETE FROM prompts WHERE id = ?", id); err != nil {
 		return ipc.Wrap(ipc.CodeDB, "删除提示词失败", err)
 	}
+	// 效果附件随提示词一起删掉（文件 + 索引）。
+	s.deletePromptAssetsWhere(id, "")
 	s.bumpPromptLibrary()
 	return nil
 }

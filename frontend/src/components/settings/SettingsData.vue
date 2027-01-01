@@ -324,7 +324,11 @@ const confirmClearLogs = async () => {
             </div>
 
             <div class="set-row">
-              <div class="sr-text"><b>{{ $t("settings.backup") }}</b><span>{{ $t("settings.export_configurations_tags_notes_and_lists_without_skill_text") }}</span></div>
+              <div class="sr-text">
+                <b>{{ $t("settings.backup") }}</b>
+                <span>{{ $t("settings.export_configurations_tags_notes_and_lists_without_skill_text") }}</span>
+                <span class="sr-note">{{ $t("settings.backup_excludes_attachments") }}</span>
+              </div>
               <div class="sr-ctl">
                 <button class="btn sm" type="button" :data-tip="$t('settings.import_backup_it_will_take_effect_after_restarting_the_applicati')" @click="importBackup">{{ $t("settings.import_backup") }}</button>
                 <button class="btn sm" type="button" :data-tip="$t('settings.export_a_backup_package_without_the_skill_body')" @click="exportBackup">
@@ -496,6 +500,14 @@ const confirmClearLogs = async () => {
 
 .sr-ctl .muted {
   font-size: 11px;
+}
+
+/* 备份说明的第二行：备份不包括附件类资源 */
+.sr-note {
+  display: block;
+  font-size: 11px;
+  color: var(--text-3);
+  margin-top: 1px;
 }
 
 .log-clear-check {

@@ -2,6 +2,7 @@
  * 提示词：卡片增删改、版本置顶、Prompt Lab 体检与修复、技巧清单、分类与导入导出。
  */
 import type {
+  AddPromptAssetRequest,
   AddPromptTipRequest,
   BatchUpdatePromptsRequest,
   BatchUpdatePromptsResult,
@@ -13,6 +14,7 @@ import type {
   PromptInboxStatusDTO,
   PinPromptRequest,
   PinPromptVersionRequest,
+  PromptAssetDTO,
   PromptCategoryDTO,
   PromptCategoryRequest,
   PromptDTO,
@@ -21,6 +23,7 @@ import type {
   PromptLabSuggestionDTO,
   PromptScoreDTO,
   PromptTipFeedDTO,
+  UpdatePromptAssetNoteRequest,
   UpdatePromptRequest,
 } from "../../../bindings/xinskillvault/internal/ipc/models.js";
 import * as VaultService from "../../../bindings/xinskillvault/internal/vault/service.js";
@@ -269,4 +272,64 @@ export async function batchUpdatePrompts(
   req: BatchUpdatePromptsRequest,
 ): Promise<BatchUpdatePromptsResult | null> {
   try { return await VaultService.BatchUpdatePrompts(req); } catch (error) { captureServiceError(error); return null; }
+}
+
+/* ---------- 效果附件：提示词（按版本）的图片 / 视频 / PDF 等效果样例 ---------- */
+
+/** 列出某条提示词的全部效果附件（所有版本）。后端不可用时返回 null。 */
+export async function listPromptAssets(promptId: string): Promise<PromptAssetDTO[] | null> {
+  try {
+    return await VaultService.ListPromptAssets(promptId);
+  } catch (error) {
+    captureServiceError(error);
+    return null;
+  }
+}
+
+/** 新增一条效果附件（文件内容以 base64 传）。失败返回 null。 */
+export async function addPromptAsset(req: AddPromptAssetRequest): Promise<PromptAssetDTO | null> {
+  try {
+    return await VaultService.AddPromptAsset(req);
+  } catch (error) {
+    captureServiceError(error);
+    return null;
+  }
+}
+
+/** 改某条效果附件的备注；失败返回 false。 */
+export async function updatePromptAssetNote(req: UpdatePromptAssetNoteRequest): Promise<boolean> {
+  try {
+    await VaultService.UpdatePromptAssetNote(req);
+    return true;
+  } catch (error) {
+    captureServiceError(error);
+    return false;
+  }
+}
+
+/** 删除一条效果附件；失败返回 false。 */
+export async function deletePromptAsset(id: string): Promise<boolean> {
+  try {
+    await VaultService.DeletePromptAsset(id);
+    return true;
+  } catch (error) {
+    captureServiceError(error);
+    return false;
+  }
+}
+
+/** 用系统默认程序打开效果附件原件（视频 / PDF / 其他格式的兜底）。 */
+export async function openPromptAsset(id: string): Promise<boolean> {
+  try {
+    await VaultService.OpenPromptAsset(id);
+    return true;
+  } catch (error) {
+    captureServiceError(error);
+    return false;
+  }
+}
+
+/** 效果附件的资源地址：原件走 /__prompt-assets/<id>，图片缩略图加 ?thumb=1。 */
+export function promptAssetURL(id: string, thumb = false): string {
+  return `/__prompt-assets/${encodeURIComponent(id)}${thumb ? "?thumb=1" : ""}`;
 }

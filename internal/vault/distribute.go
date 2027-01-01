@@ -299,8 +299,11 @@ ON CONFLICT(skill_id, agent_id) DO UPDATE SET
 }
 
 func within(root, path string) bool {
-	root = normalizePath(root)
-	path = normalizePath(path)
+	root = canonicalPath(root)
+	path = canonicalPath(path)
+	if root == "" {
+		return false
+	}
 	if runtime.GOOS == "windows" {
 		root = strings.ToLower(root)
 		path = strings.ToLower(path)

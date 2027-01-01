@@ -48,6 +48,7 @@ func (a *hud) setCardView(v bool) {
 	a.cardHover = -1
 	a.stopCardHover()
 	a.hoverRow = -1
+	a.insertHover = -1
 	if a.viewSig != nil {
 		a.viewSig.Update(func(n int) int { return n + 1 })
 	}
@@ -96,6 +97,23 @@ func (a *hud) cardHoverLeave(i int) {
 			a.cardHover = -1
 		}
 	})
+}
+
+// insertHoverEnter / insertHoverLeave：卡片上的「插入」按钮悬停态（背景高亮成主题色）。
+func (a *hud) insertHoverEnter(i int) {
+	if a.insertHover == i {
+		return
+	}
+	a.insertHover = i
+	a.touch()
+}
+
+func (a *hud) insertHoverLeave(i int) {
+	if a.insertHover != i {
+		return
+	}
+	a.insertHover = -1
+	a.touch()
 }
 
 // tweenCardHover 把悬停进度从当前值缓动到 to（0 或 1）。
@@ -153,7 +171,9 @@ func (a *hud) headerPan(ev core.PanEvent) {
 	case core.GestureEnded, core.GestureCancelled:
 		a.dragPanelTo(sx-a.panelDragOffX, sy-a.panelDragOffY)
 		a.panelDragged = true
-		dbg("panel drag end -> %d,%d", a.panelX, a.panelY)
+		// 拖到别处后鼠标稍微移开就会收起，很不好用：拖完自动打开「保持打开」
+		a.keepOpen = true
+		dbg("panel drag end -> %d,%d keepOpen=true", a.panelX, a.panelY)
 	}
 }
 

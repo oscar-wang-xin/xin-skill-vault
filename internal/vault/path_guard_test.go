@@ -29,7 +29,7 @@ func TestSafeAgentRootRejectsProtectedDirectories(t *testing.T) {
 	if err != nil {
 		t.Fatalf("custom agent directory should be allowed: %v", err)
 	}
-	if got != custom {
+	if !samePath(got, custom) {
 		t.Fatalf("agent root = %q, want %q", got, custom)
 	}
 }

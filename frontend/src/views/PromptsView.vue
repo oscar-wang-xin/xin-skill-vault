@@ -7,7 +7,7 @@
  * 脚本按功能块拆到 ./prompts/ 下的 composables（数据 / 筛选 / 编辑器 / 分类 / 导入导出 / 列宽），
  * 这里只负责组装：页签、键盘与焦点事件，以及模板用到的变量解构。
  */
-import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 
 import { tagOf } from "@/lib/tags";
 import { useTablistKeys } from "@/composables/useTablistKeys";
@@ -15,6 +15,7 @@ import { useFeatureStore } from "@/stores/features";
 import AppIcon from "@/components/AppIcon.vue";
 import EmptyState from "@/components/EmptyState.vue";
 import PromptBatchDialog from "@/components/prompts/PromptBatchDialog.vue";
+import PromptAssetsDialog from "@/components/prompts/PromptAssetsDialog.vue";
 import PromptInboxDialog from "@/components/prompts/PromptInboxDialog.vue";
 import PromptTips from "@/components/prompts/PromptTips.vue";
 import ViewHead from "@/components/ViewHead.vue";
@@ -25,6 +26,7 @@ import { usePromptEditor } from "./prompts/usePromptEditor";
 import { usePromptCategories } from "./prompts/usePromptCategories";
 import { usePromptTransfer } from "./prompts/usePromptTransfer";
 import { usePromptPaneResize } from "./prompts/usePromptPaneResize";
+import { MAX_PROMPT_ASSETS, usePromptAssets } from "./prompts/usePromptAssets";
 
 const { onTablistKeydown } = useTablistKeys();
 
@@ -117,6 +119,7 @@ const {
 const { category, searchInput, sortBy, sortDir, visiblePrompts, cardRows } = filters;
 const {
   open,
+  editId,
   versionIdx,
   draft,
   bodyPreview,
@@ -145,6 +148,48 @@ const {
 const { editCategory, addCategory, deleteCategory } = categoryActions;
 const { exporting, importing, exportPromptsRun, importPromptsRun } = transfer;
 const { SIDE_W_DEFAULT, sideW, splitPct, startSideDrag, startSplitDrag } = pane;
+
+/* ---------- 效果附件：按版本挂在提示词上的图片 / 视频 / PDF 等效果样例 ----------
+ * 抽屉里只显示入口（当前版本的附件缩略条 + 「管理效果附件」按钮）；
+ * 上传（拖文件 / 粘贴截图）与备注在 PromptAssetsDialog 弹窗里完成。 */
+const { assets: promptAssets, loadAssets, reset: resetAssets, assetThumbURL, assetURL } = usePromptAssets();
+/** 效果附件数量上限（与后端一致）。 */
+const maxAssets = MAX_PROMPT_ASSETS;
+/** 当前版本（右栏选中的版本）的 tag，例如 v3。 */
+const currentAssetTag = computed(() => currentVersions.value[versionIdx.value]?.tag || "");
+/** 当前版本的效果附件（附件按版本挂）。 */
+const currentAssets = computed(() => promptAssets.value.filter((a) => a.tag === currentAssetTag.value));
+/** 缩略图加载失败时退回原件（缩略图文件被删 / 损坏时不出现破图）。 */
+function onStripThumbError(e: Event): void {
+  const el = e.target as HTMLImageElement | null;
+  if (!el || el.dataset.fallback === "1") return;
+  const a = promptAssets.value.find((x) => x.id === el.dataset.assetId);
+  if (!a) return;
+  el.dataset.fallback = "1";
+  el.src = assetURL(a);
+}
+/** 还没保存过的新提示词没有版本：先保存，再挂附件。 */
+const canAttach = computed(() => !!editId.value && !!currentAssetTag.value);
+/** 效果附件弹窗开着没有。 */
+const assetsDialogOpen = ref(false);
+
+watch(
+  () => [open.value, editId.value] as const,
+  ([isOpen, id]) => {
+    if (isOpen && id) void loadAssets(id);
+    else resetAssets();
+    if (!isOpen) assetsDialogOpen.value = false;
+  },
+);
+
+function openAssetsDialog(): void {
+  if (canAttach.value) assetsDialogOpen.value = true;
+}
+/** 关弹窗后重新读一遍附件：缩略条的数量与缩略图要跟着弹窗里的增删更新。 */
+function closeAssetsDialog(): void {
+  assetsDialogOpen.value = false;
+  if (editId.value) void loadAssets(editId.value);
+}
 
 /* ---------- 键盘 ---------- */
 const onKey = (e: KeyboardEvent) => {
@@ -585,6 +630,50 @@ onBeforeUnmount(() => {
               </div>
             </div>
 
+            <!-- 效果附件入口：抽屉里只放缩略条 + 管理按钮，上传与备注在弹窗里 -->
+            <div class="pd-field pd-assets-field">
+              <div class="pd-content-head">
+                <label>{{ $t("prompts.asset_section") }}</label>
+                <span v-if="canAttach" class="muted pd-assets-count">{{ currentAssetTag }} · {{ currentAssets.length }}/{{ maxAssets }}</span>
+                <div class="grow"></div>
+                <button
+                  class="btn sm"
+                  type="button"
+                  :disabled="!canAttach"
+                  :data-tip="canAttach ? $t('prompts.asset_hint') : $t('prompts.asset_need_save_first')"
+                  @click="openAssetsDialog"
+                >
+                  <AppIcon name="layers" :size="12" />
+                  <span>{{ $t("prompts.asset_manage") }}</span>
+                </button>
+              </div>
+              <p v-if="!canAttach" class="muted pd-assets-empty">{{ $t("prompts.asset_need_save_first") }}</p>
+              <div v-else-if="currentAssets.length" class="pa-strip">
+                <button
+                  v-for="a in currentAssets"
+                  :key="a.id"
+                  class="pa-chip"
+                  type="button"
+                  :title="a.fileName"
+                  :aria-label="$t('prompts.asset_preview_aria', { name: a.fileName })"
+                  @click="openAssetsDialog"
+                >
+                  <img
+                    v-if="a.kind === 'image' && a.hasThumb"
+                    :src="assetThumbURL(a)"
+                    :data-asset-id="a.id"
+                    alt=""
+                    loading="lazy"
+                    @error="onStripThumbError"
+                  />
+                  <AppIcon v-else-if="a.kind === 'video'" name="play" :size="14" />
+                  <span v-else-if="a.kind === 'pdf'" class="pa-chip-pdf">PDF</span>
+                  <AppIcon v-else name="file" :size="14" />
+                </button>
+              </div>
+              <p v-else class="muted pd-assets-empty">{{ $t("prompts.asset_strip_empty") }}</p>
+            </div>
+
             <div class="pd-foot">
               <button
                 v-if="current"
@@ -661,6 +750,7 @@ onBeforeUnmount(() => {
       </aside>
     </Teleport>
 
+    <PromptAssetsDialog :open="assetsDialogOpen" :prompt-id="editId || ''" :tag="currentAssetTag" @close="closeAssetsDialog" />
     <PromptInboxDialog :open="inboxOpen" @close="inboxOpen = false" @imported="onInboxImported" />
     <PromptBatchDialog
       :open="batchOpen"

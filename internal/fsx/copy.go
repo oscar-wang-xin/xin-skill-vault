@@ -69,9 +69,12 @@ func IsLinkTo(path, source string) bool {
 		return false
 	}
 	// Windows 路径大小写不敏感：D:\Foo 与 d:\foo 是同一个目录，
-	// 按字符串比较会把正确链接判成指向别处。
+	// 按字符串比较会把正确链接判成指向别处；8.3 短名与长名（RUNNER~1 / runneradmin）
+	// 也指同一个目录，统一走 CanonicalPath 展开后再比。
+	srcAbs = CanonicalPath(srcAbs)
+	dstAbs = CanonicalPath(dstAbs)
 	if runtime.GOOS == "windows" {
-		return strings.EqualFold(filepath.Clean(srcAbs), filepath.Clean(dstAbs))
+		return strings.EqualFold(srcAbs, dstAbs)
 	}
-	return filepath.Clean(srcAbs) == filepath.Clean(dstAbs)
+	return srcAbs == dstAbs
 }

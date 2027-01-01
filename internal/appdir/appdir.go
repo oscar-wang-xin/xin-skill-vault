@@ -24,6 +24,7 @@ type Paths struct {
 	ConfigFile     string // ~/.xin-skill-vault/config.json
 	DBFile         string // ~/.xin-skill-vault/vault.db
 	Prompts        string // 默认 ~/.xin/prompts
+	PromptAssets   string // ~/.xin/prompts-assets：提示词的效果附件（图片/视频/PDF 原件）
 	// Portable 为 true 表示所有目录都在程序目录下，不写家目录。
 	Portable bool
 }
@@ -115,6 +116,7 @@ func Portable(dataDir string) Paths {
 		ConfigFile:     filepath.Join(dataDir, "config.json"),
 		DBFile:         filepath.Join(dataDir, "vault.db"),
 		Prompts:        filepath.Join(dataDir, "prompts"),
+		PromptAssets:   filepath.Join(dataDir, "prompts-assets"),
 		Portable:       true,
 	}
 }
@@ -131,6 +133,7 @@ func At(home string) Paths {
 		ConfigFile:     filepath.Join(app, "config.json"),
 		DBFile:         filepath.Join(app, "vault.db"),
 		Prompts:        filepath.Join(xin, "prompts"),
+		PromptAssets:   filepath.Join(xin, "prompts-assets"),
 	}
 }
 

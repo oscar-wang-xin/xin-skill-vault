@@ -396,6 +396,7 @@ docs/                    架构、开发与发布文档
 - [技巧清单格式](docs/prompt-tips.md)
 - [更新源格式](docs/update-sources.md)
 - [变更记录](CHANGELOG.md)
+- [v0.6.18 发布说明](docs/releases/v0.6.18.md)
 - [v0.6.17 发布说明](docs/releases/v0.6.17.md)
 - [v0.6.16 发布说明](docs/releases/v0.6.16.md)
 - [v0.6.15 发布说明](docs/releases/v0.6.15.md)

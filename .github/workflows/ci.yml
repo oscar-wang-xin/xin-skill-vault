@@ -2,7 +2,13 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+# 同一分支的新推送取消旧运行，省时间也少发邮件。
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   go:
@@ -18,13 +24,18 @@ jobs:
         working-directory: frontend
       - run: npm run build
         working-directory: frontend
+      # Wails 的 Linux 依赖：根包（main.go）的 cgo 需要 gtk4 / webkitgtk-6.0 的头文件。
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.26"
+          go-version-file: go.mod
           cache: true
       - run: go vet ./internal/... .
-      - run: test -z "$(gofmt -l ./internal .)"
-      - run: go test ./internal/...
+      - run: test -z "$(gofmt -l ./internal . ./cmd/xin-helper)"
+      - run: go test . ./internal/...
       - name: Coverage gate
         run: |
           go test ./internal/... -coverprofile=coverage.out
@@ -65,12 +76,12 @@ jobs:
         working-directory: frontend
       - uses: actions/setup-go@v5
         with:
-          go-version: "1.26"
+          go-version-file: go.mod
           cache: true
-      - run: go vet ./internal/... .
-      - run: go test ./internal/...
+      - run: go vet ./internal/... . ./cmd/xin-helper
+      - run: go test ./internal/... . ./cmd/xin-helper
       - name: Check gofmt
         shell: pwsh
         run: |
-          $files = gofmt -l ./internal .
+          $files = gofmt -l ./internal . ./cmd/xin-helper
           if ($files) { Write-Error ("gofmt needed:`n" + ($files -join "`n")); exit 1 }

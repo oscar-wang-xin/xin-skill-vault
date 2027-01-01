@@ -4,9 +4,11 @@ import (
 	"embed"
 	"io"
 	"log/slog"
+	"net/http"
 	"os"
 	"runtime"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -15,6 +17,7 @@ import (
 	"xinskillvault/internal/appdir"
 	"xinskillvault/internal/config"
 	"xinskillvault/internal/errmsg"
+	"xinskillvault/internal/ipc"
 	"xinskillvault/internal/logs"
 	"xinskillvault/internal/vault"
 	"xinskillvault/internal/version"
@@ -97,7 +100,8 @@ func main() {
 			application.NewService(vaultService),
 		},
 		Assets: application.AssetOptions{
-			Handler: application.AssetFileServerFS(assets),
+			Handler:    application.AssetFileServerFS(assets),
+			Middleware: promptAssetMiddleware(vaultService),
 		},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
@@ -319,6 +323,68 @@ func hasArg(args []string, want string) bool {
 		if a == want {
 			return true
 		}
+	}
+	return false
+}
+
+// promptAssetFileInfo 取附件路径与 MIME；独立出来供 main 的测试替换成临时文件。
+var promptAssetFileInfo = func(svc *vault.Service, id string, thumb bool) (ipc.PromptAssetFileDTO, error) {
+	return svc.PromptAssetFile(id, thumb)
+}
+
+// promptAssetMiddleware 给内嵌资源服务加一条只读路由：/__prompt-assets/<id>[?thumb=1]。
+//
+// 效果附件（图片 / 视频 / PDF）不经 base64 走绑定，直接流式返回文件；
+// http.ServeContent 带 Range 支持，视频可以拖动进度。
+func promptAssetMiddleware(svc *vault.Service) application.Middleware {
+	const prefix = "/__prompt-assets/"
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !strings.HasPrefix(r.URL.Path, prefix) {
+				next.ServeHTTP(w, r)
+				return
+			}
+			id := strings.TrimPrefix(r.URL.Path, prefix)
+			if i := strings.IndexByte(id, '/'); i >= 0 {
+				id = id[:i]
+			}
+			thumb := r.URL.Query().Get("thumb") == "1"
+			f, err := promptAssetFileInfo(svc, id, thumb)
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			file, err := os.Open(f.Path)
+			if err != nil {
+				http.NotFound(w, r)
+				return
+			}
+			defer file.Close()
+			info, err := file.Stat()
+			if err != nil || info.IsDir() {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", f.Mime)
+			// 只让图片 / 视频 / PDF 内联展示；其他类型（html / svg 等）强制下载，
+			// 避免附件被当网页在本应用源里打开执行脚本。
+			if !inlinePromptAssetMime(f.Mime) {
+				w.Header().Set("Content-Disposition", "attachment")
+			}
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			// 同一个 id 的内容不会变（改备注不动文件），可以放心强缓存。
+			w.Header().Set("Cache-Control", "private, max-age=31536000, immutable")
+			http.ServeContent(w, r, id, info.ModTime(), file)
+		})
+	}
+}
+
+// inlinePromptAssetMime 判断效果附件的 MIME 能不能在预览里内联展示（与 promptAssetKinds 的映射一致）。
+func inlinePromptAssetMime(mimeType string) bool {
+	switch mimeType {
+	case "image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp",
+		"video/mp4", "video/webm", "video/quicktime", "application/pdf":
+		return true
 	}
 	return false
 }

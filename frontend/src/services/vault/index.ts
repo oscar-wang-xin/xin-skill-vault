@@ -118,6 +118,12 @@ export {
 
 export {
   listPrompts,
+  listPromptAssets,
+  addPromptAsset,
+  updatePromptAssetNote,
+  deletePromptAsset,
+  openPromptAsset,
+  promptAssetURL,
   createPrompt,
   updatePrompt,
   pinPromptVersion,

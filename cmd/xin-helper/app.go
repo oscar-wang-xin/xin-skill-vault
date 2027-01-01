@@ -151,6 +151,7 @@ type hud struct {
 	query       string
 	catFilter   string // "" = 全部
 	active      int
+	activeArmed bool // 用户用键盘真正「选中」过；初始化时为 false（只显示高亮边框，不显示按下态）
 	filterQuery string
 	filterCat   string
 
@@ -166,13 +167,11 @@ type hud struct {
 	panelFade  float64 // 卡片透明度：0 ↔ 1
 	iconScale  float64 // 浮标缩放（展开时放大融化、收起后弹回）
 	iconFade   float64 // 浮标透明度
-	sheenVal   float64 // 展开时扫过玻璃的高光进度 0→1
 
 	panelScaleRun *core.AnimationRun
 	panelFadeRun  *core.AnimationRun
 	iconScaleRun  *core.AnimationRun
 	iconFadeRun   *core.AnimationRun
-	sheenRun      *core.AnimationRun
 	tipProg       float64 // 悬停正文 tip 的入场进度 0→1
 	tipRun        *core.AnimationRun
 	tipArmed      bool // tipEnter 已排队，避免 OnMouseEnter + OnFocus 双触发把 500ms 延迟重置
@@ -187,6 +186,7 @@ type hud struct {
 	cardHoverRun  *core.AnimationRun
 	cardProg      float64 // 卡片入场进度 0→1（每张按序号错开）
 	cardRun       *core.AnimationRun
+	insertHover   int // 鼠标停在「插入」按钮上的卡片 index（-1 没有）
 
 	// 面板窗口拖动（标题行 OnPan）：位置只记在内存里，重启回到默认位置
 	panelDragged   bool
@@ -253,13 +253,14 @@ type hud struct {
 }
 
 var h = &hud{
-	pinPending: map[string]bool{},
-	pinSeq:     map[string]uint64{},
-	pinAcked:   map[string]uint64{},
-	hoverRow:   -1,
-	cardHover:  -1,
-	searchRef:  &core.Ref{},
-	listRef:    &core.Ref{},
+	pinPending:  map[string]bool{},
+	pinSeq:      map[string]uint64{},
+	pinAcked:    map[string]uint64{},
+	hoverRow:    -1,
+	cardHover:   -1,
+	insertHover: -1,
+	searchRef:   &core.Ref{},
+	listRef:     &core.Ref{},
 }
 
 func (a *hud) touch() {
@@ -301,7 +302,6 @@ func App(app *core.Scope) {
 	h.viewSig = core.NewSignal(app, 0)
 	h.panelScale, h.panelFade = 1, 1
 	h.iconScale, h.iconFade = 1, 1
-	h.sheenVal = 0
 	h.cardProg = 1
 	h.cardView = snapshotCfg().CardView
 	h.helperHidden = snapshotCfg().Hidden // 上次被藏起来了 → 这次启动仍保持隐藏
@@ -631,22 +631,6 @@ func (a *hud) animTo(slot **core.AnimationRun, set func(float64), cur, to float6
 	}, done)
 }
 
-// playSheen 展开时让一道高光斜着扫过玻璃一次（sheenVal 0→1）。
-func (a *hud) playSheen() {
-	if a.app == nil {
-		return
-	}
-	if a.sheenRun != nil {
-		a.sheenRun.Stop()
-	}
-	a.sheenVal = 0
-	a.touch()
-	a.sheenRun = a.app.Tween(0, 1, core.TimingConfig{Duration: animDur(660), Delay: animDur(70), Easing: easeOutCubic}, func(v float64) {
-		a.sheenVal = v
-		a.touch()
-	}, nil)
-}
-
 // tipEnter 鼠标停在某条提示词上：延迟（对齐 NSGo tooltip 的 500ms）后播正文 tip 的入场动画。
 // tipArmed 防重入：OnMouseEnter 与 OnFocus 接连触发时，只排一次（不然延迟会被重置）。
 func (a *hud) tipEnter() {
@@ -678,13 +662,9 @@ func (a *hud) tipLeave() {
 	}
 }
 
-// stopIntroAnims 面板收起时停掉只服务于展开态的两段动画（扫光 / 悬停 tip 入场）并归零，
+// stopIntroAnims 面板收起时停掉只服务于展开态的动画（悬停 tip 入场 / 卡片悬停与入场）并归零，
 // 免得窗口藏起来后 Tween 还在空转重画；不清的话下次展开的首次悬停也可能跳过入场动画。
 func (a *hud) stopIntroAnims() {
-	if a.sheenRun != nil {
-		a.sheenRun.Stop()
-		a.sheenRun = nil
-	}
 	if a.tipRun != nil {
 		a.tipRun.Stop()
 		a.tipRun = nil
@@ -697,8 +677,9 @@ func (a *hud) stopIntroAnims() {
 		a.cardRun.Stop()
 		a.cardRun = nil
 	}
-	a.sheenVal, a.tipProg, a.tipArmed = 0, 0, false
+	a.tipProg, a.tipArmed = 0, false
 	a.cardHover, a.cardHoverProg, a.cardProg = -1, 0, 1
+	a.insertHover = -1
 }
 
 // animatePanelOpen 展开动画：气泡从浮标处弹出来（轻微过冲）淡入；浮标放大融化。
@@ -717,7 +698,6 @@ func (a *hud) animatePanelOpen(fresh bool) {
 			a.iconWin.Hide()
 		}
 	})
-	a.playSheen()
 }
 
 // expandPanel 展开面板：显示、聚焦、重读提示词。
@@ -781,6 +761,7 @@ func (a *hud) collapsePanel() {
 	a.themeOpen = false
 	a.query = ""
 	a.active = 0
+	a.activeArmed = false
 	a.keepOpen = false
 	a.insideArmed = false
 	a.hoverArmed = false // 鼠标还停在图标上的话，先移开才允许再次悬停展开
@@ -1468,10 +1449,12 @@ func (a *hud) refilter() {
 	clamped := false
 	if a.active >= len(out) {
 		a.active = 0
+		a.activeArmed = false
 		clamped = true
 	}
 	if a.active < 0 {
 		a.active = 0
+		a.activeArmed = false
 		clamped = true
 	}
 	a.filterQuery, a.filterCat = a.query, a.catFilter
@@ -1565,6 +1548,7 @@ func (a *hud) moveActive(d int) {
 		return
 	}
 	prev := a.active
+	a.activeArmed = true
 	a.active += d
 	if a.active < 0 {
 		a.active = 0

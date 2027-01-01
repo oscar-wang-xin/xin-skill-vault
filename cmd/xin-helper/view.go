@@ -87,30 +87,21 @@ var (
 	colOnAccentSoft = core.RGB(0x17191D)
 )
 
-// 液体玻璃（浮窗面板卡片）：半透明底、液体色斑、玻璃高光与暗部
-// （色斑 *0 是同色透明色标，用来让色斑自然晕开）
+// 浮窗面板的底色 / 四边荧光 / 新拟物双影 / 外阴影
 var (
-	colGlassBase   = core.RGBA(0xFFFFFF, 0.50)
-	colGlassTop    = core.RGBA(0xFFFFFF, 0.92)
-	colGlassBottom = core.RGBA(0xFFFFFF, 0.40)
-	colGlassBlobA  = core.RGBA(0xFFFFFF, 0.72) // 右上：白（高光面）
-	colGlassBlobA0 = core.RGBA(0xFFFFFF, 0)
-	colGlassBlobB  = core.RGBA(0xFFFFFF, 0.50) // 左下：白
-	colGlassBlobB0 = core.RGBA(0xFFFFFF, 0)
-	colGlassBlobC  = core.RGBA(0xFFFFFF, 0.42) // 右下：白
-	colGlassBlobC0 = core.RGBA(0xFFFFFF, 0)
-	colGlassBlobD  = core.RGBA(0xFFFFFF, 0.30) // 左上：白
-	colGlassBlobD0 = core.RGBA(0xFFFFFF, 0)
-	colGlassRim    = core.RGBA(0xFFFFFF, 0.72) // 顶部边缘高光
-	colGlassRimLow = core.RGBA(0xFFFFFF, 0.18) // 底部边缘柔光
-	colGlassShadow = core.RGBA(0x000000, 0.16) // 外阴影
-	colGlassHalo   = core.RGBA(0xFFFFFF, 0.45) // 白色光晕（外投影）
-	// 浅色玻璃用 GlassClear：保色好（GlassRegular 会把浅底洗成近白）
-	colGlassEffect = core.GlassClear
-	// 悬停正文 tip 的玻璃底：比面板卡片实一点，防背后文字透上来影响阅读
-	colTipBase = core.RGBA(0xFFFFFF, 0.70)
-	// 卡片式列表：卡片顶部内高光
-	colCardHi = core.RGBA(0xFFFFFF, 0.85)
+	// 浮窗面板的纯色底（亚光白 / 深色主题下换成深色）
+	colPanelBg = core.RGB(0xF8F8F8)
+	// 浮窗面板四边的荧光点缀：主题强调色的淡光晕（外圈光晕）
+	colPanelGlow = core.RGBA(0x5E6AD2, 0.30)
+	// 新拟物（Neumorphism）双影：左上受光的高光 + 右下背光的暗影
+	colNeuLight = core.RGBA(0xFFFFFF, 0.95)
+	colNeuDark  = core.RGBA(0x59637A, 0.30)
+	// 卡片描边：亮白（深色主题下换成半透明白）
+	colCardEdge = core.RGB(0xFFFFFF)
+	// 选中卡片的边框：高亮荧光白 + 外圈白光晕
+	colCardSelEdge = core.RGB(0xFFFFFF)
+	colCardSelGlow = core.RGBA(0xFFFFFF, 0.90)
+	colGlassShadow = core.RGBA(0x000000, 0.16) // 外阴影（面板 / 弹层）
 )
 
 // paintTheme 把整套 col* 色板按主题写一遍：深色主题用深色一套；其余用浅色底，
@@ -136,24 +127,14 @@ func paintTheme(t themeSpec) {
 		colBtnHi = core.RGBA(0xFFFFFF, 0.07)
 		colBorderStrong = core.RGB(0x3A414B)
 		colBarBorder = core.RGB(0x454D59)
-		colGlassBase = core.RGBA(0x1E2229, 0.58)
-		colGlassTop = core.RGBA(0xFFFFFF, 0.10)
-		colGlassBottom = core.RGBA(0x0C0F14, 0.42)
-		colGlassBlobA = core.RGBA(0xFFFFFF, 0.12)
-		colGlassBlobA0 = core.RGBA(0xFFFFFF, 0)
-		colGlassBlobB = core.RGBA(0xFFFFFF, 0.06)
-		colGlassBlobB0 = core.RGBA(0xFFFFFF, 0)
-		colGlassBlobC = core.RGBA(0xFFFFFF, 0.05)
-		colGlassBlobC0 = core.RGBA(0xFFFFFF, 0)
-		colGlassBlobD = core.RGBA(0xFFFFFF, 0.04)
-		colGlassBlobD0 = core.RGBA(0xFFFFFF, 0)
-		colGlassRim = core.RGBA(0xFFFFFF, 0.18)
-		colGlassRimLow = core.RGBA(0x000000, 0.32)
+		colPanelBg = core.RGB(0x1D2026)
+		colPanelGlow = core.RGBA(0x4A8DFF, 0.38)
+		colNeuLight = core.RGBA(0xFFFFFF, 0.07)
+		colNeuDark = core.RGBA(0x000000, 0.55)
+		colCardEdge = core.RGBA(0xFFFFFF, 0.16)
+		colCardSelEdge = core.RGB(0xFFFFFF)
+		colCardSelGlow = core.RGBA(0xFFFFFF, 0.55)
 		colGlassShadow = core.RGBA(0x000000, 0.5)
-		colGlassEffect = core.GlassRegular
-		colGlassHalo = core.RGBA(0xFFFFFF, 0.18)
-		colTipBase = core.RGBA(0x1E2229, 0.74)
-		colCardHi = core.RGBA(0xFFFFFF, 0.06)
 	} else {
 		colBg = core.RGB(0xF6F7F8)
 		colSurface = core.RGB(0xFFFFFF)
@@ -174,24 +155,14 @@ func paintTheme(t themeSpec) {
 		colBtnHi = core.RGBA(0xFFFFFF, 0.85)
 		colBorderStrong = core.RGB(0xD6D9DE)
 		colBarBorder = core.RGB(0xC9CED6)
-		colGlassBase = core.RGBA(0xFFFFFF, 0.50)
-		colGlassTop = core.RGBA(0xFFFFFF, 0.92)
-		colGlassBottom = core.RGBA(0xFFFFFF, 0.40)
-		colGlassBlobA = core.RGBA(0xFFFFFF, 0.72)
-		colGlassBlobA0 = core.RGBA(0xFFFFFF, 0)
-		colGlassBlobB = core.RGBA(0xFFFFFF, 0.50)
-		colGlassBlobB0 = core.RGBA(0xFFFFFF, 0)
-		colGlassBlobC = core.RGBA(0xFFFFFF, 0.42)
-		colGlassBlobC0 = core.RGBA(0xFFFFFF, 0)
-		colGlassBlobD = core.RGBA(0xFFFFFF, 0.30)
-		colGlassBlobD0 = core.RGBA(0xFFFFFF, 0)
-		colGlassRim = core.RGBA(0xFFFFFF, 0.72)
-		colGlassRimLow = core.RGBA(0xFFFFFF, 0.18)
+		colPanelBg = core.RGB(0xF8F8F8)
+		colPanelGlow = core.RGBA(t.accent, 0.30)
+		colNeuLight = core.RGBA(0xFFFFFF, 0.95)
+		colNeuDark = core.RGBA(0x59637A, 0.30)
+		colCardEdge = core.RGB(0xFFFFFF)
+		colCardSelEdge = core.RGB(0xFFFFFF)
+		colCardSelGlow = core.RGBA(0xFFFFFF, 0.90)
 		colGlassShadow = core.RGBA(0x000000, 0.16)
-		colGlassEffect = core.GlassClear
-		colGlassHalo = core.RGBA(0xFFFFFF, 0.45)
-		colTipBase = core.RGBA(0xFFFFFF, 0.70)
-		colCardHi = core.RGBA(0xFFFFFF, 0.85)
 		// 主题色覆盖（主程序该主题下的 --bg / --accent / --accent-hover / --row-selected）
 		colBg = core.RGB(t.bg)
 		colAccent = core.RGB(t.accent)
@@ -232,26 +203,27 @@ func IconView(cx *core.Scope) core.Node {
 	}
 }
 
-// ---------- 液体玻璃面板卡片 ----------
+// ---------- 面板卡片 ----------
 
-// glassBlob 液体玻璃的一团径向色斑：从 (x%, y%) 的圆心晕开到 reach%，颜色由 c 渐隐到同色的透明 zero。
-func glassBlob(x, y float32, c, zero core.Color, reach float32) core.Gradient {
-	return core.Gradient{
-		Kind:   core.GradientRadial,
-		Circle: true,
-		Center: core.ObjectPosition{
-			X: core.PositionAxis{Offset: core.Pct(x)},
-			Y: core.PositionAxis{Offset: core.Pct(y)},
-		},
-		Stops: []core.ColorStop{
-			{Color: c, At: core.Pct(0)},
-			{Color: zero, At: core.Pct(reach)},
-		},
+// neuRaised 新拟物「凸起」：底色与面板同色（不描边），左上白色高光 + 右下暗影勾出浮起的软边。
+func neuRaised() []core.BoxShadow {
+	return []core.BoxShadow{
+		ui.Shadow(-3, -3, 6, 0, colNeuLight),
+		ui.Shadow(3, 4, 8, 0, colNeuDark),
 	}
 }
 
-// glassCardStyle 面板卡片的「液体玻璃」外观：半透明底 + 几团柔和色斑 + 顶部高光，
-// 交给 NSGo 的 GlassEffect 做折射与边缘泛光；并挂上展开 / 收起的缩放与淡入动画。
+// neuPopoverShadows 新拟物弹层：一层投影 + 左上高光 + 右下暗影。
+func neuPopoverShadows() []core.BoxShadow {
+	return []core.BoxShadow{
+		ui.Shadow(0, 10, 24, -8, colGlassShadow),
+		ui.Shadow(-4, -4, 10, -2, colNeuLight),
+		ui.Shadow(4, 6, 12, -3, colNeuDark),
+	}
+}
+
+// glassCardStyle 面板卡片的新拟物外观：亚光白纯色底，靠四边阴影 + 主题色荧光 +
+// 左上高光 / 右下暗影勾出边缘；并挂上展开 / 收起的缩放与淡入动画。
 func glassCardStyle() core.Style {
 	h.themeSig.Get()
 	h.rev.Get()
@@ -259,32 +231,20 @@ func glassCardStyle() core.Style {
 		FlexGrow:     1,
 		CornerRadius: 20,
 		Overflow:     core.Hidden,
-		Background:   colGlassBase,
-		Gradients: []core.Gradient{
-			// 玻璃底光：上亮下暗
-			{Kind: core.GradientLinear, Angle: 170, Stops: []core.ColorStop{
-				{Color: colGlassTop, At: core.Pct(0)},
-				{Color: colGlassTop, At: core.Pct(24)},
-				{Color: colGlassBottom, At: core.Pct(100)},
-			}},
-			// 液体色斑：四角各一团，柔和晕开
-			glassBlob(104, -8, colGlassBlobA, colGlassBlobA0, 60),
-			glassBlob(-4, 108, colGlassBlobB, colGlassBlobB0, 58),
-			glassBlob(108, 112, colGlassBlobC, colGlassBlobC0, 62),
-			glassBlob(-6, -6, colGlassBlobD, colGlassBlobD0, 46),
-			// 顶部玻璃高光
-			{Kind: core.GradientLinear, Angle: 180, Stops: []core.ColorStop{
-				{Color: colGlassRim, At: core.Pct(0)},
-				{Color: core.RGBA(0xFFFFFF, 0), At: core.Pct(16)},
-			}},
-		},
-		GlassEffect: colGlassEffect,
+		// 亚光白纯色底：不用玻璃效果（不做模糊 / 渐变 / 色斑），靠阴影勾出边缘
+		Background: colPanelBg,
 		Shadows: []core.BoxShadow{
 			ui.Shadow(0, 22, 44, -14, colGlassShadow),
 			ui.Shadow(0, 6, 14, -6, colGlassShadow),
-			ui.Shadow(0, 2, 30, -2, colGlassHalo), // 冷色光晕：玻璃外缘的泛光
-			{Offset: core.Point{X: 0, Y: 1}, Blur: core.Points(0), Spread: core.Points(1), Color: colGlassRim, Inset: true},
-			{Offset: core.Point{X: 0, Y: -1}, Blur: core.Points(0), Spread: core.Points(1), Color: colGlassRimLow, Inset: true},
+			// 四边阴影：上面两层的 Y 偏移都向下，顶边在浅色背景上看不出轮廓；
+			// 补一层 0 偏移的柔和阴影 + 一层贴边细阴影，四个边都有暗边。
+			ui.Shadow(0, 0, 18, -4, colGlassShadow),
+			ui.Shadow(0, 0, 3, 0, colGlassShadow),
+			// 四边荧光点缀：外圈一层主题色光晕（不做内阴影）
+			ui.Shadow(0, 0, 24, -6, colPanelGlow),
+			// 新拟物：左上受光的高光 + 右下背光的暗影，面板像从背景里软软凸起
+			ui.Shadow(-8, -8, 18, -2, colNeuLight),
+			ui.Shadow(8, 10, 22, -4, colNeuDark),
 		},
 		// 从浮标贴着的那一角「长出来」
 		TransformOrigin: core.ObjectPosition{
@@ -293,44 +253,6 @@ func glassCardStyle() core.Style {
 		},
 		Opacity:   core.Alpha(float32(h.panelFade)),
 		Transform: core.Transform{Scale: float32(h.panelScale)},
-	}
-}
-
-// panelSheen 展开时斜扫过玻璃表面的一道高光：由 sheenVal 驱动的横向位移与淡入淡出。
-func panelSheen() core.Node {
-	return core.View{
-		Style: core.Style{
-			Position: core.Absolute, Top: core.Pt(0), Left: core.Pt(0), Right: core.Pt(0), Bottom: core.Pt(0),
-			PointerEvents: core.PointerEventsNone, Overflow: core.Hidden,
-		},
-		Children: []core.Node{
-			core.View{
-				StyleFunc: func() core.Style {
-					h.rev.Get()
-					p := h.sheenVal
-					op := 0.0
-					switch {
-					case p <= 0 || p >= 1:
-					case p < 0.12:
-						op = p / 0.12
-					case p <= 0.72:
-						op = 1
-					default:
-						op = (1 - p) / 0.28
-					}
-					return core.Style{
-						Position: core.Absolute, Top: core.Pt(-140), Bottom: core.Pt(-140), Width: core.Pt(110),
-						PointerEvents: core.PointerEventsNone,
-						Transform:     core.Transform{Rotate: -18, TranslateX: core.Points(-260 + 820*p)},
-						Opacity:       core.Alpha(float32(op)),
-						Gradients: []core.Gradient{
-							core.LinearGradient(90,
-								core.RGBA(0xDCEBFF, 0), core.RGBA(0xE8F4FF, 0.55), core.RGBA(0xDCEBFF, 0)),
-						},
-					}
-				},
-			},
-		},
 	}
 }
 
@@ -392,7 +314,6 @@ func PanelView(cx *core.Scope) core.Node {
 			core.View{
 				StyleFunc: glassCardStyle,
 				Children: []core.Node{
-					panelSheen(),
 					core.View{
 						Style: core.Style{FlexGrow: 1, Direction: core.Row},
 						Children: []core.Node{
@@ -533,7 +454,9 @@ func iconButtonStyle(active bool) core.Style {
 	s := core.Style{
 		Width: core.Pt(26), Height: core.Pt(26),
 		AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-		CornerRadius: 7,
+		CornerRadius: 8,
+		Background:   colPanelBg,
+		Shadows:      neuRaised(),
 		Hover:        &core.Style{Background: colHover},
 	}
 	if active {
@@ -604,14 +527,13 @@ func themePicker() core.Node {
 					IconSize:  15,
 				},
 				Style: core.Style{
-					Background:   colSurface,
+					Background:   colPanelBg,
 					Padding:      core.All(6),
 					Gap:          2,
 					MinWidth:     core.Pt(180),
 					MaxWidth:     core.Pt(260),
-					BorderWidth:  1,
-					BorderColor:  colBorder,
-					CornerRadius: 10,
+					CornerRadius: 12,
+					Shadows:      neuPopoverShadows(),
 				},
 				Children: []core.Node{themeOptionsColumn()},
 			},
@@ -743,13 +665,20 @@ func searchRow() core.Node {
 					}
 				},
 				PlaceholderFunc: func() string { h.rev.Get(); return L("搜索提示词…", "Search prompts…") },
-				Style:           core.Style{FlexGrow: 1, Height: core.Pt(30), FontSize: 12},
+				Style: core.Style{
+					FlexGrow: 1, Height: core.Pt(30), FontSize: 12,
+					Background: colPanelBg, CornerRadius: 10,
+					// Style.Merge 忽略零值，BorderWidth 去不掉；把边框色设成透明即可（不描边）
+					BorderColor: core.RGBA(0xFFFFFF, 0),
+					Shadows:     neuRaised(),
+				},
 			},
 			viewToggleButton(),
 			core.View{
 				Style: core.Style{
 					Padding: core.Symmetric(5, 12), CornerRadius: 8,
 					Background: colAccent, Hover: &core.Style{Background: colAccentHover},
+					Shadows: []core.BoxShadow{ui.Shadow(2, 3, 6, -1, colNeuDark)},
 				},
 				OnPress: func(core.PressEvent) { h.startAdd() },
 				Children: []core.Node{
@@ -770,7 +699,7 @@ func viewToggleButton() core.Node {
 			h.rev.Get()
 			return core.Style{
 				Width: core.Pt(26), Height: core.Pt(30), AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-				CornerRadius: 8, BorderWidth: 1, BorderColor: colBorder, Background: colSurface,
+				CornerRadius: 8, Background: colPanelBg, Shadows: neuRaised(),
 				Hover: &core.Style{Background: colHover},
 			}
 		},
@@ -825,8 +754,9 @@ func chip(label, val string) core.Node {
 			s.Background = colAccent
 			s.Hover = &core.Style{Background: colAccentHover}
 		} else {
-			s.Background = colHover
-			s.Hover = &core.Style{Background: colBorder}
+			s.Background = colPanelBg
+			s.Shadows = neuRaised()
+			s.Hover = &core.Style{Background: colHover}
 		}
 		return s
 	}
@@ -841,6 +771,7 @@ func chip(label, val string) core.Node {
 			}
 			h.catFilter = val
 			h.active = 0
+			h.activeArmed = false
 			h.refilter()
 			h.touch()
 		},
@@ -892,7 +823,7 @@ func listNode() core.Node {
 					s := core.Style{Direction: core.Row, AlignItems: core.AlignCenter}
 					i := idx()
 					switch {
-					case i == h.active: // 键盘选中优先于 hover：↑↓ 移到鼠标停着的那行也看得出选中
+					case i == h.active && h.activeArmed: // 键盘选中优先于 hover：↑↓ 移到鼠标停着的那行也看得出选中
 						s.Background = colAccentSoft
 					case i == h.hoverRow:
 						s.Background = colHover
@@ -1003,8 +934,10 @@ func listNode() core.Node {
 // cardListNode 卡片式列表：两列网格，每行两张卡（仍用虚拟列表，滚动 / 回收照旧）。
 func cardListNode() core.Node {
 	return core.List{
-		Ref:   h.listRef,
-		Style: core.Style{FlexGrow: 1},
+		Ref: h.listRef,
+		// 顶部留白写在 List 的内容区（不是外层容器）：List 按自己的边界裁剪，
+		// 悬停上浮 3pt + 1.025 缩放要在列表内部留余量，第一行卡片的上边线才不会被裁掉
+		Style: core.Style{FlexGrow: 1, Padding: core.Edges{Top: 14}},
 		Count: func() int { h.rev.Get(); return cardRows(len(h.visible)) },
 		Empty: core.View{
 			Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, Padding: core.All(24)},
@@ -1024,11 +957,11 @@ func cardListNode() core.Node {
 		},
 		EstimatedSize: 88,
 		Separator: func(cx *core.Scope) core.Node {
-			return core.View{Style: core.Style{Height: core.Pt(8)}}
+			return core.View{Style: core.Style{Height: core.Pt(12)}}
 		},
 		Row: func(cx *core.Scope, r core.ListRow) core.Node {
 			return core.View{
-				Style: core.Style{Direction: core.Row, Gap: 8, Padding: core.Symmetric(0, 14)},
+				Style: core.Style{Direction: core.Row, Gap: 12, Padding: core.Symmetric(0, 14)},
 				Children: []core.Node{
 					promptCard(func() int { return r.Index() * 2 }),
 					promptCard(func() int { return r.Index()*2 + 1 }),
@@ -1050,15 +983,19 @@ func cardProgress(i int) float64 {
 	return clamp01((h.cardProg - off) / (1 - off))
 }
 
-// promptCard 一张提示词卡片：标题 + 分类；悬停抬起（上浮、微放大、阴影加深），点一下插入。
+// promptCard 一张提示词卡片：新拟物小卡片（与面板同色的亚光白底 + 亮白描边 + 左上高光 + 右下暗影）。
+// 顶部：标题（最多两行）+ 右上角置顶图钉；底部：分类胶囊 + 高亮的「插入」按钮。
+// 悬停：抬起、微放大、阴影加深，并驱动正文 tip 的入场动画（与列表行一致，500ms 后显示）。
 func promptCard(idx func() int) core.Node {
 	return core.View{
 		StyleFunc: func() core.Style {
 			h.rev.Get()
 			i := idx()
 			if i < 0 || i >= len(h.visible) {
-				// 占位：一行里只有左半边有卡时，右半边留空但同宽
-				return core.Style{FlexGrow: 1, FlexBasis: core.Pt(0)}
+				// 占位：一行里只有左半边有卡时，右半边留空但同宽。
+				// 内边距和描边要和真卡一致：flex-basis 0 会被 padding+border 托底（26），
+				// 不写的话占位格 basis 是 0、真卡是 26，最后一行的卡就会比别的宽一截
+				return core.Style{FlexGrow: 1, FlexBasis: core.Pt(0), Padding: core.Symmetric(10, 12), BorderWidth: 1, BorderColor: core.RGBA(0xFFFFFF, 0)}
 			}
 			p := cardProgress(i)
 			hover := 0.0
@@ -1067,129 +1004,188 @@ func promptCard(idx func() int) core.Node {
 			}
 			s := core.Style{
 				FlexGrow: 1, FlexBasis: core.Pt(0),
-				Direction: core.Column, Gap: 6,
-				MinHeight:    core.Pt(70),
-				Padding:      core.Symmetric(9, 10),
-				CornerRadius: 12,
-				BorderWidth:  1, BorderColor: colBorder,
-				Background: colSurface,
-				Gradients: []core.Gradient{
-					// 顶部高光 → 透明：卡片看上去有一层「抬起来的」立体面
-					{Kind: core.GradientLinear, Angle: 180, Stops: []core.ColorStop{
-						{Color: colCardHi, At: core.Pct(0)},
-						{Color: core.RGBA(0xFFFFFF, 0), At: core.Pct(46)},
-					}},
-				},
+				Direction: core.Column, Gap: 8,
+				MinHeight:    core.Pt(94),
+				Padding:      core.Symmetric(10, 12),
+				CornerRadius: 16,
+				Overflow:     core.Hidden,
+				BorderWidth:  1, BorderColor: colCardEdge,
+				Background: colPanelBg,
 				Shadows: []core.BoxShadow{
-					ui.Shadow(0, core.Points(3+7*hover), core.Points(8+12*hover), -4, colGlassShadow),
-					ui.Shadow(0, core.Points(1+2*hover), core.Points(2+4*hover), -1, colGlassShadow),
+					// 新拟物：左上受光的高光 + 右下背光的暗影；悬停时阴影加深（卡片抬起）
+					ui.Shadow(core.Points(-4-2*hover), core.Points(-4-2*hover), core.Points(10+4*hover), 0, colNeuLight),
+					ui.Shadow(core.Points(4+2*hover), core.Points(5+3*hover), core.Points(10+8*hover), core.Points(-1-hover), colNeuDark),
 				},
 				// 入场：从下方浮起淡入；悬停：上浮 3pt、放大 1.025
 				Opacity:   core.Alpha(float32(p)),
-				Transform: core.Transform{Scale: float32(1 + 0.025*hover), TranslateY: core.Points((1-p)*14 - 3*hover)},
+				Transform: core.Transform{Scale: float32(1 + 0.03*hover), TranslateY: core.Points((1-p)*14 - 4*hover)},
 			}
-			if h.active == i {
-				s.BorderColor = colAccent
-				s.Background = colAccentSoft
-			} else if hover > 0.02 {
-				s.BorderColor = colAccent
+			switch {
+			case h.active == i && h.activeArmed:
+				// 选中 = 按下（新拟物）：内阴影左上暗、右下亮；边框用高亮荧光白 + 一圈白光晕
+				s.BorderColor = colCardSelEdge
+				s.Shadows = []core.BoxShadow{
+					{Offset: core.Point{X: 3, Y: 3}, Blur: core.Points(6), Spread: core.Points(0), Color: colNeuDark, Inset: true},
+					{Offset: core.Point{X: -3, Y: -3}, Blur: core.Points(6), Spread: core.Points(0), Color: colNeuLight, Inset: true},
+					{Offset: core.Point{}, Blur: core.Points(0), Spread: core.Points(1.5), Color: colCardSelEdge, Inset: true},
+					ui.Shadow(0, 0, 12, 0, colCardSelGlow),
+				}
+				s.Transform = core.Transform{Scale: float32(1 + 0.01*hover), TranslateY: core.Points((1 - p) * 14)}
+			case h.active == i || hover > 0.02:
+				// 初始化时的第一张 / 悬停：只要高亮白色边框 + 白色荧光，不显示按下态
+				s.BorderColor = colCardSelEdge
+				s.Shadows = append(s.Shadows, ui.Shadow(0, 0, 12, 0, colCardSelGlow))
 			}
 			return s
 		},
-		OnMouseEnter: func(core.MouseEvent) { h.cardHoverEnter(idx()) },
-		OnMouseLeave: func(core.MouseEvent) { h.cardHoverLeave(idx()) },
+		OnMouseEnter: func(core.MouseEvent) {
+			if i := idx(); i >= 0 && i < len(h.visible) {
+				h.cardHoverEnter(i)
+				h.tipEnter()
+			}
+		},
+		OnMouseLeave: func(core.MouseEvent) {
+			if i := idx(); i >= 0 && i < len(h.visible) {
+				h.cardHoverLeave(i)
+				h.tipLeave()
+			}
+		},
 		OnPress: func(core.PressEvent) {
 			i := idx()
 			if i >= 0 && i < len(h.visible) {
 				h.insertPrompt(h.visible[i])
 			}
 		},
-		Tooltip: rowTooltip(idx),
+		// 占位格（一行只有左半边有卡）不渲染内容：标题行、插入按钮只在有卡时出现
 		Children: []core.Node{
-			// 顶部一行：标题（占满剩余宽度）+ 右上角置顶图钉（小图标 21×21）
-			core.View{
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignStart, Gap: 4},
-				Children: []core.Node{
-					core.Text{
-						ContentFunc: func() string {
-							h.rev.Get()
-							if i := idx(); i >= 0 && i < len(h.visible) {
-								return h.visible[i].Title
-							}
-							return ""
-						},
-						Style:    core.Style{FlexGrow: 1, FontSize: 12, Color: colText},
-						MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
-					},
-					// 置顶：与列表行的图钉同一动作
-					core.View{
-						Style: core.Style{
-							Width: core.Pt(21), Height: core.Pt(21),
-							AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
-							CornerRadius: 6, Hover: &core.Style{Background: colHover},
-						},
-						OnPress: func(core.PressEvent) {
-							if i := idx(); i >= 0 && i < len(h.visible) {
-								h.togglePin(h.visible[i])
-							}
-						},
-						Children: []core.Node{
-							core.Icon{
-								SVGFunc: func() *core.SVG {
-									h.rev.Get()
-									if i := idx(); i >= 0 && i < len(h.visible) && h.pinnedOf(h.visible[i]) {
-										return svgPinOn
-									}
-									return svgPin
-								},
-								StyleFunc: func() core.Style {
-									h.rev.Get()
-									c := colMuted
-									if i := idx(); i >= 0 && i < len(h.visible) && h.pinnedOf(h.visible[i]) {
-										c = colText
-									}
-									return core.Style{FontSize: 12.5, Color: c}
-								},
-							},
-						},
-					},
+			core.Show{
+				When: func() bool {
+					h.rev.Get()
+					i := idx()
+					return i >= 0 && i < len(h.visible)
 				},
-			},
-			// 底部一行：分类标签（按内容宽，像列表那样的胶囊）+ 插入按钮（图标 + 文字）
-			core.View{
-				Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 2},
-				Children: []core.Node{
-					core.Text{
-						ContentFunc: func() string {
-							h.rev.Get()
-							if i := idx(); i >= 0 && i < len(h.visible) {
-								return displayCategory(categoryOf(h.visible[i]))
-							}
-							return ""
-						},
-						Style: core.Style{FontSize: 10.5, Color: colMuted, Background: colHover, Padding: core.Symmetric(1, 7), CornerRadius: 999},
-					},
-					core.View{Style: core.Style{FlexGrow: 1}},
-					// 插入：图标 + 文字的小按钮，把这条提示词插进上一个前台窗口（与点整张卡相同）
-					core.View{
-						Style: core.Style{
-							Direction: core.Row, AlignItems: core.AlignCenter, Gap: 3,
-							Padding: core.Symmetric(2, 6), CornerRadius: 6,
-							Hover: &core.Style{Background: colHover},
-						},
-						OnPress: func(core.PressEvent) {
-							if i := idx(); i >= 0 && i < len(h.visible) {
-								h.insertPrompt(h.visible[i])
-							}
-						},
+				Then: func(cx *core.Scope) core.Node {
+					// 正文 tip 挂在有卡时才渲染的内层：占位格没有 tip，悬停空白处不会再弹空气泡
+					return core.View{
+						Tooltip: rowTooltip(idx),
+						Style:   core.Style{FlexGrow: 1, Direction: core.Column, Gap: 8},
 						Children: []core.Node{
-							core.Icon{SVG: svgInsert, Style: core.Style{FontSize: 11.5, Color: colMuted}},
-							core.Text{
-								ContentFunc: func() string { h.rev.Get(); return L("插入", "Insert") },
-								Style:       core.Style{FontSize: 10.5, Color: colMuted},
+							// 顶部一行：标题（占满剩余宽度）+ 右上角置顶图钉（小图标 21×21）
+							core.View{
+								Style: core.Style{Direction: core.Row, AlignItems: core.AlignStart, Gap: 4},
+								Children: []core.Node{
+									core.Text{
+										ContentFunc: func() string {
+											h.rev.Get()
+											if i := idx(); i >= 0 && i < len(h.visible) {
+												return h.visible[i].Title
+											}
+											return ""
+										},
+										Style:    core.Style{FlexGrow: 1, FontSize: 12, Color: colText},
+										MaxLines: 2, EllipsizeMode: core.EllipsizeTail,
+									},
+									// 置顶：与列表行的图钉同一动作
+									core.View{
+										Style: core.Style{
+											Width: core.Pt(21), Height: core.Pt(21),
+											AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter,
+											CornerRadius: 6, Hover: &core.Style{Background: colHover},
+										},
+										OnPress: func(core.PressEvent) {
+											if i := idx(); i >= 0 && i < len(h.visible) {
+												h.togglePin(h.visible[i])
+											}
+										},
+										Children: []core.Node{
+											core.Icon{
+												SVGFunc: func() *core.SVG {
+													h.rev.Get()
+													if i := idx(); i >= 0 && i < len(h.visible) && h.pinnedOf(h.visible[i]) {
+														return svgPinOn
+													}
+													return svgPin
+												},
+												StyleFunc: func() core.Style {
+													h.rev.Get()
+													c := colMuted
+													if i := idx(); i >= 0 && i < len(h.visible) && h.pinnedOf(h.visible[i]) {
+														c = colText
+													}
+													return core.Style{FontSize: 12.5, Color: c}
+												},
+											},
+										},
+									},
+								},
+							},
+							// 撑开：把底部一行压在卡片底边，标题 1 行 / 2 行都不影响标签与按钮的位置
+							core.View{Style: core.Style{FlexGrow: 1}},
+							// 底部一行：分类胶囊（左）+ 高亮的「插入」按钮（右）
+							core.View{
+								Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6},
+								Children: []core.Node{
+									core.Text{
+										ContentFunc: func() string {
+											h.rev.Get()
+											if i := idx(); i >= 0 && i < len(h.visible) {
+												return displayCategory(categoryOf(h.visible[i]))
+											}
+											return ""
+										},
+										Style: core.Style{FontSize: 10.5, Color: colMuted, Background: colHover, Padding: core.Symmetric(1, 7), CornerRadius: 999},
+									},
+									core.View{Style: core.Style{FlexGrow: 1}},
+									// 插入：带高亮背景的图标按钮（悬停变成主题色实底、白字），把这条提示词插进上一个前台窗口
+									core.View{
+										StyleFunc: func() core.Style {
+											h.rev.Get()
+											bg := colAccentSoft
+											if i := idx(); i >= 0 && h.insertHover == i {
+												bg = colAccent
+											}
+											return core.Style{
+												Direction: core.Row, AlignItems: core.AlignCenter, Gap: 3,
+												Padding: core.Symmetric(3, 8), CornerRadius: 999,
+												Background: bg,
+											}
+										},
+										OnMouseEnter: func(core.MouseEvent) { h.insertHoverEnter(idx()) },
+										OnMouseLeave: func(core.MouseEvent) { h.insertHoverLeave(idx()) },
+										OnPress: func(core.PressEvent) {
+											if i := idx(); i >= 0 && i < len(h.visible) {
+												h.insertPrompt(h.visible[i])
+											}
+										},
+										Children: []core.Node{
+											core.Icon{
+												SVG: svgInsert,
+												StyleFunc: func() core.Style {
+													h.rev.Get()
+													c := colAccent
+													if i := idx(); i >= 0 && h.insertHover == i {
+														c = colOnAccent
+													}
+													return core.Style{FontSize: 11.5, Color: c}
+												},
+											},
+											core.Text{
+												ContentFunc: func() string { h.rev.Get(); return L("插入", "Insert") },
+												StyleFunc: func() core.Style {
+													h.rev.Get()
+													c := colAccent
+													if i := idx(); i >= 0 && h.insertHover == i {
+														c = colOnAccent
+													}
+													return core.Style{FontSize: 10.5, Color: c}
+												},
+											},
+										},
+									},
+								},
 							},
 						},
-					},
+					}
 				},
 			},
 		},
@@ -1212,32 +1208,13 @@ func rowTooltip(idx func() int) core.Node {
 				Padding:      core.Symmetric(10, 12),
 				CornerRadius: 14,
 				Overflow:     core.Hidden,
-				Background:   colTipBase,
-				Gradients: []core.Gradient{
-					// 玻璃底光：上亮下暗
-					{Kind: core.GradientLinear, Angle: 170, Stops: []core.ColorStop{
-						{Color: colGlassTop, At: core.Pct(0)},
-						{Color: colGlassTop, At: core.Pct(30)},
-						{Color: colGlassBottom, At: core.Pct(100)},
-					}},
-					// 液体色斑（比面板卡片更集中，显得有体积）
-					glassBlob(106, -14, colGlassBlobA, colGlassBlobA0, 62),
-					glassBlob(-10, 114, colGlassBlobB, colGlassBlobB0, 60),
-					glassBlob(112, 118, colGlassBlobC, colGlassBlobC0, 64),
-					glassBlob(-8, -10, colGlassBlobD, colGlassBlobD0, 50),
-					// 顶部玻璃高光
-					{Kind: core.GradientLinear, Angle: 180, Stops: []core.ColorStop{
-						{Color: colGlassRim, At: core.Pct(0)},
-						{Color: core.RGBA(0xFFFFFF, 0), At: core.Pct(20)},
-					}},
-				},
-				GlassEffect: colGlassEffect,
+				Background:   colPanelBg,
 				Shadows: []core.BoxShadow{
 					ui.Shadow(0, 14, 30, -10, colGlassShadow),
 					ui.Shadow(0, 4, 10, -4, colGlassShadow),
-					ui.Shadow(0, 0, 20, -4, colGlassHalo), // 冷色光晕
-					{Offset: core.Point{X: 0, Y: 1}, Blur: core.Points(0), Spread: core.Points(1), Color: colGlassRim, Inset: true},
-					{Offset: core.Point{X: 0, Y: -1}, Blur: core.Points(0), Spread: core.Points(1), Color: colGlassRimLow, Inset: true},
+					// 新拟物：左上高光 + 右下暗影
+					ui.Shadow(-5, -5, 12, -2, colNeuLight),
+					ui.Shadow(5, 7, 14, -3, colNeuDark),
 				},
 				// 入场：从下方 6pt 处微微浮起、放大淡入（easeOutBack 带一点过冲）
 				Opacity:   core.Alpha(float32(p)),
@@ -1323,14 +1300,13 @@ func categoryPicker() core.Node {
 			Side: 30, // 和 30pt 高的输入框对齐
 		},
 		Style: core.Style{
-			Background:   colSurface,
+			Background:   colPanelBg,
 			Padding:      core.All(6),
 			Gap:          2,
 			MinWidth:     core.Pt(190),
 			MaxWidth:     core.Pt(260),
-			BorderWidth:  1,
-			BorderColor:  colBorder,
-			CornerRadius: 10,
+			CornerRadius: 12,
+			Shadows:      neuPopoverShadows(),
 		},
 		Children: []core.Node{
 			// 分类被别处改过（主程序里新增/改名）时，chipsSig 一变这里跟着重建

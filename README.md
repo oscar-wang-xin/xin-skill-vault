@@ -398,6 +398,7 @@ Most project documentation is currently written in Simplified Chinese.
 - [Prompt tips feed format](docs/prompt-tips.md)
 - [Update source format](docs/update-sources.md)
 - [Changelog](CHANGELOG.md)
+- [v0.6.18 release notes](docs/releases/v0.6.18.md)
 - [v0.6.17 release notes](docs/releases/v0.6.17.md)
 - [v0.6.16 release notes](docs/releases/v0.6.16.md)
 - [v0.6.15 release notes](docs/releases/v0.6.15.md)

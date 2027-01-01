@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"xinskillvault/internal/appdir"
+	"xinskillvault/internal/fsx"
 )
 
 // safeAgentRoot 解析并校验 Agent 技能根目录。
@@ -94,8 +95,13 @@ func isFilesystemRoot(path string) bool {
 	return filepath.Dir(path) == path
 }
 
+// canonicalPath 用于「是不是同一个位置」的比较：normalizePath 之后再展开 Windows 8.3 短名
+// （CI runner 的 %TEMP% 是 C:\Users\RUNNER~1 这种短名，与长名 runneradmin 是同一个目录）。
+// 不解析符号链接 / junction——链接本身的路径仍按链接路径比较。
+func canonicalPath(value string) string { return fsx.CanonicalPath(value) }
+
 func samePath(a, b string) bool {
-	a, b = normalizePath(a), normalizePath(b)
+	a, b = canonicalPath(a), canonicalPath(b)
 	if runtime.GOOS == "windows" {
 		return strings.EqualFold(a, b)
 	}

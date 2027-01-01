@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Xin Skill Vault 使用帮助 · v0.6.17</title>
+<title>Xin Skill Vault 使用帮助 · v0.6.18</title>
 <meta name="description" content="Xin Skill Vault 的完整使用说明：安装、技能库、市场、分发、提示词、设置与备份。">
 <style>
   :root {
@@ -230,7 +230,7 @@
       <path d="M5 3h9l5 5v13H5Z"/><path d="M14 3v5h5"/>
     </svg>
     <b>Xin Skill Vault 使用帮助</b>
-    <span class="ver">v0.6.17</span>
+    <span class="ver">v0.6.18</span>
   </div>
   <span class="spacer"></span>
   <label class="search">
@@ -262,7 +262,7 @@
   <main id="doc">
 <h1>Xin Skill Vault 使用帮助</h1>
 <blockquote>
-<p>适用版本 <strong>0.6.17</strong> ｜ 更新于 2027-01-01</p>
+<p>适用版本 <strong>0.6.18</strong> ｜ 更新于 2027-01-02</p>
 <p>这份文档随每个版本更新。软件内点击右上角的 ? 图标（或「设置 → 关于 → 使用帮助」）打开的是同一份内容；
 HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.html</code>），在线版见 <a href="https://app.zhi-wo.com/app/xin-skill-vault-new/help.html">https://app.zhi-wo.com/app/xin-skill-vault-new/help.html</a>。</p>
 </blockquote>
@@ -705,11 +705,11 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <h3>7.8 提示词浮窗（xin-helper）</h3>
 <p>「提示词浮窗」是独立的桌面小工具（<code>xin-helper.exe</code>，随 Windows 安装包一起提供），不用打开主程序也能在别的应用里用提示词库。</p>
 <ul>
-<li><strong>形态</strong>：贴屏幕边缘的一个小火箭图标；鼠标在它上面<strong>停留约 1 秒</strong>、单击它、或按 <code>Ctrl+Alt+P</code> 展开面板（搜索 + 分类 + 列表）。按住图标可拖动（松手时离屏幕边缘 8px 以内自动吸附）。面板是白色的液体玻璃外观；展开时从浮标位置缩放弹出，收起时缩回浮标处。</li>
+<li><strong>形态</strong>：贴屏幕边缘的一个小火箭图标；鼠标在它上面<strong>停留约 1 秒</strong>、单击它、或按 <code>Ctrl+Alt+P</code> 展开面板（搜索 + 分类 + 列表）。按住图标可拖动（松手时离屏幕边缘 8px 以内自动吸附）。面板是新拟物风格的亚光白底（左上高光 + 右下暗影，四边有主题色荧光光晕）；展开时从浮标位置缩放弹出，收起时缩回浮标处。</li>
 <li><strong>自动收起</strong>：鼠标移出面板就自动收起；标题行右侧的图钉按钮（保持打开）或浮标右键菜单的「常开」可让面板保持展开（激活时图钉高亮，再点恢复自动收起）。</li>
-<li><strong>拖动窗口</strong>：按住面板的标题行可把窗口拖到任意位置；本次运行内再次展开会回到上次拖到的位置，重启后回到默认位置。</li>
+<li><strong>拖动窗口</strong>：按住面板的标题行可把窗口拖到任意位置；拖动结束后自动打开「保持打开」（图钉高亮），鼠标移开也不会收起；本次运行内再次展开会回到上次拖到的位置，重启后回到默认位置。</li>
 <li><strong>主题色</strong>：标题行的调色板图标可选择浮窗配色——「跟随主程序」或主程序的 10 个主题（机甲冷灰 / 商务蓝 / 薄荷绿 / 阿里橙 / 葡萄紫 / 机甲橙黄 / 中国红 / 水墨黑 / 青花瓷 / 深色）；选择写入浮窗配置，不影响主程序主题。</li>
-<li><strong>卡片式展示</strong>：搜索框右侧的切换按钮可在列表 / 卡片之间切换（两列卡片：标题 + 分类标签 + 插入 / 置顶图标），选择会被记住。</li>
+<li><strong>卡片式展示</strong>：搜索框右侧的切换按钮可在列表 / 卡片之间切换，选择会被记住。卡片是两列新拟物小卡（与面板同色，悬停时抬起并显示高亮白色边框与白色荧光；初始时第一张只显示高亮边框，用键盘或点击选中的卡片呈按下效果）：标题 + 右上角置顶图钉，分类标签与高亮的「插入」按钮固定在卡片底部；鼠标停在卡片上同样会显示正文 tip（延迟 500ms，与列表一致）。</li>
 <li><strong>浮标右键菜单</strong>：在浮标上点右键可选「隐藏」「常开」——「隐藏」与主程序托盘「提示词浮窗」同一开关（之后从托盘再打开）；「常开」即「保持打开」。</li>
 <li><strong>记忆</strong>：浮标位置、以及它当前是显示还是隐藏，都会被记住，下次启动沿用；设置里选「默认展开」时启动后直接展开面板。在设置里重新打开「启用浮动栏」会恢复成显示。</li>
 <li><strong>插入</strong>：在任意应用里把光标放好 → 点面板里的提示词 → 文字整段粘贴到光标处；仅在完整备份系统剪贴板后短暂借用并原样还原，备份不了则取消插入，不覆盖原有剪贴内容。</li>
@@ -718,7 +718,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <li><strong>资源上限</strong>：浮窗进程使用空闲优先级运行，CPU 上限 10%、内存上限 384 MiB，不会抢占系统其它程序的资源。</li>
 <li><strong>新增提示词</strong>：面板顶部的「新增提示词」按钮可直接新建一条提示词（标题 / 分类 / 标签 / 正文）；分类框右侧的下拉箭头可展开已有分类选用，也可直接在分类框里输入新分类名。</li>
 <li><strong>置顶</strong>：列表每条的图钉可置顶 / 取消，可多条置顶，最后置顶的排最上。</li>
-<li><strong>悬停提示</strong>：鼠标在列表行上停一会儿会显示这条提示词的正文；正文取「提示词管理」里置顶的那个版本，不是最新草稿。浮层是液体玻璃外观，出现时从下方浮起淡入。</li>
+<li><strong>悬停提示</strong>：鼠标在列表行上停一会儿会显示这条提示词的正文；正文取「提示词管理」里置顶的那个版本，不是最新草稿。浮层也是新拟物外观，出现时从下方浮起淡入。</li>
 <li><strong>同步</strong>：提示词库变了（在主程序里新增、编辑、删除、置顶，或直接改了提示词文件），已经展开的列表会自动刷新。</li>
 <li><strong>退出</strong>：面板底部的「退出」会把「启用浮动栏」一起关掉（设置里的开关同步变为关闭）再退出浮窗；主程序托盘菜单的「退出」会连同主程序一起退出。</li>
 <li><strong>自愈</strong>：启用浮动栏后，浮窗进程若意外退出（崩溃或被任务管理器结束），主程序约 30 秒内会自动把它重新拉起来。</li>
@@ -728,6 +728,16 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 <li><strong>设置</strong>：在 <strong>设置 → 浮动栏</strong>（见 11.5）里开关、换边、改快捷键、划词助手、开机自启等；快捷键被别的程序占用时，设置页会显示注册失败的原因。</li>
 <li><strong>命令行</strong>：<code>xin-helper.exe --force</code> 跳过 <code>hud.json</code> 里的 <code>enabled: false</code> 检查直接启动（手工调试用），<code>--quit</code> 让正在运行的浮窗退出，<code>--version</code> 打印版本号。<code>hud.json</code> 解析不了时按「启用」继续跑并记进 <code>XINHELPER_LOG</code>，不会静默退出。主程序还支持 <code>--show</code>（即使设了「启动时最小化到托盘」也把窗口摆出来）与 <code>--settings</code>（启动后直达「设置 → 浮动栏」）两个命令行参数。</li>
 <li>与主程序不绑定：两边读写同一份提示词文件（<code>~/.xin/prompts</code>），置顶共用 <code>vault.db</code> 的 <code>prompt_pins</code> 表，浮窗配置单独存在 <code>~/.xin-skill-vault/hud.json</code>。</li>
+</ul>
+<h3>7.9 效果附件</h3>
+<p>给提示词（按版本）挂图片、视频或 PDF 等效果样例，用来记录这条提示词实际跑出来的效果；每条附件还可以写一段备注。</p>
+<ul>
+<li><strong>入口</strong>：打开提示词编辑器，在正文下方的「效果附件」区点「管理效果附件」，弹出附件窗口。</li>
+<li><strong>上传</strong>：窗口上半部是上传区，可以把文件拖进去、按 Ctrl+V 粘贴剪贴板截图，或者点击上传区选择文件。单个文件 ≤ 50MB，最多可添加20个附件；图片、视频与 PDF 可以内嵌预览，其他格式只显示文件卡，可用系统程序打开。</li>
+<li><strong>备注</strong>：窗口下半部列出已添加的附件，每条附件的文件名下方有备注输入框（记录这条附件展示的效果、用的模型或场景等），失焦即保存；预览附件时鼠标移到画面上，底部会浮出备注。</li>
+<li><strong>按版本归属</strong>：附件挂在当前选中的版本（如 v3）上，切换版本只显示该版本的附件；新建的提示词要先保存，才能添加附件。</li>
+<li><strong>存放</strong>：原件放在 <code>~/.xin/prompts-assets/&lt;提示词 id&gt;/</code>，元数据在 <code>vault.db</code> 的 <code>prompt_assets</code> 表；删除提示词或某个版本时，对应附件一并删除。</li>
+<li><strong>不随备份</strong>：备份 / 恢复不包含效果附件（图片、视频、PDF 等文件）。</li>
 </ul>
 <hr>
 <h2 id="sec-9">8. 项目</h2>
@@ -1041,7 +1051,7 @@ HTML 版由 <code>dev/tools/build-help-html.mjs</code> 生成（<code>docs/help.
 </div>
 
 <footer class="page-foot">
-  <span>与仓库里的 <code>docs/help.md</code> 是同一份内容，更新于 2027-01-01。</span>
+  <span>与仓库里的 <code>docs/help.md</code> 是同一份内容，更新于 2027-01-02。</span>
   <span class="spacer"></span>
   <a href="https://github.com/oscar-wang-xin/xin-skill-vault">GitHub 仓库</a>
   <a href="https://github.com/oscar-wang-xin/xin-skill-vault/releases">下载最新版本</a>
