@@ -4,14 +4,19 @@
  * 从 LibraryView 抽出来：这段逻辑只关心技能列表与上游提交，
  * 与页面布局无关，单独放便于复用和测试。判定按提交 SHA 比对（见 lib/market-updates），不看版本号。
  */
-import { ref, type Ref } from "vue";
+import { computed, ref, type Ref } from "vue";
 
 import { t } from "@/i18n";
+import { beginBatchProgress, finishBatchProgress, updateBatchProgress } from "@/lib/batch-progress";
+import { confirmAction } from "@/lib/confirm";
 import { loadMarketUpdates, type MarketUpdate } from "@/lib/market-updates";
-import { enqueueSkillUpdate, isPendingKey, queuedToast, skillUpdateQueueSize } from "@/lib/skill-update-queue";
+import { enqueueSkillUpdate, isPendingKey, isRunningKey, queuedToast, skillUpdateQueueSize } from "@/lib/skill-update-queue";
 import { setUpdatableSkillCount } from "@/lib/updatable-skills";
 import type { MarketItem, Skill } from "@/lib/types";
 import { logClientEvent, serviceErrorText } from "@/services/vault";
+
+/** 技能库「批量更新」在队列里的任务键（与单条更新的技能 key 互斥，整批只算一个任务）。 */
+const LIBRARY_UPDATE_ALL_KEY = "library:all";
 
 export interface MarketUpdateOptions {
   skills: Ref<Skill[]>;
@@ -89,6 +94,76 @@ export function useMarketUpdates({ skills, toast, updateItem }: MarketUpdateOpti
     if (queued && isPendingKey(key)) toast(queuedToast(skill.name), "ok");
   };
 
+  /** 是否正在批量更新（含排队中）。 */
+  const batchUpdating = computed(
+    () => isRunningKey(LIBRARY_UPDATE_ALL_KEY) || isPendingKey(LIBRARY_UPDATE_ALL_KEY),
+  );
+
+  /**
+   * 批量更新全部有更新的技能（技能库工具栏的「更新」按钮）。
+   *
+   * 整批作为队列里的一个任务串行执行：与单条更新互斥，不会并发写同一目录；
+   * 过程中显示批量进度条，结束后汇总一条提示（逐条不弹 toast，免得刷屏）。
+   */
+  const applyAllSkillUpdates = async () => {
+    const list = skills.value.filter((skill) => hasUpdate(skill));
+    if (!list.length) {
+      toast(t("library.no_updatable_skills"), "ok");
+      return;
+    }
+    if (batchUpdating.value) {
+      toast(t("library.update_all_running"), "ok");
+      return;
+    }
+    const confirmed = await confirmAction(t("library.update_all_confirm", { count: list.length }), {
+      title: t("library.update_all_title"),
+      confirmText: t("library.update"),
+    });
+    if (!confirmed) return;
+
+    const queued = enqueueSkillUpdate({
+      key: LIBRARY_UPDATE_ALL_KEY,
+      name: t("library.update_all_name", { count: list.length }),
+      run: async () => {
+        let failed = 0;
+        let done = 0;
+        beginBatchProgress(t("library.update_all_name", { count: list.length }), list.length, t("batch.processing"));
+        try {
+          for (const skill of list) {
+            const entry = updateFor(skill);
+            if (entry) {
+              updatingSkillId.value = skill.id;
+              try {
+                const ok = await updateItem(entry.item);
+                if (ok) {
+                  marketUpdates.value = marketUpdates.value.filter((item) => item.skill.slug !== skill.slug);
+                  setUpdatableSkillCount(marketUpdates.value.length);
+                } else {
+                  failed++;
+                }
+              } catch {
+                failed++;
+              } finally {
+                updatingSkillId.value = "";
+              }
+            }
+            done++;
+            updateBatchProgress(done, skill.name);
+          }
+        } finally {
+          finishBatchProgress();
+        }
+        toast(
+          failed ? t("library.update_partial", { count: failed }) : t("library.updated_count", { count: list.length }),
+          failed ? "warn" : "ok",
+        );
+        return failed === 0;
+      },
+    });
+    // 前面还有别的更新在跑：已入队，明确告诉用户「排在后面」。
+    if (queued && isPendingKey(LIBRARY_UPDATE_ALL_KEY)) toast(t("library.update_all_queued", { count: list.length }), "ok");
+  };
+
   return {
     marketUpdates,
     updatingSkillId,
@@ -97,5 +172,7 @@ export function useMarketUpdates({ skills, toast, updateItem }: MarketUpdateOpti
     hasUpdate,
     checkSkillUpdates,
     applySkillUpdate,
+    batchUpdating,
+    applyAllSkillUpdates,
   };
 }

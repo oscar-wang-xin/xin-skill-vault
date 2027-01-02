@@ -32,6 +32,7 @@ export const P: Record<string, string> = {
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
     more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
     refresh: '<path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/>',
+    update: '<circle cx="12" cy="12" r="9"/><path d="M12 16.5V7.5"/><path d="m8.5 11 3.5-3.5 3.5 3.5"/>',
     filter: '<path d="M3 5h18l-7 8v6l-4 2v-8Z"/>',
     sort: '<path d="M4 7h16M4 12h10M4 17h6"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',

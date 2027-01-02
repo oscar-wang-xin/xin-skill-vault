@@ -129,6 +129,7 @@ const ROWS: Row[] = [
   ["omp", "Oh My Pi", "~/.omp/agent/skills", "🥧", "OP"],
   ["prime-agent", "Prime Agent", "~/.prime/agent/skills", "🪐", "PR"],
   ["muse", "Muse Code", "~/.config/muse/skills", "🎭", "MU"],
+  ["zcode", "ZCode（智谱 Z.ai）", "~/.zcode/skills", "🅩", "ZO"],
 ];
 
 /** 品牌色优先，其次按顺序取一个稳定色 */

@@ -132,4 +132,6 @@ var Entries = []CatalogEntry{
 	{ID: "omp", Name: "Oh My Pi", Path: "~/.omp/agent/skills", Icon: "🥧", Short: "OP"},
 	{ID: "prime-agent", Name: "Prime Agent", Path: "~/.prime/agent/skills", Icon: "🪐", Short: "PR"},
 	{ID: "muse", Name: "Muse Code", Path: "~/.config/muse/skills", Icon: "🎭", Short: "MU"},
+	// ZCode（智谱 Z.ai）：个人技能目录 ~/.zcode/skills；项目目录 .zcode/skills。
+	{ID: "zcode", Name: "ZCode（智谱 Z.ai）", Path: "~/.zcode/skills", Icon: "🅩", Short: "ZO"},
 }

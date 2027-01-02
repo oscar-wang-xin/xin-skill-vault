@@ -74,7 +74,7 @@
 - 分发使用链接或复制，删除时只处理 Agent 侧内容，不改技能库源文件。
 - 支持修复失效链接，并保留 Agent 目录的实际状态。
 
-#### 可自动扫描的 Agent（共 108 个）
+#### 可自动扫描的 Agent（共 109 个）
 
 下列目录是首次启动和「扫描本机」时检查的内置清单，定义在 `internal/agents/entries.go`。`~` 在 Windows 下展开为 `%USERPROFILE%`；下面两个 Agent 的技能目录由它们自己的配置决定，表中是回退值：
 
@@ -193,6 +193,7 @@
 | Oh My Pi (`omp`) | `~/.omp/agent/skills` |
 | Prime Agent (`prime-agent`) | `~/.prime/agent/skills` |
 | Muse Code (`muse`) | `~/.config/muse/skills` |
+| ZCode（智谱 Z.ai） (`zcode`) | `~/.zcode/skills` |
 
 
 ### 资源：市场与推荐

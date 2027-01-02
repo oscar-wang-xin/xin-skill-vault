@@ -59,8 +59,15 @@ const { dotsOf, toggleAgent, detectedAgents } = useLibraryAgents({ agents, ui, v
 /* ---------------- 可更新（上游提交比对） ---------------- */
 // 市场可更新状态：检查与单个更新都交给 composable，页面只管布局。
 // hasUpdate 按上游提交 SHA 比对（lib/market-updates），不看版本号。
-const { updatingSkillId, checkingUpdates, hasUpdate, checkSkillUpdates, applySkillUpdate } =
-  useMarketUpdates({
+const {
+  updatingSkillId,
+  checkingUpdates,
+  hasUpdate,
+  checkSkillUpdates,
+  applySkillUpdate,
+  batchUpdating,
+  applyAllSkillUpdates,
+} = useMarketUpdates({
     skills: computed(() => skills),
     toast: (text, tone) => ui.toast(text, tone),
     updateItem: (item) => vault.updateMarketItem(item),
@@ -422,6 +429,17 @@ const libTabs = computed(() => [
               <button class="btn" type="button" :title="$t('library.import_from_the_market_url_compressed_package_or_local_directory')" @click="importSkills">
                 <AppIcon name="upload" :size="14" /> {{ $t("library.import") }}
               </button>
+              <button
+                class="btn"
+                type="button"
+                :disabled="!nUpdate || batchUpdating"
+                :title="batchUpdating ? $t('library.update_all_running') : nUpdate ? $t('library.update_all_tip', { count: nUpdate }) : $t('library.no_updatable_skills')"
+                :aria-label="$t('library.update_all_aria', { count: nUpdate })"
+                @click="applyAllSkillUpdates"
+              >
+                <span :class="batchUpdating ? 'spin' : ''"><AppIcon name="update" :size="14" /></span>
+                {{ batchUpdating ? $t("library.updating") : $t("library.update") }}
+              </button>
               <button class="btn" type="button" :disabled="refreshing" :title="checkingUpdates ? $t('library.checking_updates') : $t('library.rescan_hint')" @click="refresh" :aria-label="$t('library.rescan_the_local_agent')">
                 <span :class="refreshing ? 'spin' : ''"><AppIcon name="refresh" :size="14" /></span>
                 {{ refreshing ? $t("library.refreshing") : $t("library.refresh") }}
@@ -452,6 +470,16 @@ const libTabs = computed(() => [
                 </button>
                 <button class="btn icon-only" type="button" :title="$t('library.import_from_the_market_url_compressed_package_or_local_directory')" @click="importSkills" :aria-label="$t('library.import_from_the_market_url_compressed_package_or_local_directory')">
                   <AppIcon name="upload" :size="14" />
+                </button>
+                <button
+                  class="btn icon-only"
+                  type="button"
+                  :disabled="!nUpdate || batchUpdating"
+                  :title="batchUpdating ? $t('library.update_all_running') : nUpdate ? $t('library.update_all_tip', { count: nUpdate }) : $t('library.no_updatable_skills')"
+                  :aria-label="$t('library.update_all_aria', { count: nUpdate })"
+                  @click="applyAllSkillUpdates"
+                >
+                  <span :class="batchUpdating ? 'spin' : ''"><AppIcon name="update" :size="14" /></span>
                 </button>
                 <button class="btn icon-only" type="button" :disabled="refreshing" :title="checkingUpdates ? $t('library.checking_updates') : $t('library.rescan_hint')" @click="refresh" :aria-label="$t('library.rescan_the_local_agent')">
                   <span :class="refreshing ? 'spin' : ''"><AppIcon name="refresh" :size="14" /></span>
@@ -514,6 +542,17 @@ const libTabs = computed(() => [
             :title="$t('library.import_from_the_market_url_compressed_package_or_local_directory')"
             @click="importSkills"
           ><AppIcon name="upload" :size="14" /> {{ $t("library.import") }}</button>
+          <button
+            class="btn"
+            type="button"
+            :disabled="!nUpdate || batchUpdating"
+            :title="batchUpdating ? $t('library.update_all_running') : nUpdate ? $t('library.update_all_tip', { count: nUpdate }) : $t('library.no_updatable_skills')"
+            :aria-label="$t('library.update_all_aria', { count: nUpdate })"
+            @click="applyAllSkillUpdates"
+          >
+            <span :class="batchUpdating ? 'spin' : ''"><AppIcon name="update" :size="14" /></span>
+            {{ batchUpdating ? $t("library.updating") : $t("library.update") }}
+          </button>
           <button
             class="btn"
             type="button"

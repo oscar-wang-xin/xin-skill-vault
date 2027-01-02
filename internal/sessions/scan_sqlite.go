@@ -220,7 +220,9 @@ func parseTime(v any, layout string) time.Time {
 // the drive letter is lowercased, the colon dropped and separators become
 // dashes, while the rest keeps its case.
 func encodeCwd(cwd string) string {
-	s := filepath.ToSlash(strings.TrimSpace(cwd))
+	// cwd 来自 WorkBuddy 的数据（可能是 Windows 路径），不依赖宿主系统的分隔符：
+	// filepath.ToSlash 在非 Windows 上是空操作，Linux 上跑测试时反斜杠会留下来。
+	s := strings.ReplaceAll(strings.TrimSpace(cwd), `\`, "/")
 	if len(s) >= 2 && s[1] == ':' {
 		s = strings.ToLower(s[:1]) + s[2:]
 	}

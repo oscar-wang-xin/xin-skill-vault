@@ -74,7 +74,7 @@ Screenshots come from the running desktop app; the data shown is illustrative.
 - Distribute with links or copies. Removing an agent copy never modifies the vault source.
 - Repair invalid links while preserving the actual state of each agent directory.
 
-#### Auto-detected agents (108)
+#### Auto-detected agents (109)
 
 These are the built-in directories checked on first launch and by **Scan this machine**, defined in `internal/agents/entries.go`. On Windows, `~` expands to `%USERPROFILE%`. Two agents resolve their skill directory from their own config; the table lists the fallback:
 
@@ -193,6 +193,7 @@ Enable, disable, or edit a path in **Settings → Agents**, or add a custom agen
 | Oh My Pi (`omp`) | `~/.omp/agent/skills` |
 | Prime Agent (`prime-agent`) | `~/.prime/agent/skills` |
 | Muse Code (`muse`) | `~/.config/muse/skills` |
+| ZCode (`zcode`) | `~/.zcode/skills` |
 
 
 ### Resources: market and recommendations

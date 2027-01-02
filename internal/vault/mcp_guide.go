@@ -142,7 +142,9 @@ func (s *Service) McpDoctor() (ipc.McpDoctorDTO, error) {
 func mcpClientConfigSnippet(exePath, dataHome string, portable bool) string {
 	entry := map[string]any{"command": strings.ReplaceAll(exePath, `\`, "/")}
 	if portable && strings.TrimSpace(dataHome) != "" {
-		entry["env"] = map[string]string{appdir.EnvXINHome: filepath.ToSlash(filepath.Clean(dataHome))}
+		// 统一用正斜杠（JSON 配置里 Windows 路径也写成 C:/...）：不依赖 filepath.ToSlash，
+		// 它在非 Windows 上是空操作，Linux 上跑测试时反斜杠会留下来。
+		entry["env"] = map[string]string{appdir.EnvXINHome: strings.ReplaceAll(filepath.Clean(dataHome), `\`, "/")}
 	}
 	cfg := map[string]any{"mcpServers": map[string]any{"xin-skill-vault": entry}}
 	raw, err := json.MarshalIndent(cfg, "", "  ")
